@@ -5,6 +5,7 @@
 ![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![NumPy + SciPy](https://img.shields.io/badge/built%20on-NumPy%20%2B%20SciPy-9C27B0)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25012349.svg)](https://doi.org/10.5281/zenodo.25012349)
 ![Last commit](https://img.shields.io/github/last-commit/ga-explorer/NuGApy)
 ![Repo size](https://img.shields.io/github/repo-size/ga-explorer/NuGApy)
 
@@ -114,7 +115,7 @@ NuGApy requires **Python 3.13 or later** (the error-free kernels use
 ### macOS and Linux
 
 ```bash
-git clone https://github.com/ga-explorer/NuGApy.git
+git clone [https://github.com/ga-explorer/NuGApy.git](https://github.com/ga-explorer/NuGApy.git)
 cd NuGApy
 python -m venv .venv
 .venv/bin/pip install -e '.[test]'
@@ -133,7 +134,7 @@ Run the unit tests and the full validation suite:
 #### Command Prompt (`cmd.exe`)
 
 ```cmd
-git clone https://github.com/ga-explorer/NuGApy.git
+git clone [https://github.com/ga-explorer/NuGApy.git](https://github.com/ga-explorer/NuGApy.git)
 cd NuGApy
 python -m venv .venv
 .venv\Scripts\pip install -e ".[test]"
@@ -150,7 +151,7 @@ Run the unit tests (plus every evaluator at 4 trials) and the full validation su
 #### PowerShell
 
 ```powershell
-git clone https://github.com/ga-explorer/NuGApy.git
+git clone [https://github.com/ga-explorer/NuGApy.git](https://github.com/ga-explorer/NuGApy.git)
 cd NuGApy
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -272,6 +273,25 @@ C# code too; [PORTING_NOTES.md](PORTING_NOTES.md) documents each one. The
 library originates in the C# NuGA `QuadraticSpaces` subsystem of
 [GeometricAlgebraFulcrumLib](https://github.com/ga-explorer/GeometricAlgebraFulcrumLib),
 and NuGApy follows the Python implementation wherever it differs.
+
+## Citation
+
+If you use NuGApy in academic or scientific work, please cite the Zenodo
+archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)):
+
+> [Author Name(s)]. ([Year]). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* ([Version]). Zenodo. https://doi.org/10.5281/zenodo.25012349
+
+```bibtex
+@software{nugapy_25012349,
+  author       = {[LastName, FirstName]},
+  title        = {NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature},
+  year         = {[Year]},
+  publisher    = {Zenodo},
+  version      = {[Version]},
+  doi          = {10.5281/zenodo.25012349},
+  url          = {[https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)}
+}
+```
 
 ## License
 
