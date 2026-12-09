@@ -188,6 +188,42 @@ geometry `cga-geometric-space-validations`, `canonical-cga-validations`,
 
 </details>
 
+## Running the tutorial notebook
+
+An interactive tutorial is included at [`NuGApy_Complete_Tutorial.ipynb`](NuGApy_Complete_Tutorial.ipynb) (alongside a pre-rendered HTML version at [`NuGApy_Complete_Tutorial.html`](NuGApy_Complete_Tutorial.html)).
+
+1. Install Jupyter into the virtual environment from the `NuGApy` root directory:
+
+   - **macOS and Linux:**
+     ```bash
+     .venv/bin/pip install jupyterlab
+     ```
+   - **Windows (Command Prompt):**
+     ```cmd
+     .venv\Scripts\pip install jupyterlab
+     ```
+   - **Windows (PowerShell):**
+     ```powershell
+     .\.venv\Scripts\pip install jupyterlab
+     ```
+
+2. Launch JupyterLab and open `NuGApy_Complete_Tutorial.ipynb`:
+
+   - **macOS and Linux:**
+     ```bash
+     .venv/bin/jupyter lab NuGApy_Complete_Tutorial.ipynb
+     ```
+   - **Windows (Command Prompt):**
+     ```cmd
+     .venv\Scripts\jupyter lab NuGApy_Complete_Tutorial.ipynb
+     ```
+   - **Windows (PowerShell):**
+     ```powershell
+     .\.venv\Scripts\jupyter lab NuGApy_Complete_Tutorial.ipynb
+     ```
+
+   *(Alternatively, if you open `NuGApy_Complete_Tutorial.ipynb` in **VS Code**, select the `.venv` Python interpreter as your notebook kernel—you may be prompted to install `ipykernel`, or can install it with `pip install ipykernel` inside `.venv`.)*
+
 ## Documentation
 
 | Document | Contents |
