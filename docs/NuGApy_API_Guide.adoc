@@ -1,0 +1,4059 @@
+= The NuGApy API Guide: System Design and Library Reference
+:idprefix:
+:toc: macro
+:toclevels: 3
+:sectnums:
+:source-highlighter: none
+:icons: font
+:stem: latexmath
+:keywords: NuGApy, nuga, Python, NumPy, SciPy, API guide, quadratic spaces, geometric algebra, conformal geometric algebra, projective geometric algebra
+:toc-title: Table of Contents
+
+////
+The NuGApy API Guide
+Documents the software design of NuGApy (the Python package `nuga`), the public API of every class,
+and usage examples for library users. Companion document: The NuGApy Math Guide.
+////
+
+[preface]
+.About this guide
+This guide documents NuGApy, a Python library for numerical geometric algebra over real quadratic spaces, from the software perspective: the package layout, the class hierarchy, the conventions shared by all classes, the public API of every class family, and complete usage examples. NuGApy is installed and imported as the package `nuga`. It is a port of the C# NuGA quadratic-spaces library and its geometry classes to NumPy and SciPy; this guide describes the Python code as it is, including where it differs from the C# original. The mathematics behind each member (the theory of quadratic spaces, the algorithms, and their error analysis) is in the companion *NuGApy Math Guide*, which this guide cites where it explains how a member behaves.
+
+toc::[]
+
+[[sec-overview]]
+== Package overview
+
+=== What the library provides
+
+NuGApy provides:
+
+* *Spaces*: quadratic spaces of every supported metric: Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, general symmetric (Sylvester), and Witt-layout metrics with null pairs.
+* *Subspaces*: blades, that is, weighted stem:[k]-dimensional subspaces with a complete geometric algebra of products, duals, projections, principal angles, and interpolation on the Grassmannian.
+* *Bivectors*: grade-2 elements with their Lie algebra operations, plane decompositions, and exponentials by several methods.
+* *Similitudes*: scaled versors (products of reflections): rotations, reflections, boosts, and general similitudes, with logarithms and eigen-structure analysis.
+* *Converters*: exact coordinate changes between the Witt, canonical, Sylvester, inertia, and Euclidean representations of a space.
+* *Geometry*: projective geometric algebra (PGA), conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces.
+* *Numerical kernels*: deterministic, compensated inner products, spectral analysis, and the dense linear-algebra helpers shared by all of the above.
+* *Validations*: Python ports of the C# accuracy evaluators and validation classes, runnable from the command line.
+
+Vectors and matrices are NumPy `float64` arrays. Every function that takes a vector also accepts a list or any array-like; results are new arrays.
+
+=== Installation and imports
+
+NuGApy needs Python 3.13 or later (the error-free kernels use `math.fma`), NumPy, and SciPy; the oracle validation suites additionally need mpmath. The project is a plain source tree without a packaging manifest: put the project folder on `PYTHONPATH`, or copy or symlink the `nuga/` folder into your environment's `site-packages`.
+
+----
+export PYTHONPATH=/path/to/project        # make `import nuga` work
+python -m nuga.validations --help         # list the validation suites
+----
+
+The space, subspace, bivector, and similitude classes are re-exported lazily from the top-level package, so both forms work:
+
+[source,python]
+----
+from nuga import CanonicalQuadraticSpace, EuclideanSubspace, WittSimilitude
+from nuga.spaces.canonical import CanonicalQuadraticSpace      # the defining module
+from nuga.geometry import CanonicalCGaGeometricSpace, PGaGeometricSpace, AffineSubspace
+from nuga.converters import WittMetricConverter
+----
+
+[[sec-layout]]
+=== Package layout and statistics
+
+[cols="1,3,1"]
+|===
+|Subpackage |Modules |Lines
+
+|`nuga` |`__init__.py`, `tolerances.py`, `_clifford_tolerances.py` |157
+
+|`nuga.spaces` (quadratic spaces) |`_factories.py`, `canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `quadratic_base.py`, `sylvester.py`, `witt.py` |4,091
+
+|`nuga.subspaces` (blades) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |2,523
+
+|`nuga.bivectors` (bivectors and plane exponentials) |`canonical.py`, `euclidean.py`, `grassmann.py`, `plane_exponential.py`, `quadratic.py`, `sylvester.py`, `witt.py` |1,625
+
+|`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |575
+
+|`nuga.converters` (coordinate converters) |`bilinear.py`, `symmetric_to_diagonal.py`, `symmetric_to_euclidean.py`, `symmetric_to_inertia.py`, `witt_metric.py` |509
+
+|`nuga.geometry` (PGA, CGA, affine subspaces) |`_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `pga.py`, `witt_cga.py` |4,037
+
+|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `linalg.py`, `reflections.py`, `utils.py` |946
+
+|`nuga.validations` (ports of the C# validations) |62 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |35,840
+
+|`nuga.clifford` (dense multivector toolkit) |`form.py`, `multivector.py` |646
+|===
+
+The package has about 15,100 lines of library code and 35,800 lines of validation code (the ports of the C# evaluators). `nuga.clifford` is a small, self-contained dense multivector toolkit (`QuadraticForm`, `Signature`, `Multivector`) from the first stage of the port; it is independent of the rest of the library and is not covered further in this guide.
+
+=== How to read this guide
+
+<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
+
+The reference tables list every public member defined by a class, with its Python signature. Properties are marked *(property)* and class methods *(classmethod)*; members inherited from a base class are listed under the base class.
+
+[[sec-design]]
+== System design
+
+[[sec-architecture]]
+=== Class hierarchy
+
+----
+QuadraticSpaceBase (ABC)                    metric-independent queries, frames, isometry tests
+└── QuadraticSpace (+ BladeFactoryMixin, EigenspaceMixin)
+      ├── EuclideanQuadraticSpace           M = I; delegates to GrassmannSpace
+      ├── CanonicalQuadraticSpace           diagonal metric with entries in {-1, 0, +1}
+      ├── SylvesterQuadraticSpace           M = Q diag(s∘η) Qᵀ; conjugates to a canonical space
+      └── WittQuadraticSpace                Witt layout with null pairs; reduces to a canonical space
+GrassmannSpace (+ BladeFactoryMixin, EigenspaceMixin)   the identity-metric engine
+
+GrassmannSubspace                           blade engine for the identity metric
+└── QuadraticSubspace                       metric-aware blade
+      ├── EuclideanSubspace, CanonicalSubspace, SylvesterSubspace, WittSubspace
+
+GrassmannBivector                           identity-metric bivector (standalone)
+QuadraticBivector                           metric-aware bivector, generator L = C M
+      ├── EuclideanBivector, CanonicalBivector, SylvesterBivector, WittBivector
+
+GrassmannSimilitude                         normals + scale, identity metric
+└── QuadraticSimilitude                     metric-aware reflection kernel
+      ├── EuclideanSimilitude, CanonicalSimilitude, SylvesterSimilitude, WittSimilitude
+----
+
+The Python hierarchy is flatter than the C# one. The C# generic layers `QuadraticSpace<TSpace,TSubspace,TBivector,TSimilitude>` and their subspace, bivector, and similitude counterparts have no type parameters in Python: each concrete space records its own subspace, bivector, and similitude classes, and the shared factories in `QuadraticSpace` and the mixins build objects of those classes. `QuadraticSubspace` derives from `GrassmannSubspace` and `QuadraticSimilitude` from `GrassmannSimilitude`, so the identity-metric implementation is the default, and the metric-aware classes override what depends on the metric. The two mixins hold the factories shared with `GrassmannSpace`: `BladeFactoryMixin` (vectors, subspaces, scalars, bivector subspaces, random blades) and `EigenspaceMixin` (standard, generalized, and invariant eigenspaces of a linear map).
+
+Every space owns one `GrassmannSpace` of the same dimension and tolerance set, exposed as `base_grassmann_space`. The concrete subspace, bivector, and similitude classes add only a few members each: `CanonicalSubspace` adds the conformal helpers used by the CGA classes, `EuclideanSubspace` the Euclidean fitting and alignment factories, `SylvesterSubspace` the metric-orthogonal basis members, and `EuclideanBivector` the plane decomposition through a cached real Schur form.
+
+[[sec-delegation]]
+=== Delegation pattern
+
+Each concrete space picks one of four strategies for every algorithm:
+
+[cols="1,3"]
+|===
+|Strategy |Description
+
+|Own implementation |`CanonicalQuadraticSpace` implements its own inner products, metric products, bivector conversions, and the diagonal reflection factorisation. Its metric is diagonal, so these are direct loops over the diagonal.
+
+|Delegation to the Grassmann engine |`EuclideanQuadraticSpace` forwards rotations, reflections, composites, point fitting, eigenspaces, random generators, inner products, and the exp-image test to `base_grassmann_space`, then wraps the results in Euclidean types.
+
+|Conjugation to a base space |`SylvesterQuadraticSpace` maps the inputs of the factorisations, exponentials, logarithms, exp-image tests, and random generators into its canonical `base_metric_space` by a fixed invertible map stem:[T=\operatorname{diag}(\sqrt{s})Q^T], runs the canonical algorithm there, and maps the result back. Inner products and metric products run directly in user coordinates on the stored matrix stem:[M].
+
+|Reduction to a canonical space |`WittQuadraticSpace` evaluates inner products and metric products directly on Witt coordinates. For factorisation, exponentials, logarithms, exp-image tests, and random isometries it converts to the canonical space `canonical_space` (also returned by `to_canonical_space()`) through the Hadamard-type matrix of `get_hadamard_matrix()`.
+|===
+
+The Sylvester coordinate maps are public, and they are the bridge between user coordinates and the base space:
+
+[cols="2,2,2"]
+|===
+|Member |Formula |Purpose
+
+|`map_vector_to_base_space(v)` |stem:[v\mapsto Tv] |Vector to base coordinates.
+|`map_vector_from_base_space(y)` |stem:[y\mapsto T^{-1}y] |Vector back to user coordinates.
+|`map_column_vectors_to_base_space(V)` |stem:[V\mapsto TV] |Matrix of column vectors to base.
+|`map_column_vectors_from_base_space(Y)` |stem:[Y\mapsto T^{-1}Y] |Back to user coordinates.
+|`map_operator_to_base_space(A)` |stem:[A\mapsto TAT^{-1}] |Linear operator to base.
+|`map_operator_from_base_space(A)` |stem:[A\mapsto T^{-1}AT] |Back.
+|`map_bilinear_form_to_base_space(G)` |stem:[G\mapsto T^{-T}GT^{-1}] |Bilinear form to base.
+|`map_bilinear_form_from_base_space(G)` |stem:[G\mapsto T^TGT] |Back.
+|`map_bivector_to_base_space(B)` |stem:[B\mapsto TBT^T] |Bivector coefficients to base.
+|`map_bivector_from_base_space(B)` |stem:[B\mapsto T^{-1}BT^{-T}] |Back.
+|===
+
+`map_to_diagonal` and `map_from_diagonal` are shorter names for the vector and column-vector maps.
+
+[[sec-conventions]]
+=== Conventions
+
+* *Names.* Members use `snake_case`. A C# overload set becomes one Python method with optional or keyword arguments, or, when the overloads differ in kind, separate names (for example `ipns_flat(center, attitude)` and `ipns_flat_from_normal(distance, normal)`). C# `out` parameters become returned tuples, for example `is_similarity_map(m)` returns `(bool, sigma)`.
+* *Immutability.* Spaces, subspaces, bivectors, and similitudes are immutable: every operation returns a new object. The C# `+*InPlace+` members of the bivector class (`add_in_place`, `scale_in_place`, `normalize_in_place`, `subtract_in_place`) keep their names but also return a new bivector.
+* *Determinants* are `(sign, log_abs, value)` tuples, the Python form of the C# `DeterminantData`.
+* *Angles* are floats in radians; the geometry classes also accept `nuga.geometry.PolarAngle`. 2D, 3D, and 4D vectors are arrays; quaternions are `(w, x, y, z)` arrays; `nuga.geometry.DualQuaternion` holds a rigid motion.
+* *Index sets* (basis-blade keys) are sorted tuples of integers.
+* *Random generators* take a `numpy.random.Generator`, for example `np.random.default_rng(seed)`.
+* *Operators.* Subspaces support `pass:[+]` and `-` (with a subspace, a vector, or a scalar), `+*+` and `/` by a scalar, `+^+` (outer product), unary `-` (negative), and `+~+` (reverse); `blade[j]` returns basis column stem:[j] and `blade[i, j]` one entry of the basis matrix; `len(blade)` is the grade. Bivectors support `pass:[+]`, `-`, `+*+` and `/` by a scalar. For similitudes, `+a * b+` is `a.compose(b)` and `a / b` is `a.compose(b.get_inverse())`.
+
+=== Composition and order conventions
+
+Several members build a product of factors. The convention is the same everywhere:
+
+* `a.compose(b)` (and `+a * b+`) applies `b` first, then `a`.
+* A list of factors stem:[F_0,F_1,\ldots,F_{m-1}] given to `+composite_rotation(*pairs)+` or `+composite_reflection(*subspaces)+` is applied in list order: the first element acts first on a vector, so the composed matrix is stem:[F_{m-1}\cdots F_1F_0].
+* A similitude's normals are stored as the columns of `reflection_vectors_matrix`, and the *last* column acts first.
+* `rotation(plane, theta)` moves the first basis vector of the plane towards the second for positive stem:[\theta].
+
+[[sec-tolerances]]
+=== The tolerance model
+
+Every class is constructed with a `NumericalLinearAlgebraTolerances` value, a frozen dataclass from `nuga.tolerances` (also exported as `nuga.Tolerances`). Its fields and defaults:
+
+[cols="1,1,3"]
+|===
+|Field |Default |Used for
+
+|`zero` |stem:[10^{-12}] |Exact-zero tests: the zero-vector cutoff of the null-vector test, zero eigenvalues in the Sylvester split, the zero pivot of metric Gram–Schmidt, and the zero-weight test of subspaces.
+
+|`geometric` |stem:[10^{-9}] |Frames that already agree, the identity shortcut of the optimal frame isometry, the span, containment, and isoclinicity predicates of subspaces, the CGA classification thresholds, and the identity shortcuts of the geometry versors.
+
+|`equivalence` |stem:[10^{-10}] |Linking eigenvalues into clusters, switching off determinant scaling in the Newton iteration, the relative skew-symmetry check of bivector coefficients, the relative isotropy test of a vector, and subspace validity.
+
+|`convergence` |stem:[10^{-13}] |Stopping test of the Newton polar iteration and of the Karcher mean.
+
+|`rank` |stem:[10^{-10}] |Cut-off of pseudo-inverses and of the singular-value tests of Gram ranks and bivector supports.
+
+|`metric_check_tolerance(n)` |stem:[\max(\varepsilon_{\mathrm{geom}},64n\varepsilon_{\mathrm{mach}})] |Relative tolerance of Gram-based tests (orthonormality, isometry, similarity); spaces expose it as `metric_check_tolerance`.
+|===
+
+Every factory takes an optional `tolerances` argument: `None` (the default set for the dimension), a float (a default set with that zero tolerance), or a full `NumericalLinearAlgebraTolerances`. `NumericalLinearAlgebraTolerances.from_dimensions(n, zero_tolerance=None)` builds a default set, `set_dimensions(n)` returns a copy for another dimension, and `is_valid()` checks the values.
+
+=== Object lifecycle and caching
+
+Spaces are immutable after construction. Derived values are computed on first use and cached in the object: the metric determinant (canonical), the metric coordinate transform and the diagonal pattern (Sylvester), the canonical space and the Hadamard matrices (Witt), the metric Gram matrix, its determinant, eigen-decomposition, and pseudo-inverse (subspaces), and the plane decomposition and Schur form (bivectors). Caching uses plain attribute assignment. Two threads that first touch the same lazy value may both compute it and store equal values, which is harmless; the safe pattern is still to create a space and touch its lazy values before sharing it.
+
+Subspaces and spaces use `__slots__`, which keeps a blade to its basis array, its weight, and its cache.
+
+
+[[sec-spaces]]
+== The space reference
+
+A space owns the metric and is the factory of every object that lives in it: `vector`, `subspace`, `scalar`, `pseudoscalar`, `bivector`, `similitude`, and their variants. Every factory takes an optional `tolerances` argument (<<sec-tolerances>>). The tables list the members each class defines; a member defined in a base class is listed once, under that class, and applies to every subclass.
+[[ref-grassmannspace]]
+=== GrassmannSpace
+
+`GrassmannSpace(dimensions, tolerances)`, usually built with `GrassmannSpace.grassmann(n)`, is the identity-metric engine that every other space owns as `base_grassmann_space`. It carries the full blade, bivector, and similitude factories for stem:[M=I], point fitting (affine flats and spheres through points), and the spectral tools of the eigenspace mixin. It has no metric members such as `metric_rank`: its metric is the identity, returned by `get_metric_matrix()`.
+
+.Construction and basic properties
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`grassmann(dimensions, tolerances=None)` (classmethod) |Creates the space with tolerances derived from dimensions. Creates the space with a caller-chosen zero tolerance. Creates the space from a supplied tolerance set, adjusted to dimensions.
+
+|`dimensions` (property) |Dimension stem:[n].
+
+|`tolerances` (property) |The validated tolerance set.
+
+|`metric_check_tolerance` (property) |Relative tolerance of the Gram-based tests.
+
+|`is_valid()` |Reports whether the space is valid.
+
+|`is_same_metric(other)` |True when the other space has the same metric, which for two Grassmann spaces means the same dimension.
+
+|`get_metric_matrix()` |Returns a new stem:[n\,\times n] identity, which is stem:[M].
+
+|`get_metric_matrix_inverse()` |Returns a new identity, which is stem:[M^{-1}].
+
+|`inverse_pseudoscalar_weight()` |The stem:[\operatorname{sign}(-1)^{n(n-1)/2}] with which the pseudoscalar inverts.
+
+|===
+
+.Base members — dimension, tolerances, metric classification
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`metric_entry_scale` (attribute) |Largest absolute entry of stem:[M], cached, used to scale tests.
+
+|`is_non_euclidean` (attribute) |¬`is_euclidean`.
+
+|`metric_rank` (property) |Numerical rank of stem:[M], cached.
+
+|===
+
+.Construction and properties
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_degenerate` (attribute) |Always false.
+
+|`is_positive_definite` (attribute) |Always true.
+
+|`is_negative_definite` (attribute) |Always false.
+
+|`is_definite` (attribute) |Always true.
+
+|`is_euclidean` (attribute) |Always true.
+
+|`is_minkowski` (attribute) |Always false.
+
+|`is_galilean` (attribute) |Always false.
+
+|`is_pseudo_euclidean` (attribute) |Always true.
+
+|`is_diagonal` (attribute) |Always true.
+
+|`is_canonical` (attribute) |Always true.
+
+|===
+
+.Metric data and products
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_metric_matrix_diagonal()` |Diagonal of stem:[I], a vector of ones.
+
+|`get_metric_weighted_vector(v)` |Returns stem:[M\,v=v].
+
+|`get_metric_weighted_column_vectors(m)` |Returns stem:[M\,Q=Q].
+
+|`metric_matrix_item(i, j)` |Returns stem:[\delta_{ij}].
+
+|===
+
+.Metric operations
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`inner_product(u, v)` |stem:[u^{T}v], computed in a fixed summation order.
+
+|`norm_squared(v)` |stem:[\Vert v\Vert^2=v^{T}v].
+
+|`distance_squared(u, v)` |stem:[\Vert u-v\Vert^2].
+
+|`distance(u, v)` |stem:[\sqrt{\Vert u-v\Vert^2}].
+
+|`norm(v)` |stem:[\sqrt{\Vert v\Vert^2}].
+
+|`is_null_vector(v)` |True only when stem:[v] is numerically zero, because the metric is positive definite.
+
+|===
+
+.Basis vectors and frames
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`basis_vector(i)` |Standard basis vector stem:[e_i].
+
+|`+basis_column_vectors(*indices)+` |Two-column matrix stem:[[e_i\,e_j\]]. Matrix whose columns are the listed basis vectors.
+
+|`+concatenate_bases(*subspaces)+` |Concatenates the bases of several subspaces in argument order.
+
+|`get_metric_gram_matrix(basis)` |stem:[G=B^{T}B].
+
+|`get_reciprocal_frame(frame)` |stem:[F^{\ast}=F(F^{T}F)^{+}].
+
+|`check_column_grassmann_gram(basis, pseudo)` |Checks stem:[B^{T}B] against the orthonormal pattern, or a pseudo-orthonormal pattern when pseudo is true.
+
+|`is_orthonormal(basis)` |True when stem:[B^{T}B=I] to tolerance.
+
+|`is_pseudo_orthonormal(basis)` |True when stem:[B^{T}B] is diagonal with entries in {0, 1}.
+
+|`gram_matches_grassmann(matrix, sign)` |Compares stem:[A^{T}A] with stem:[\operatorname{sign}\,\cdot I] entry by entry.
+
+|===
+
+.Subspace factories (shared shape of every space)
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`scalar(weight=1.0)` |Grade-0 subspace (a scalar).
+
+|`pseudoscalar(weight=1.0)` |Grade-n subspace, the whole space.
+
+|===
+
+.Bivector factories and values
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`validate_bivector_matrix(coefficient_matrix)` |Checks shape, finiteness, and skew-symmetry, returning the matrix.
+
+|`bivector(coefficient_matrix)` |Wraps a skew coefficient matrix as a bivector.
+
+|`bivector_matrix_from_rotor_matrix(rotor)` |Coefficient matrix of the logarithm of a rotor.
+
+|`bivector_from_rotor_matrix(rotor)` |Bivector whose exponential is the rotor matrix.
+
+|`bivector_from_rotor_similitude(similitude)` |Bivector whose exponential is the similitude.
+
+|`zero_bivector()` |Zero coefficient matrix.
+
+|`bivector_from_outer_product(a, b)` |stem:[a\,\wedge b] with coefficient matrix stem:[ab^T-ba^T].
+
+|`bivector_from_subspace(subspace)` |Bivector of a grade-2 subspace, stem:[w(uv^T-vu^T)].
+
+|`bivector_from_subspace_sum(blades)` |Sum of the bivectors of several grade-2 subspaces.
+
+|===
+
+.Similitude factories
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`similitude(normal_vectors, scaling_factor=1.0)` |Similitude from reflection normals (one per column) and a scale.
+
+|`identity_similitude(scaling_factor=1.0)` |The scalar map sI with no reflections.
+
+|`rotation(plane, angle)` |Rotation through an angle in a plane.
+
+|`+composite_rotation(*plane_angle_pairs)+` |Composite of rotations, applied in list order. The enumerable form.
+
+|`reflection(subspace)` |Fixes the subspace and negates its orthogonal complement.
+
+|`+composite_reflection(*subspaces)+` |Composite of reflections, applied in list order. The enumerable form.
+
+|`similitude_from_bivector_matrix(bivector)` |Similitude stem:[\exp(C)] from a coefficient matrix.
+
+|`similitude_from_isometry_matrix(matrix, scale)` |Similitude with reflections that reproduce an orthogonal matrix, times a scale.
+
+|`similitude_from_similarity_matrix(matrix)` |Similitude of a matrix stem:[A] with stem:[A^{T}A=s^{2}\,I].
+
+|`similitude_from_bivector(bivector, scaling_factor=1.0)` |Similitude stem:[s\,\exp(L)] of a grade-2 subspace. Similitude stem:[\exp(B)] of a bivector value.
+
+|===
+
+.Point fitting
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`subspace_from_points(points, subspace_dimension, weight=1.0)` |Best-fit subspace of a given dimension through the origin, from the leading left singular vectors. The fit does not centre the data; subtract the mean first if stem:[a\,PCA] direction space is wanted.
+
+|`get_affine_flat_attitude_center(points)` |Direction subspace and centroid of an affine flat.
+
+|`get_affine_flat_normal_distance(points)` |Normal subspace of the flat and the signed distance from the origin.
+
+|`get_subspace_sphere(points)` |Algebraic sphere through the points, with the span of the differences from the first point.
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`similitude_from_skew_planes(planes, scale)` |Similitude from a list of `(u1, u2, w)` planes of a skew matrix: each plane gives two reflections at angle stem:[w/4] apart, so the result is the rotor stem:[\exp] of the plane angles; `scale` is the scale factor.
+
+|`is_isometry_in_exp_image(isometry)` |True when an orthogonal matrix lies in the image of the exponential, which for stem:[M=I] means stem:[\det A>0].
+
+|`to_ga_latex(vector, basis_subscripts=None)` |LaTeX text of a vector as a sum of basis blades (optional basis subscripts).
+
+|===
+
+.Orthonormality and isometry tests
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_metric_orthonormal(basis)` |stem:[B^{T}MB=I].
+
+|`is_metric_pseudo_orthonormal(basis)` |stem:[B^{T}MB] is diagonal with entries in stem:[\{0,\pm 1\}] (unit metric magnitude where nonzero).
+
+|`is_metric_isometry(matrix)` |stem:[A^{T}MA=M].
+
+|`is_isometry_map(matrix)` |stem:[A^{T}MA=M].
+
+|`is_anti_isometry_map(matrix)` |stem:[A^{T}MA=-M].
+
+|`is_metric_skew_symmetric(matrix)` |stem:[M\,L] is skew, so stem:[L] is a metric-skew generator.
+
+|===
+
+.Isometry, similarity, and skew tests
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_isometry(matrix)` |stem:[A^{T}A=I], compared entry by entry with a column-relative tolerance.
+
+|`is_anti_isometry(matrix)` |stem:[A^{T}A=-I].
+
+|`get_similarity_map_ratio(matrix)` |Residual of the best similarity fit.
+
+|`is_similarity(matrix)` |stem:[A^{T}A=s^{2}I] for some stem:[s>0]; sigma receives the fitted stem:[s^{2}], and the test compares the residual of the best fit with a relative bound.
+
+|`estimate_similarity_scale_squared(matrix)` |stem:[s^2\,\approx \Vert A\Vert_F^2/n].
+
+|`estimate_similarity_scale(matrix)` |The square root of the previous value.
+
+|`is_bivector_exp(matrix)` |True when the matrix is orthogonal with positive determinant, that is, a rotation in stem:[SO(n)].
+
+|`is_skew_symmetric(matrix)` |True when stem:[L=-L^T], which for stem:[M=I] is metric-skew.
+
+|===
+
+.Similarity maps
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_similarity_map(matrix)` |True when the residual is within the relative tolerance; the fitted stem:[\sigma] equals stem:[s^{2}] for a true similarity.
+
+|===
+
+.Frame alignment and optimal maps
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`align_bases(source, target)` |Returns the aligned basis and the orthogonal map stem:[S] with aligned = stem:[S\,\cdot] source.
+
+|`get_optimal_frame_rotation_matrix(frame_a, frame_b)` |Rotation with det = +1 that best maps frame stem:[A] to frame stem:[B].
+
+|`get_optimal_frame_isometry_matrix(frame_a, frame_b)` |Orthogonal map that best maps frame stem:[A] to frame stem:[B], not forced to be proper.
+
+|===
+
+.Frames and optimal maps
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`validate_frame_pair(a, b)` |Checks rows and column counts of two frames.
+
+|===
+
+.Spectral decomposition
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_invariant_eigenspaces(linear_map)` |Invariant eigenspaces, implemented as the generalized eigenspaces.
+
+|===
+
+.Random generators
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`random_bivector_matrix(rng, lo=-1.0, hi=1.0)` |Random skew-symmetric generator with entries in the given range.
+
+|`random_orthonormal_matrix(rng=None, lo=-1.0, hi=1.0)` |Random orthogonal matrix from the default source. Random orthogonal matrix from a supplied source.
+
+|`random_similitude_with_log(rng, reflection_count, scaling_factor)` |Random similitude as a product of an even number of reflections, with a given scale.
+
+|`random_similitude(rng, k, scale=1.0)` |Random similitude with stem:[k] orthogonal random normals.
+
+|`random_scalar(rng, lo=-1.0, hi=1.0)` |Random scalar, vector, plane, hyperplane, and subspace of a given grade.
+
+|`random_vector(rng, lo=-1.0, hi=1.0)` |Random scalar, vector, plane, hyperplane, and subspace of a given grade.
+
+|`random_bivector_subspace(rng, lo=-1.0, hi=1.0)` |Random scalar, vector, plane, hyperplane, and subspace of a given grade.
+
+|`random_hyperplane(rng, lo=-1.0, hi=1.0)` |Random scalar, vector, plane, hyperplane, and subspace of a given grade.
+
+|`random_subspace(grade, rng, lo=-1.0, hi=1.0)` |Random scalar, vector, plane, hyperplane, and subspace of a given grade.
+
+|`random_bivector(rng, lo=-1.0, hi=1.0)` |Random bivector value.
+
+|===
+
+.Conversions and text output
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`to_euclidean_space()` |The Euclidean space of the same dimension.
+
+|`to_canonical_space()` |The canonical space of the same dimension.
+
+|`to_sylvester_space(orthogonal_matrix=None)` |Sylvester space with orthogonal frame stem:[Q] (identity if `None`).
+
+|`to_ga_text(vector, basis_subscripts=None)` |Text form of a vector as a geometric-algebra expression, each blade written as a bracketed subscript list, such as 2 <1> + 3 <2>.
+
+|===
+
+[[ref-quadraticspacebase]]
+=== QuadraticSpaceBase
+
+`QuadraticSpaceBase` is the abstract base of the four metric spaces. It defines the metric queries (`metric_matrix`, `metric_rank`, `is_degenerate`, the signature predicates), the inner product and norms, frames and reciprocal frames, the optimal frame and subspace rotations (including the determinant-scaled Newton iteration), the isometry and similarity tests, and the conversions between bivector coefficients and isometry generators.
+
+.Base members — dimension, tolerances, metric classification
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`base_grassmann_space` (property) |The owned `GrassmannSpace` engine of the same dimension and tolerance set.
+
+|`metric_check_tolerance` (property) |Read from the engine.
+
+|`metric_matrix_kind` (property) |Kind enumeration of the metric.
+
+|`metric_entry_scale` (property) |Largest absolute entry of stem:[M], cached, used to scale tests.
+
+|`metric_rank` (property) |Numerical rank of stem:[M], cached.
+
+|`is_degenerate` (property) |rank stem:[M<n].
+
+|`is_positive_definite` (property) |Metric classification, implemented by each concrete class.
+
+|`is_negative_definite` (property) |Metric classification, implemented by each concrete class.
+
+|`is_definite` (property) |Metric classification, implemented by each concrete class.
+
+|`is_euclidean` (property) |Metric classification, implemented by each concrete class.
+
+|`is_galilean` (property) |Metric classification, implemented by each concrete class.
+
+|`is_minkowski` (property) |Metric classification, implemented by each concrete class.
+
+|`is_pseudo_euclidean` (property) |Metric classification, implemented by each concrete class.
+
+|`is_canonical` (property) |Metric classification, implemented by each concrete class.
+
+|`is_non_euclidean` (property) |¬`is_euclidean`.
+
+|`is_diagonal` (property) |Metric classification, implemented by each concrete class.
+
+|`is_non_euclidean_diagonal` (property) |Combinations of the flags above.
+
+|`is_non_diagonal` (property) |Combinations of the flags above.
+
+|`is_valid()` |Validity check.
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`dimensions` (property) |The dimension stem:[n].
+
+|`tolerances` (property) |The tolerance set of the owning space.
+
+|`metric_matrix` (property) |The metric matrix stem:[M] as a read-only array.
+
+|`metric_matrix_inverse` (property) |stem:[M^{-1}], or the pseudo-inverse stem:[M^{+}] for a degenerate metric (read-only array).
+
+|`metric_matrix_determinant` (property) |stem:[\det M] as the tuple `(sign, log_abs, value)` (the C# `DeterminantData`).
+
+|`get_metric_coordinate_transform()` |A matrix stem:[T] with stem:[T^{T}\eta T=M] for the canonical diagonal stem:[\eta], or `None` when the space has none.
+
+|`exp_of_isometry_generator_core(generator)` |Matrix exponential of a metric-skew generator stem:[L] without the input checks (used by the public exponentials).
+
+|`is_isometry_in_exp_image(isometry)` |True when an isometry lies in the image of the exponential map of its metric (see the Math Guide, exp-image test).
+
+|`distance(u, v)` |stem:[\sqrt{\|\langle u-v,u-v\rangle\|}].
+
+|===
+
+.Frames and optimal maps
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_metric_gram_matrix(basis_matrix)` |stem:[B^{T}MB], computed with a shared deterministic kernel that keeps it exactly symmetric.
+
+|`get_reciprocal_frame(frame)` |stem:[F^{\ast}=F(F^{T}MF)^{+}].
+
+|`get_optimal_subspace_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation between two subspaces, from the stem:[SVD] of the cross-Gram matrix of orthonormalised frames.
+
+|`get_optimal_frame_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation of frames: Euclidean by stem:[SVD]; positive definite by transform, solve, map back; otherwise by Newton iteration.
+
+|`get_optimal_frame_isometry_matrix(frame_a, frame_b, weights=None)` |Optimal isometry, not forced to be proper.
+
+|`validate_frame_pair(frame_a, frame_b)` |Checks rows and column counts of two frames.
+
+|`get_optimal_frame_rotation_matrix_via_newton(frame_a, frame_b)` |The Newton polar iteration, with or without the proper-rotation constraint; for the identity metric they return the Euclidean Procrustes solution directly.
+
+|`get_optimal_frame_isometry_matrix_via_newton(frame_a, frame_b)` |The Newton polar iteration, with or without the proper-rotation constraint; for the identity metric they return the Euclidean Procrustes solution directly.
+
+|`align_bases(source_basis, target_basis)` |Returns the aligned basis and the orthogonal matrix that produced it.
+
+|===
+
+.Metric data and products
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`metric_matrix_item(i, j)` |Entries of stem:[M].
+
+|`metric_matrix_diagonal_item(i)` |Entries of stem:[M].
+
+|`get_metric_matrix()` |Copies of stem:[M] and stem:[M^{+}].
+
+|`get_metric_matrix_inverse()` |Copies of stem:[M] and stem:[M^{+}].
+
+|`get_metric_matrix_diagonal()` |Diagonal of stem:[M].
+
+|`get_metric_weighted_vector(vector)` |stem:[M\,v] and stem:[M\,Q].
+
+|`get_metric_weighted_column_vectors(column_vector_matrix)` |stem:[M\,v] and stem:[M\,Q].
+
+|`inner_product(u, v)` |Metric products.
+
+|`distance_squared(u, v)` |Metric products.
+
+|`norm(v)` |stem:[\sqrt{\cdot}] forms.
+
+|`norm_squared(v)` |Metric products.
+
+|`inverse_pseudoscalar_weight()` |Weight of the inverse pseudoscalar, from stem:[\det M].
+
+|`is_null_vector(v)` |True when stem:[\langle v,v\rangle] is within tolerance of zero for a nonzero stem:[v].
+
+|`basis_vector(i)` |Standard basis vectors and their matrices.
+
+|`+basis_column_vectors(*index_list)+` |Standard basis vectors and their matrices.
+
+|`+concatenate_bases(*subspaces)+` |Concatenates bases of several subspaces.
+
+|===
+
+.Orthonormality and isometry tests
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`check_column_euclidean_gram(basis_matrix, pseudo)` |The Gram pattern of columns, in the Euclidean sense for the identity metric.
+
+|`is_metric_orthonormal(basis_matrix)` |stem:[B^{T}MB=I].
+
+|`is_metric_pseudo_orthonormal(basis_matrix)` |stem:[B^{T}MB] is diagonal with entries in stem:[\{0,\pm 1\}] (unit metric magnitude where nonzero).
+
+|`gram_matches_euclidean(matrix, sign)` |stem:[A^{T}A=\operatorname{sign}\,\cdot I].
+
+|`is_metric_isometry(matrix)` |stem:[A^{T}MA=M].
+
+|`is_isometry_map(matrix)` |stem:[A^{T}MA=M].
+
+|`is_anti_isometry_map(matrix)` |stem:[A^{T}MA=-M].
+
+|`is_bivector_exp(matrix)` |True when the matrix is an isometry in the exponential image.
+
+|`is_metric_skew_symmetric(matrix)` |stem:[M\,L] is skew, so stem:[L] is a metric-skew generator.
+
+|===
+
+.Similarity maps
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_similarity_map_ratio(matrix)` |Residual of the best fit stem:[A^{T}MA\,\approx \sigma^{2}M] — the Frobenius norm of stem:[A^{T}MA-\sigma M] — with the fitted stem:[\sigma].
+
+|`get_euclidean_similarity_map_ratio(matrix)` |The same residual, measured in the Euclidean sense.
+
+|`is_similarity_map(matrix)` |True when the residual is within the relative tolerance; the fitted stem:[\sigma] equals stem:[s^{2}] for a true similarity.
+
+|`estimate_similarity_scale_squared(matrix)` |Estimates of stem:[\sigma^2] and stem:[\sigma].
+
+|`estimate_similarity_scale(matrix)` |Estimates of stem:[\sigma^2] and stem:[\sigma].
+
+|===
+
+.Bivector and random members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`bivector_isometry_generator_from_coefficients_matrix(bivector)` |stem:[C\,\mapsto L].
+
+|`bivector_coefficients_from_isometry_generator_matrix(bivector)` |stem:[L\,\mapsto C].
+
+|`bivector_coefficients_matrix_from_rotor_matrix(rotor)` |Coefficients of the logarithm of a rotor.
+
+|`bivector_isometry_generator_matrix_from_rotor_matrix(rotor)` |stem:[A\,\mapsto \log A].
+
+|`random_bivector_isometry_generator_matrix(rng, min_value=-1.0, max_value=1.0)` |Random metric-skew generator.
+
+|`random_orthonormal_matrix(rng=None, min_value=-1.0, max_value=1.0)` |Random isometry.
+
+|===
+
+[[ref-quadraticspace]]
+=== QuadraticSpace
+
+`QuadraticSpace` adds the object factories shared by the four metric spaces (subspaces from columns, rows, or blade terms; bivectors from matrices, outer products, rotors, and subspaces; similitudes from normals, bivectors, isometry and similarity matrices; random objects) and the conversions `to_euclidean_space()` and `to_sylvester_space()`. Concrete classes implement its abstract members.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_same_metric(metric)` |True when the other space has the same metric matrix.
+
+|`to_euclidean_space()` |The same space as an `EuclideanQuadraticSpace`; raises `RuntimeError` if the metric is not Euclidean.
+
+|`to_sylvester_space(orthogonal_matrix=None)` |The same metric as a `SylvesterQuadraticSpace`, optionally in a rotated orthogonal frame (identity frame when `None`).
+
+|`scalar(weight=1.0)` |The grade-0 blade with the given weight.
+
+|`pseudoscalar(weight=1.0)` |The grade-stem:[n] blade of the standard basis with the given weight.
+
+|`bivector_from_coefficients_matrix(coefficient_matrix)` |Bivector of this space from a skew coefficient matrix stem:[C] (abstract; each concrete space returns its own bivector type).
+
+|`similitude(normal_vectors, scaling_factor=1.0)` |Similitude from a matrix whose columns are the reflection normals (the last acts first) and a scale.
+
+|`similitude_from_bivector_coefficients_matrix(bivector)` |Rotor stem:[\exp(CM)] of a skew coefficient matrix stem:[C], as a similitude.
+
+|`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
+
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+
+|`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
+
+|`bivector(coefficient_matrix)` |Bivector from a skew coefficient matrix (same as `bivector_from_coefficients_matrix`).
+
+|`similitude_from_bivector_matrix(bivector)` |Alias of `similitude_from_bivector_isometry_generator_matrix` (Grassmann naming).
+
+|`to_ga_text(vector, basis_subscripts=None)` |Text of a vector in the GA basis notation.
+
+|`to_ga_latex(vector, basis_subscripts=None)` |LaTeX text of a vector as a sum of basis blades (optional basis subscripts).
+
+|===
+
+.Generic factory layer — bivector values and similitudes
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`bivector_from_isometry_generator_matrix(ig_matrix)` |Bivector whose generator is igMatrix.
+
+|`bivector_from_rotor_matrix(rotor)` |Bivector whose exponential is the rotor.
+
+|`bivector_from_rotor_similitude(similitude)` |Bivector whose exponential is the similitude.
+
+|`zero_bivector()` |Zero bivector.
+
+|`bivector_from_outer_product(a, b)` |stem:[a\,\wedge b].
+
+|`bivector_from_subspace(subspace)` |Bivector of a grade-2 subspace.
+
+|`bivector_from_subspace_sum(blades)` |Sum of bivectors.
+
+|`similitude_from_similarity_matrix(matrix)` |Similitude of a matrix with stem:[A^{T}MA=s^{2}M].
+
+|`similitude_from_bivector(bivector, scaling_factor=1.0)` |stem:[s\,\exp(L)] of a grade-2 subspace, using the closed form for planes. stem:[\exp(B)] of a bivector value.
+
+|`identity_similitude(scaling_factor=1.0)` |Scaled identity.
+
+|===
+
+.Spectral decomposition and random objects
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`random_similitude(rng, k, scale=1.0)` |Product of stem:[k] reflections in random orthogonal normals.
+
+|`random_scalar(rng, min_value=-1.0, max_value=1.0)` |Random scalar, vector, plane, hyperplane.
+
+|`random_vector(rng, min_value=-1.0, max_value=1.0)` |Random scalar, vector, plane, hyperplane.
+
+|`random_bivector_subspace(rng, min_value=-1.0, max_value=1.0)` |Random scalar, vector, plane, hyperplane.
+
+|`random_hyperplane(rng, min_value=-1.0, max_value=1.0)` |Random scalar, vector, plane, hyperplane.
+
+|`random_subspace(grade, rng, min_value=-1.0, max_value=1.0)` |Random subspace of a grade.
+
+|`random_bivector(rng, min_value=-1.0, max_value=1.0)` |Random bivector value from a random skew-symmetric coefficient matrix.
+
+|===
+
+[[ref-euclideanquadraticspace]]
+=== EuclideanQuadraticSpace
+
+`EuclideanQuadraticSpace.euclidean(n)` is the identity metric with the full metric-space API. It delegates to its Grassmann engine and wraps the results in `EuclideanSubspace`, `EuclideanBivector`, and `EuclideanSimilitude`. It adds the named Euclidean motions `rotation(plane, angle)`, `+composite_rotation(*pairs)+`, `reflection(subspace)`, and `+composite_reflection(*subspaces)+`.
+
+.Construction and properties
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`euclidean(dimensions, tolerances=None)` (classmethod) |Creates the space with default tolerances. Overloads take a zero tolerance or a tolerance set.
+
+|`metric_matrix_kind` (property) |Reports the identity kind.
+
+|`metric_matrix_determinant` (property) |Determinant data of stem:[I], which is one.
+
+|`is_degenerate` (property) |Always false.
+
+|`is_positive_definite` (property) |Always true.
+
+|`is_negative_definite` (property) |Always false.
+
+|`is_definite` (property) |Always true.
+
+|`is_euclidean` (property) |Always true.
+
+|`is_galilean` (property) |Always false.
+
+|`is_minkowski` (property) |Always false.
+
+|`is_diagonal` (property) |Always true.
+
+|`is_pseudo_euclidean` (property) |Always true.
+
+|`is_canonical` (property) |Always true.
+
+|`is_valid()` |Always true: the metric is the identity by construction.
+
+|`is_same_metric(metric)` |True when the other space has the same metric matrix.
+
+|`to_canonical_space()` |Returns this space (it is already canonical).
+
+|`to_sylvester_space(orthogonal_matrix=None)` |The same metric as a `SylvesterQuadraticSpace`, optionally in a rotated orthogonal frame (identity frame when `None`).
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`metric_matrix` (property) |The metric matrix stem:[M] as a read-only array.
+
+|`metric_matrix_inverse` (property) |stem:[M^{-1}], or the pseudo-inverse stem:[M^{+}] for a degenerate metric (read-only array).
+
+|`get_metric_coordinate_transform()` |A matrix stem:[T] with stem:[T^{T}\eta T=M] for the canonical diagonal stem:[\eta], or `None` when the space has none.
+
+|`is_isometry_in_exp_image(isometry)` |True when an isometry lies in the image of the exponential map of its metric (see the Math Guide, exp-image test).
+
+|`exp_of_isometry_generator_core(generator)` |Matrix exponential of a metric-skew generator stem:[L] without the input checks (used by the public exponentials).
+
+|`scalar(weight=1.0)` |The grade-0 blade with the given weight.
+
+|`pseudoscalar(weight=1.0)` |The grade-stem:[n] blade of the standard basis with the given weight.
+
+|`random_bivector_matrix(rng, min_value=-1.0, max_value=1.0)` |Alias of `random_bivector_isometry_generator_matrix`.
+
+|`is_isometry(matrix)` |Alias of `is_metric_isometry`.
+
+|`is_anti_isometry(matrix)` |Alias of `is_anti_isometry_map`.
+
+|`is_similarity(matrix)` |Alias of `is_similarity_map`; returns `(bool, sigma)`.
+
+|`is_skew_symmetric(matrix)` |Alias of `is_metric_skew_symmetric`: true when stem:[L^TM+ML=0].
+
+|`is_orthonormal(basis)` |Alias of `is_metric_orthonormal`.
+
+|===
+
+.Metric data and products
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`metric_matrix_diagonal_item(i)` |Returns 1.
+
+|`get_metric_matrix_diagonal()` |Diagonal of stem:[I], a vector of ones.
+
+|`metric_matrix_item(i, j)` |Returns stem:[\delta_{ij}].
+
+|`get_metric_weighted_vector(vector)` |Returns stem:[M\,v=v].
+
+|`get_metric_weighted_column_vectors(column_vector_matrix)` |Returns stem:[M\,Q=Q].
+
+|`norm_squared(v)` |stem:[\Vert v\Vert^2,u^{T}v,\Vert u-v\Vert^2].
+
+|`inner_product(u, v)` |stem:[\Vert v\Vert^2,u^{T}v,\Vert u-v\Vert^2].
+
+|`distance_squared(u, v)` |stem:[\Vert v\Vert^2,u^{T}v,\Vert u-v\Vert^2].
+
+|`inverse_pseudoscalar_weight()` |stem:[(-1)^{n(n-1)/2}].
+
+|===
+
+.Subspaces, point fitting, and eigenspaces
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_invariant_eigenspaces(linear_map)` |Invariant eigenspaces of a linear map, keyed by complex eigenvalue.
+
+|`subspace_from_points(points, subspace_dimension, weight=1.0)` |Best-fit linear subspace through the origin.
+
+|`get_affine_flat_attitude_center(points)` |As in the Grassmann engine, returning Euclidean types.
+
+|`get_affine_flat_normal_distance(points)` |As in the Grassmann engine, returning Euclidean types.
+
+|`get_subspace_sphere(points)` |As in the Grassmann engine, returning Euclidean types.
+
+|===
+
+.Bivectors and similitudes
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`bivector_from_coefficients_matrix(coefficient_matrix)` |Euclidean bivector from a skew matrix.
+
+|`similitude(normal_vectors, scaling_factor=1.0)` |Similitude from a matrix whose columns are the reflection normals (the last acts first) and a scale.
+
+|`bivector_isometry_generator_matrix_from_rotor_matrix(rotor)` |stem:[A\,\mapsto \log A].
+
+|`bivector_isometry_generator_from_coefficients_matrix(bivector)` |stem:[C\,\mapsto L].
+
+|`bivector_coefficients_from_isometry_generator_matrix(bivector)` |stem:[L\,\mapsto C].
+
+|`similitude_from_bivector_coefficients_matrix(bivector)` |exp of a coefficient matrix.
+
+|`similitude_from_bivector_isometry_generator_matrix(bivector)` |exp of a generator.
+
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+
+|`rotation(plane, angle)` |Rotation in a plane.
+
+|`+composite_rotation(*plane_angle_pairs)+` |Composite of rotations in list order.
+
+|`reflection(subspace)` |Reflection fixing the subspace.
+
+|`+composite_reflection(*subspaces)+` |Composite of reflections in list order.
+
+|`random_similitude_with_log(rng, reflection_count, scaling_factor)` |Random proper similitude.
+
+|===
+
+.Random generators
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`random_bivector_isometry_generator_matrix(rng, min_value=-1.0, max_value=1.0)` |Random skew generator.
+
+|`random_orthonormal_matrix(rng=None, min_value=-1.0, max_value=1.0)` |Random orthogonal matrix from the default or a supplied source.
+
+|===
+
+[[ref-canonicalquadraticspace]]
+=== CanonicalQuadraticSpace
+
+`CanonicalQuadraticSpace` holds a diagonal metric stem:[\operatorname{diag}(\eta)] with stem:[\eta_i\in\{-1,0,+1\}]. The class methods `euclidean`, `anti_euclidean`, `semi_euclidean(p, q)`, `minkowski` (signature stem:[(n-1,1)], the negative direction last), `lorentzian` (the negative direction first), `galilean` (the zero direction last), `from_signature(p, q, r)`, `canonical(diagonal)`, and the Witt-ordered layouts `witt`, `witt_minkowski`, and `witt_lorentzian` build the common metrics. It is the base space of the Sylvester and Witt classes, and the space of the canonical CGA and of PGA.
+
+.Explicit factories
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`canonical(metric_matrix_diagonal, tolerances=None)` (classmethod) |From an array of entries; each must be −1, 0, or +1. From a vector.
+
+|===
+
+.Named families and signature factories
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`euclidean(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|`anti_euclidean(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|`semi_euclidean(p, q, tolerances=None)` (classmethod) |stem:[p+q].
+
+|`minkowski(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|`lorentzian(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|`galilean(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|`from_signature(p, q, r=0, tolerances=None)` (classmethod) |stem:[p+q+r].
+
+|`witt(p, q, r=0, tolerances=None)` (classmethod) |stem:[p+q+r]. stem:[p+q].
+
+|`witt_minkowski(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|`witt_lorentzian(dimensions, tolerances=None)` (classmethod) |stem:[n].
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`eta` (property) |The diagonal stem:[\eta\in\{-1,0,+1\}^n] as a read-only array.
+
+|`is_same_metric(metric)` |True when the other space has the same metric matrix.
+
+|`get_metric_coordinate_transform()` |A matrix stem:[T] with stem:[T^{T}\eta T=M] for the canonical diagonal stem:[\eta], or `None` when the space has none.
+
+|`scalar(weight=1.0)` |The grade-0 blade with the given weight.
+
+|`pseudoscalar(weight=1.0)` |The grade-stem:[n] blade of the standard basis with the given weight.
+
+|`bivector_from_coefficients_matrix(coefficient_matrix)` |Bivector of this space from a skew coefficient matrix stem:[C].
+
+|`similitude(normal_vectors, scaling_factor=1.0)` |Similitude from a matrix whose columns are the reflection normals (the last acts first) and a scale.
+
+|`exp_of_generator_core(generator)` |Exponential of a generator after projecting it onto the metric-skew generators (diagonal-metric closed forms).
+
+|`exp_of_isometry_generator_core(generator)` |Matrix exponential of a metric-skew generator stem:[L] without the input checks (used by the public exponentials).
+
+|`similitude_from_isometry_core(isometry, scale)` |Factorises an isometry into reflections without the input checks.
+
+|`similitude_from_bivector_coefficients_matrix(bivector)` |Rotor stem:[\exp(CM)] of a skew coefficient matrix stem:[C], as a similitude.
+
+|`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
+
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+
+|`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
+
+|`random_bivector_matrix(rng, min_value=-1.0, max_value=1.0)` |Alias of `random_bivector_isometry_generator_matrix`.
+
+|`to_canonical_space()` |Returns this space (it is already canonical).
+
+|`to_sylvester_space(orthogonal_matrix=None)` |The same metric as a `SylvesterQuadraticSpace`, optionally in a rotated orthogonal frame (identity frame when `None`).
+
+|`is_isometry(matrix)` |Alias of `is_metric_isometry`.
+
+|`is_anti_isometry(matrix)` |Alias of `is_anti_isometry_map`.
+
+|`is_similarity(matrix)` |Alias of `is_similarity_map`; returns `(bool, sigma)`.
+
+|`is_skew_symmetric(matrix)` |Alias of `is_metric_skew_symmetric`: true when stem:[L^TM+ML=0].
+
+|`is_orthonormal(basis)` |Alias of `is_metric_orthonormal`.
+
+|===
+
+.Metric properties and flags
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`metric_matrix_diagonal` (property) |Internal copies of the diagonal, as a vector and as an array.
+
+|`metric_matrix_kind` (property) |Always the diagonal kind.
+
+|`metric_matrix` (property) |Protected internal; diagonal matrices, the inverse being the Moore–Penrose inverse.
+
+|`metric_matrix_inverse` (property) |Protected internal; diagonal matrices, the inverse being the Moore–Penrose inverse.
+
+|`metric_matrix_determinant` (property) |`determinant_data` of stem:[M], cached after the first call.
+
+|`is_positive_definite` (property) |Every stem:[\eta_i=+1].
+
+|`is_negative_definite` (property) |Every stem:[\eta_i=-1].
+
+|`is_definite` (property) |Positive or negative definite.
+
+|`is_euclidean` (property) |stem:[M=I].
+
+|`is_galilean` (property) |stem:[\eta_1..n-1=+1] and stem:[\eta_n=0].
+
+|`is_minkowski` (property) |stem:[\eta_1..n-1=+1] and stem:[\eta_n=-1].
+
+|`is_diagonal` (property) |Always true.
+
+|`is_pseudo_euclidean` (property) |No stem:[\eta_i=0], so stem:[M] is invertible.
+
+|`is_canonical` (property) |Always true.
+
+|===
+
+.Base members — dimension, tolerances, metric classification
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_valid()` |Validity check.
+
+|===
+
+.Metric data and products
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_metric_matrix_diagonal()` |Copy of the diagonal.
+
+|`metric_matrix_item(i, j)` |Entry stem:[(i,j)] of stem:[M].
+
+|`metric_matrix_diagonal_item(i)` |Entry stem:[\eta_i].
+
+|`get_metric_weighted_vector(vector)` |stem:[M\,v], scaling each coordinate by stem:[\eta_i].
+
+|`get_metric_weighted_column_vectors(column_vector_matrix)` |stem:[M\,Q].
+
+|`norm_squared(v)` |stem:[\langle v,v\rangle =\sum \eta_i\,v_i^2], which may be zero or negative.
+
+|`inner_product(u, v)` |The metric products.
+
+|`distance_squared(u, v)` |The metric products.
+
+|`is_isometry_in_exp_image(isometry)` |The Gram-based tests of <<sec-architecture>>.
+
+|===
+
+.Bivector and random members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`bivector_isometry_generator_from_coefficients_matrix(bivector)` |stem:[C\,\mapsto L].
+
+|`bivector_coefficients_from_isometry_generator_matrix(bivector)` |stem:[L\,\mapsto C].
+
+|`bivector_isometry_generator_matrix_from_rotor_matrix(rotor)` |stem:[A\,\mapsto \log A].
+
+|`random_bivector_isometry_generator_matrix(rng, min_value=-1.0, max_value=1.0)` |Random metric-skew generator.
+
+|`random_orthonormal_matrix(rng=None, min_value=-1.0, max_value=1.0)` |Random isometry.
+
+|===
+
+[[ref-sylvesterquadraticspace]]
+=== SylvesterQuadraticSpace
+
+`SylvesterQuadraticSpace.sylvester(M)` accepts any symmetric metric and stores it as stem:[M=Q\operatorname{diag}(s\circ\eta)Q^T] with stem:[Q] orthogonal, stem:[s>0], and the canonical signs stem:[\eta] of `base_metric_space`. `diagonal(d)` builds a diagonal metric with arbitrary entries (NuGApy stores the signs in the base space and stem:[|d_i|] in the scaling, so stem:[M=\operatorname{diag}(d)] exactly; this differs from C#, whose `Diagonal(d)` wraps a canonical space and therefore only admits entries in {−1, 0, +1}). The named factories mirror the canonical ones. The `+map_*+` members of <<sec-delegation>> move objects between user and base coordinates.
+
+.Construction
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`euclidean(dimensions, tolerances=None)` (classmethod) |Identity metric, with the usual tolerance overloads.
+
+|`semi_euclidean(p, q, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(I_p,-I_q)].
+
+|`minkowski(dimensions, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(1,\ldots,1,-1)].
+
+|`lorentzian(dimensions, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(1,-1,\ldots,-1)].
+
+|`galilean(dimensions, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(1,\ldots,1,0)].
+
+|`diagonal(metric_matrix_diagonal, tolerances=None)` (classmethod) |Diagonal metric with arbitrary finite entries: the signs go to the base space and the magnitudes to the scaling, so stem:[M=\operatorname{diag}(d)] exactly; for stem:[d_i\in\{-1,0,+1\}] the result is the C# result. Same, from a vector.
+
+|`+sylvester(*args, tolerances=None)+` (classmethod) |General symmetric stem:[M], decomposed by eigendecomposition. Explicit base and frame, with unit scales. Explicit base, scales, and frame.
+
+|===
+
+.Metric data, products, and structure
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`base_metric_space` (property) |The canonical base space.
+
+|`is_unit_scaling` (property) |Metric classification flags.
+
+|`is_definite` (property) |Metric classification flags.
+
+|`is_euclidean` (property) |Metric classification flags.
+
+|`is_minkowski` (property) |Metric classification flags.
+
+|`is_diagonal` (property) |Metric classification flags.
+
+|`is_same_metric(metric)` |True when the other space has the same metric matrix.
+
+|`metric_matrix_item(i, j)` |Entries and diagonal of stem:[M].
+
+|`metric_matrix_diagonal_item(i)` |Entries and diagonal of stem:[M].
+
+|`get_metric_matrix_diagonal()` |Entries and diagonal of stem:[M].
+
+|`get_metric_weighted_vector(vector)` |stem:[M\,v] and stem:[M\,Q].
+
+|`get_metric_weighted_column_vectors(column_vector_matrix)` |stem:[M\,v] and stem:[M\,Q].
+
+|`norm_squared(v)` |Metric products, evaluated directly in user coordinates.
+
+|`inner_product(u, v)` |Metric products, evaluated directly in user coordinates.
+
+|`distance_squared(u, v)` |Metric products, evaluated directly in user coordinates.
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`orthogonal_frame` (property) |The orthogonal frame stem:[Q] of stem:[M=Q\,\operatorname{diag}(s\circ\eta)\,Q^{T}] (read-only).
+
+|`squared_scaling_vector` (property) |The positive squared scalings stem:[s] (read-only).
+
+|`metric_matrix` (property) |The metric matrix stem:[M] as a read-only array.
+
+|`metric_matrix_inverse` (property) |stem:[M^{-1}], or the pseudo-inverse stem:[M^{+}] for a degenerate metric (read-only array).
+
+|`metric_matrix_determinant` (property) |stem:[\det M] as the tuple `(sign, log_abs, value)` (the C# `DeterminantData`).
+
+|`map_to_diagonal(x)` |Short name for `map_vector_to_base_space` (1-D input) or `map_column_vectors_to_base_space` (2-D input).
+
+|`map_from_diagonal(x)` |Short name for `map_vector_from_base_space` or `map_column_vectors_from_base_space`.
+
+|`get_metric_coordinate_transform()` |A matrix stem:[T] with stem:[T^{T}\eta T=M] for the canonical diagonal stem:[\eta], or `None` when the space has none.
+
+|`is_isometry_in_exp_image(isometry)` |True when an isometry lies in the image of the exponential map of its metric (see the Math Guide, exp-image test).
+
+|`exp_of_isometry_generator_core(generator)` |Matrix exponential of a metric-skew generator stem:[L] without the input checks (used by the public exponentials).
+
+|`scalar(weight=1.0)` |The grade-0 blade with the given weight.
+
+|`pseudoscalar(weight=1.0)` |The grade-stem:[n] blade of the standard basis with the given weight.
+
+|`bivector_from_coefficients_matrix(coefficient_matrix)` |Bivector of this space from a skew coefficient matrix stem:[C].
+
+|`similitude(normal_vectors, scaling_factor=1.0)` |Similitude from a matrix whose columns are the reflection normals (the last acts first) and a scale.
+
+|`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
+
+|`similitude_from_bivector_coefficients_matrix(bivector)` |Rotor stem:[\exp(CM)] of a skew coefficient matrix stem:[C], as a similitude.
+
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+
+|`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
+
+|`random_bivector_matrix(rng, min_value=-1.0, max_value=1.0)` |Alias of `random_bivector_isometry_generator_matrix`.
+
+|`is_isometry(matrix)` |Alias of `is_metric_isometry`.
+
+|`is_anti_isometry(matrix)` |Alias of `is_anti_isometry_map`.
+
+|`is_similarity(matrix)` |Alias of `is_similarity_map`; returns `(bool, sigma)`.
+
+|`is_skew_symmetric(matrix)` |Alias of `is_metric_skew_symmetric`: true when stem:[L^TM+ML=0].
+
+|`is_orthonormal(basis)` |Alias of `is_metric_orthonormal`.
+
+|===
+
+.Base members — dimension, tolerances, metric classification
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`metric_matrix_kind` (property) |Kind enumeration of the metric.
+
+|`is_positive_definite` (property) |Metric classification, implemented by each concrete class.
+
+|`is_negative_definite` (property) |Metric classification, implemented by each concrete class.
+
+|`is_pseudo_euclidean` (property) |Metric classification, implemented by each concrete class.
+
+|`is_galilean` (property) |Metric classification, implemented by each concrete class.
+
+|`is_canonical` (property) |Metric classification, implemented by each concrete class.
+
+|`is_valid()` |Validity check.
+
+|===
+
+.About this guide
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`map_vector_to_base_space(v)` |Vector to base coordinates.
+
+|`map_vector_from_base_space(v)` |Vector back to user coordinates.
+
+|`map_column_vectors_to_base_space(v)` |Matrix of column vectors to base.
+
+|`map_column_vectors_from_base_space(v)` |Back to user coordinates.
+
+|`map_operator_to_base_space(m)` |Linear operator to base.
+
+|`map_operator_from_base_space(m)` |Back.
+
+|`map_bilinear_form_to_base_space(m)` |Bilinear form to base.
+
+|`map_bilinear_form_from_base_space(m)` |Back.
+
+|`map_bivector_to_base_space(b)` |Bivector coefficients to base.
+
+|`map_bivector_from_base_space(b)` |Back.
+
+|===
+
+.Bivector and random members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`bivector_coefficients_from_isometry_generator_matrix(bivector)` |stem:[L\,\mapsto C].
+
+|`bivector_isometry_generator_matrix_from_rotor_matrix(rotor)` |stem:[A\,\mapsto \log A].
+
+|`bivector_isometry_generator_from_coefficients_matrix(bivector)` |stem:[C\,\mapsto L].
+
+|===
+
+.Subspaces, bivectors, similitudes, orthogonalisation, random
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_metric_orthogonal_basis(basis_vectors)` |stem:[M]-orthogonal basis from the Gram-matrix eigendecomposition: no metric norm is divided, so it does not fail on blades whose basis vectors are null.
+
+|`get_metric_orthogonal_basis_via_mgs(basis_vectors)` |stem:[M]-orthogonal basis by two-pass modified Gram–Schmidt; raises an error on an isotropic vector.
+
+|`random_bivector_isometry_generator_matrix(rng, min_value=-1.0, max_value=1.0)` |Random metric-skew generator and random isometry.
+
+|`random_orthonormal_matrix(rng=None, min_value=-1.0, max_value=1.0)` |Random metric-skew generator and random isometry.
+
+|`to_sylvester_space(orthogonal_matrix=None)` |The same metric as a `SylvesterQuadraticSpace`, optionally in a rotated orthogonal frame (identity frame when `None`).
+
+|===
+
+[[ref-wittquadraticspace]]
+=== WittQuadraticSpace
+
+`WittQuadraticSpace.witt(p, q)` is a non-degenerate metric of signature stem:[(p,q)] written in the Witt basis: stem:[r=\min(p,q)] hyperbolic pairs stem:[\begin{pmatrix}0&1\\1&0\end{pmatrix}] followed by a definite tail of stem:[|p-q|] entries of sign `tail_sign`. `minkowski(n)` and `euclidean(n)` are shortcuts. `get_hadamard_matrix()` and its inverse map Witt coordinates to the canonical space `canonical_space`, and the `+map_*_to_canonical+` and `+map_*_from_canonical+` members apply that map to vectors, columns, and matrices.
+
+.Construction and layout properties
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`euclidean(dimensions, tolerances=None)` (classmethod) |Witt space with stem:[q=0], which is the identity.
+
+|`minkowski(dimensions, tolerances=None)` (classmethod) |Witt space `witt(n-1, 1)` (the Minkowski signature in Witt layout; `witt(1, 1)` for `n=2`).
+
+|`witt(positive_dimensions, negative_dimensions, tolerances=None)` (classmethod) |Witt space with stem:[p] positive and stem:[q] negative directions. Overloads take a zero tolerance or a tolerance set.
+
+|`positive_dimensions` (property) |stem:[p].
+
+|`negative_dimensions` (property) |stem:[q].
+
+|`null_pair_count` (property) |stem:[r=\min(p,q)].
+
+|`tail_dimensions` (property) |stem:[t = \lvert p-q\rvert].
+
+|`euclidean_dimensions` (property) |Equals `tail_dimensions`.
+
+|`tail_sign` (property) |+1 if stem:[p\,\ge q], otherwise −1.
+
+|`metric_matrix_kind` (property) |Reports the Witt kind.
+
+|`metric_matrix_determinant` (property) |Determinant with stem:[\operatorname{sign}(-1)^q], computed from stem:[q] on each call.
+
+|`is_positive_definite` (property) |stem:[q=0].
+
+|`is_negative_definite` (property) |stem:[p=0].
+
+|`is_definite` (property) |stem:[p=0] or stem:[q=0].
+
+|`is_euclidean` (property) |stem:[q=0], so stem:[M=I] when stem:[p=n].
+
+|`is_galilean` (property) |Always false.
+
+|`is_minkowski` (property) |True only for the one-dimensional space stem:[\operatorname{diag}(-1)], which has no null pairs, no positive directions and one dimension; the flag describes the matrix in the user's coordinates.
+
+|`is_diagonal` (property) |True when stem:[r=0], that is, when there are no null pairs.
+
+|`is_canonical` (property) |True when stem:[r=0], that is, when there are no null pairs.
+
+|`is_pseudo_euclidean` (property) |Always true.
+
+|`is_valid()` |Always true.
+
+|`is_same_metric(metric)` |True when the other space has the same metric matrix.
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`canonical_space` (property) |The canonical space reached by the Hadamard matrix (`to_canonical_space()`, cached on first use).
+
+|`metric_matrix` (property) |The metric matrix stem:[M] as a read-only array.
+
+|`metric_matrix_inverse` (property) |stem:[M^{-1}], or the pseudo-inverse stem:[M^{+}] for a degenerate metric (read-only array).
+
+|`map_matrix_to_canonical(matrix)` |stem:[H^{T}AH]: an operator or form in Witt coordinates to canonical coordinates.
+
+|`map_matrix_from_canonical(matrix)` |stem:[HAH^{T}]: back to Witt coordinates.
+
+|`map_column_vectors_to_canonical(columns)` |stem:[H^{T}V] for a matrix of column vectors.
+
+|`map_column_vectors_from_canonical(columns)` |stem:[HV] for a matrix of column vectors.
+
+|`map_vector_to_canonical(v)` |Witt coordinates of a vector to canonical coordinates.
+
+|`map_vector_from_canonical(v)` |Canonical coordinates back to Witt coordinates.
+
+|`map_to_diagonal(x)` |Short name for the vector or column-vector map to canonical coordinates.
+
+|`map_from_diagonal(x)` |Short name for the vector or column-vector map from canonical coordinates.
+
+|`right_multiply_by_metric(matrix)` |stem:[AM] without forming stem:[M]: pair columns are swapped and a negative tail's columns negated.
+
+|`transpose_metric_multiply(a, b)` |stem:[A^{T}MB] in the fixed summation order (pairs first, then the tail).
+
+|`transpose_multiply_metric(a)` |stem:[A^{T}M] without forming stem:[M].
+
+|`apply_metric_in_place_to_columns(m)` |stem:[m\leftarrow Mm] in place on a matrix.
+
+|`right_multiply_by_metric_in_place(m)` |stem:[m\leftarrow mM] in place.
+
+|`apply_metric_in_place(values)` |stem:[v\leftarrow Mv] in place on a vector.
+
+|`enforce_witt_metric_skew_symmetry(generator)` |Projects a generator onto the metric-skew generators: stem:[K=LM], stem:[K\leftarrow\tfrac12(K-K^{T})], stem:[L=KM].
+
+|`is_isometry_in_exp_image(isometry)` |True when an isometry lies in the image of the exponential map of its metric (see the Math Guide, exp-image test).
+
+|`exp_of_isometry_generator_core(generator)` |Matrix exponential of a metric-skew generator stem:[L] without the input checks (used by the public exponentials).
+
+|`scalar(weight=1.0)` |The grade-0 blade with the given weight.
+
+|`pseudoscalar(weight=1.0)` |The grade-stem:[n] blade of the standard basis with the given weight.
+
+|`bivector_from_coefficients_matrix(coefficient_matrix)` |Bivector of this space from a skew coefficient matrix stem:[C].
+
+|`similitude(normal_vectors, scaling_factor=1.0)` |Similitude from a matrix whose columns are the reflection normals (the last acts first) and a scale.
+
+|`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
+
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+
+|`similitude_from_bivector_coefficients_matrix(bivector)` |Rotor stem:[\exp(CM)] of a skew coefficient matrix stem:[C], as a similitude.
+
+|`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
+
+|`random_bivector_matrix(rng, min_value=-1.0, max_value=1.0)` |Alias of `random_bivector_isometry_generator_matrix`.
+
+|`is_isometry(matrix)` |Alias of `is_metric_isometry`.
+
+|`is_anti_isometry(matrix)` |Alias of `is_anti_isometry_map`.
+
+|`is_similarity(matrix)` |Alias of `is_similarity_map`; returns `(bool, sigma)`.
+
+|`is_skew_symmetric(matrix)` |Alias of `is_metric_skew_symmetric`: true when stem:[L^TM+ML=0].
+
+|`is_orthonormal(basis)` |Alias of `is_metric_orthonormal`.
+
+|===
+
+.Metric data and products
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_metric_coordinate_transform()` |The identity matrix when the space is positive definite, so stem:[M=L^T\,L] with stem:[L=I]; `None` otherwise.
+
+|`metric_matrix_item(i, j)` |Entry of stem:[M_W], which is nonzero at stem:[(2k,2k+1)] for null pairs.
+
+|`metric_matrix_diagonal_item(i)` |Diagonal entry.
+
+|`get_metric_matrix_diagonal()` |Diagonal of stem:[M_W].
+
+|`get_metric_weighted_vector(vector)` |stem:[M_W\,v] and stem:[M_W\,V].
+
+|`get_metric_weighted_column_vectors(column_vector_matrix)` |stem:[M_W\,v] and stem:[M_W\,V].
+
+|`inner_product(u, v)` |Metric products, evaluated on the Witt coordinates.
+
+|`norm_squared(v)` |Metric products, evaluated on the Witt coordinates.
+
+|`distance_squared(u, v)` |Metric products, evaluated on the Witt coordinates.
+
+|`inverse_pseudoscalar_weight()` |stem:[(-1)^{n(n-1)/2}\,(-1)^q], the reversion sign of the pseudoscalar times the determinant sign of stem:[M_W], computed from stem:[q] on each call.
+
+|===
+
+.Bivector and random members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`bivector_isometry_generator_from_coefficients_matrix(bivector)` |stem:[C\,\mapsto L].
+
+|`bivector_coefficients_from_isometry_generator_matrix(bivector)` |stem:[L\,\mapsto C].
+
+|`bivector_isometry_generator_matrix_from_rotor_matrix(rotor)` |stem:[A\,\mapsto \log A].
+
+|`random_orthonormal_matrix(rng=None, min_value=-1.0, max_value=1.0)` |Random isometry.
+
+|`random_bivector_isometry_generator_matrix(rng, min_value=-1.0, max_value=1.0)` |Random metric-skew generator.
+
+|===
+
+.Canonical bridge
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`to_canonical_space()` |Returns this space (it is already canonical).
+
+|`get_hadamard_matrix()` |The orthogonal matrix stem:[H] with stem:[M_W=H\,D\,H^T], where stem:[D] is the canonical diagonal.
+
+|`get_hadamard_matrix_inverse()` |stem:[H^{-1}=H^T].
+
+|`to_sylvester_space(orthogonal_matrix=None)` |The same metric as a `SylvesterQuadraticSpace`, optionally in a rotated orthogonal frame (identity frame when `None`).
+
+|===
+
+[[sec-subspaces]]
+== The subspace API
+
+A subspace (blade) is a weight stem:[w] and an orthonormal basis stem:[Q] of a stem:[k]-dimensional subspace, built by a space factory such as `space.subspace(columns, weight=1.0, assume_orthonormal=False)` or `space.vector(...)`. The constructor orthonormalises the columns and moves their volume into the weight (Math Guide, "Representation and normalisation"). `GrassmannSubspace` implements the whole API for the identity metric; `QuadraticSubspace` overrides the members that depend on the metric and adds the metric Gram matrix and its derived quantities.
+[[ref-grassmannsubspace]]
+=== GrassmannSubspace
+
+The identity-metric blade and the base class of every subspace class. Its members are grouped below by topic: representation, predicates, operators, geometric algebra products, involutions, duals and set operations, projections and reflections, principal angles and interpolation, least squares, and alignment.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`from_column_vectors(space, basis, weight=1.0, assume_orthonormal=False)` (classmethod) |Class-method factory: subspace of a space spanned by the columns of a matrix (same as `space.subspace`).
+
+|`from_vectors(space, vectors, weight=1.0, assume_orthonormal=False)` (classmethod) |Class-method factory: subspace spanned by a sequence of vectors.
+
+|`from_points(space, points, subspace_dimension, weight=1.0)` (classmethod) |Class-method factory: best-fitting linear subspace of a given dimension through a set of points (SVD).
+
+|`get_invariant_eigenspaces(space, linear_map)` (staticmethod) |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
+
+|`base_grassmann_space` (property) |The `GrassmannSpace` engine of the subspace's space.
+
+|`base_space` (property) |The space of the subspace (for a Grassmann subspace, its `GrassmannSpace`).
+
+|`basis_matrix` (property) |The orthonormal basis stem:[Q] (stem:[n\times k], read-only array).
+
+|`weight` (property) |The signed weight stem:[w].
+
+|`tolerances` (property) |The tolerance set of the owning space.
+
+|`dual_subspace_dimensions` (property) |stem:[n-k].
+
+|`grade` (property) |The grade stem:[k] (same as `subspace_dimensions`).
+
+|`metric_gram_matrix` (property) |stem:[G=Q^{T}MQ] (cached; the identity in the Grassmann engine).
+
+|`weighted_metric_gram_matrix` (property) |stem:[w^{2}G] for stem:[k>0].
+
+|`hermitian_norm_squared()` |stem:[w^{2}\lvert\det G\rvert]: the squared norm in the positive-definite (Hermitian) sense.
+
+|`hermitian_norm()` |Square root of `hermitian_norm_squared()`.
+
+|`metric_volume()` |stem:[\sqrt{\lvert\det G\rvert}], computed from the log-determinant (1 for the Grassmann engine).
+
+|`pseudoscalar_orientation()` |For a full-dimensional subspace, the sign (+1, −1 or 0) of its orientation relative to the standard pseudoscalar.
+
+|`pseudoscalar_scaling_factor()` |The factor stem:[\lambda] with stem:[A=\lambda I] for a full-dimensional subspace.
+
+|`with_weight(weight)` |Same subspace with another weight (must be finite).
+
+|`with_scaled_weight(factor)` |Same subspace with the weight multiplied by a factor.
+
+|`clone()` |A copy (subspaces are immutable, so this is rarely needed).
+
+|`negative()` |Same subspace with weight stem:[-w].
+
+|`times(scalar)` |Same subspace with weight stem:[w\,s].
+
+|`add_scalar_subspace(scalar)` |Sum with a scalar; allowed only when the result is a blade (grade rules of the Math Guide).
+
+|`add_vector_subspace(vector)` |Sum with a vector, under the same grade rules.
+
+|`add_subspace(other)` |Sum of two subspaces of equal grade when the result is a blade.
+
+|`subtract_scalar_subspace(scalar)` |Difference with a scalar, under the grade rules.
+
+|`subtract_vector_subspace(vector)` |Difference with a vector, under the grade rules.
+
+|`subtract_subspace(other)` |Difference of two subspaces of equal grade.
+
+|`to_vector_as_array_1d()` |The grade-1 subspace as the vector stem:[wq_1] (a 1-D array).
+
+|`outer_product(other)` |Outer product stem:[A\wedge B] (direct sum, scalars multiply the weight).
+
+|`map_using_cga_musical_isomorphism()` |Applies the CGA musical isomorphism of a Minkowski space (swaps the roles of stem:[e_{+}] and stem:[e_{-}]); the identity for a Euclidean space.
+
+|`union(other)` |Smallest subspace containing both (unit weight).
+
+|`intersection(other)` |Largest common subspace (singular values of stem:[Q_A^{T}Q_B] within the rank tolerance of 1).
+
+|`get_grassmann_oriented_hyperplane_normal()` |For a hyperplane, the normal vector whose direction and length follow the orientation and weight of the blade.
+
+|`to_ga_latex(basis_subscripts=None)` |LaTeX text of the blade as a sum of basis blades.
+
+|===
+
+.Similitude factories on each concrete space
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`abs_weight` (property) |The weight stem:[w] and its absolute value.
+
+|`space_dimensions` (property) |The ambient dimension stem:[n].
+
+|`subspace_dimensions` (property) |The grade stem:[k], the number of basis columns.
+
+|`is_valid(tolerance=None)` |Weight finite and stem:[Q^{T}Q\,\approx I].
+
+|`is_zero()` |Weight predicates.
+
+|`is_near_unit_weight()` |Weight predicates.
+
+|`is_near_zero(tolerance=None)` |Weight predicates.
+
+|`is_scalar()` |Grade predicates.
+
+|`is_vector()` |Grade predicates.
+
+|`is_bivector()` |Grade predicates.
+
+|`is_trivector()` |Grade predicates.
+
+|`is_of_grade(grade)` |Grade predicates.
+
+|`is_same_span(other)` |Same span, ignoring weight and orientation.
+
+|`is_same_oriented_span(other)` |Same span and same orientation, i.e. the same blade up to positive scale.
+
+|`is_same_subspace(other)` |Same span, same orientation, and equal magnitude within tolerance.
+
+|`is_negative_subspace(other)` |stem:[B=-A].
+
+|`is_same_unoriented_subspace(other)` |Same span and equal magnitude, either orientation.
+
+|`get_relative_scale(other)` |The scalar stem:[\lambda] with stem:[A=\lambda B], for blades on the same span.
+
+|`is_orthogonal_to(other)` |stem:[\Vert Q_A^T\,M\,Q_B\Vert_F] below the geometric tolerance scaled by the metric entry scale (the Grassmann class, whose scale is one, uses the plain geometric tolerance).
+
+|`is_isoclinic_to(other)` |Equal dimensions and all principal angles equal.
+
+|`contains(other)` |The subspace stem:[B] lies in stem:[A].
+
+|`contains_vector(vector)` |The vector stem:[v] lies in stem:[A]; the zero vector is always contained, and no vector is contained in a scalar.
+
+|`magnitude_squared()` |\|A\| = stem:[\sqrt{\|A\,\cdot A\|}] and its square; for null blades these are zero.
+
+|`magnitude()` |\|A\| = stem:[\sqrt{\|A\,\cdot A\|}] and its square; for null blades these are zero.
+
+|`squared()` |stem:[A\,\ast A].
+
+|`get_volume_contraction_factor(new_subspace)` |Volume change stem:[\sqrt{(\|\det G_B\|/\|\det G_A\|)}] when the blade is mapped onto stem:[B], computed through logarithms, and its signed version stem:[\|w_B/w_A\|] times it.
+
+|`get_effective_volume_contraction_factor(new_subspace)` |Volume change stem:[\sqrt{(\|\det G_B\|/\|\det G_A\|)}] when the blade is mapped onto stem:[B], computed through logarithms, and its signed version stem:[\|w_B/w_A\|] times it.
+
+|`divide(scalar)` |Weight / stem:[s]; test `is_null()` before dividing by a magnitude in spaces that can have null blades.
+
+|`divide_by_magnitude()` |The normalised blades A/\|A\| and A/\|A\|stem:[^2]; test `is_null()` first in Witt and Sylvester spaces, since these divide by zero for null blades.
+
+|`divide_by_magnitude_squared()` |The normalised blades A/\|A\| and A/\|A\|stem:[^2]; test `is_null()` first in Witt and Sylvester spaces, since these divide by zero for null blades.
+
+|`get_basis_matrix()` |stem:[Q], a copy.
+
+|`get_weighted_basis_matrix()` |stem:[w\,Q].
+
+|`basis_vector(index)` |Column stem:[i] of stem:[Q], and an entry of stem:[Q].
+
+|`basis_vectors()` |Columns, one at a time; enumerating a subspace enumerates its columns.
+
+|`get_basis_vectors()` |Columns, one at a time; enumerating a subspace enumerates its columns.
+
+|`spanning_vectors()` |stem:[k] vectors stem:[u_1,\ldots,u_k] with stem:[u_1\,\wedge \cdots \wedge u_k=A].
+
+|`basis_vectors_as_subspaces()` |Each vector as its own grade-1 blade.
+
+|`spanning_vectors_as_subspaces()` |Each vector as its own grade-1 blade.
+
+|`to_vector()` |stem:[w\,q_1] for a grade-1 blade; raises an error otherwise.
+
+|`get_bivector_matrix()` |For a plane, stem:[w(uv^T-vu^T)].
+
+|`ga_reverse(scalar=1.0)` |stem:[(-1)^{k(k-1)/2}] sA.
+
+|`ga_grade_involution(scalar=1.0)` |stem:[(-1)^k] sA.
+
+|`ga_clifford_conjugate(scalar=1.0)` |stem:[(-1)^{k(k+1)/2}] sA.
+
+|`ga_hermitian_conjugate(scalar=1.0)` |Reversion adjusted by the sign of stem:[\det G].
+
+|`ga_inverse(scalar=1.0)` |stem:[\tilde{A}/]\|A\|stem:[^2]; undefined for null blades.
+
+|`ga_hermitian_inverse(scalar=1.0)` |Hermitian conjugate divided by the Hermitian norm squared.
+
+|`ga_undual(scaling_factor=1.0)` |The contraction onto the pseudoscalar, stem:[A\rfloor I].
+
+|`ga_dual(scaling_factor=1.0)` |stem:[A\,I^{-1}]; undefined in a degenerate metric, where the pseudoscalar has no inverse.
+
+|`ga_exp()` |The exponential of a grade-2 blade, as the pair stem:[(\cos \alpha,\operatorname{sinc}(\alpha)B)]; raises an error for other grades.
+
+|`ga_op(other)` |stem:[A\,\wedge B], the blade of the concatenated bases; dependent concatenation gives the zero blade.
+
+|`ga_sp(other)` |The scalar product stem:[A\,\ast B]; nonzero only for equal grades.
+
+|`ga_lcp(other)` |stem:[A\,\rfloor B], from the stem:[SVD] of the cross-Gram matrix.
+
+|`ga_rcp(other)` |stem:[A\,\lfloor B], the mirror image.
+
+|`ga_fdp(other)` |The fat dot product: left contraction when stem:[k_A\,\le k_B], right contraction otherwise.
+
+|`inner_product(other)` |The scalar product stem:[A\,\ast B]; nonzero only for equal grades.
+
+|`symmetric_inner_product(other)` |The fat dot product: left contraction when stem:[k_A\,\le k_B], right contraction otherwise.
+
+|`left_contraction(subspace)` |stem:[A\,\rfloor B], from the stem:[SVD] of the cross-Gram matrix.
+
+|`right_contraction(subspace)` |stem:[A\,\lfloor B], the mirror image.
+
+|`vector_left_contraction(v)` |stem:[v\,\rfloor A] and stem:[A\,\lfloor v].
+
+|`vector_right_contraction(v)` |stem:[v\,\rfloor A] and stem:[A\,\lfloor v].
+
+|`map_using(map_matrix)` |The outermorphism of the linear map stem:[T], re-orthonormalised.
+
+|`rotate_using(rotation_planes)` |A sequence of rotation planes applied to the blade.
+
+|`zero_out_first_rows(k)` |Projection onto a coordinate subspace.
+
+|`zero_out_last_rows(k)` |Projection onto a coordinate subspace.
+
+|`get_metric_cross_matrix(columns)` |The pairings stem:[Q_A^T\,M\,Q_B], stem:[Q^T\,M\,X], and stem:[Q^T\,M\,v] between the basis and other columns.
+
+|`get_metric_cross_vector(vector)` |The pairings stem:[Q_A^T\,M\,Q_B], stem:[Q^T\,M\,X], and stem:[Q^T\,M\,v] between the basis and other columns.
+
+|`get_cross_gram_matrix(other)` |The pairings stem:[Q_A^T\,M\,Q_B], stem:[Q^T\,M\,X], and stem:[Q^T\,M\,v] between the basis and other columns.
+
+|`project_column_vectors(column_vectors)` |stem:[P\,v] applied to a vector or to each column.
+
+|`project_vector(vector)` |stem:[P\,v] applied to a vector or to each column.
+
+|`project_subspace(projected)` |The projection of stem:[B] onto stem:[A], and the component of stem:[B] orthogonal to stem:[A].
+
+|`reject_subspace(rejected)` |The projection of stem:[B] onto stem:[A], and the component of stem:[B] orthogonal to stem:[A].
+
+|`reject_vector(vector)` |stem:[v-P\,v]; a rejection whose length is below the geometric tolerance relative to stem:[\Vert v\Vert] is replaced by the zero vector.
+
+|`to_local_coordinates(world_vector)` |Conversions between world and basis coordinates.
+
+|`to_world_coordinates(local_vector)` |Conversions between world and basis coordinates.
+
+|`get_projection_matrix()` |stem:[P=Q\,G^{+}Q^T\,M]; in the Euclidean case stem:[P=QQ^T].
+
+|`reflect_vector(vector)` |stem:[R\,v,R\,X].
+
+|`reflect_column_vectors(column_vectors)` |stem:[R\,v,R\,X].
+
+|`reflect_subspace(reflected)` |The basis of stem:[B] mapped by stem:[R].
+
+|`reflect_in_subspace(mirror)` |This subspace reflected in the mirror stem:[M].
+
+|`reflect_in_hyper_plane(normal)` |The same member with the factor 2 and 1 respectively.
+
+|`project_on_hyper_plane(normal)` |The same member with the factor 2 and 1 respectively.
+
+|`subtract_normal_component(normal_vector, factor)` |The shared routine of the two hyperplane members, with the unit normal stem:[\hat{n}=n/\Vert n\Vert]: subtracts factor stem:[\cdot(\hat{n}^Tq_j)\hat{n}] from every basis column.
+
+|`get_reflection_matrix()` |stem:[R=2P-I].
+
+|`opns_reflect_in_opns_subspace(mirror)` |Reflections in the conformal OPNS/`IPNS` mirror conventions, each the subspace reflection composed with a fixed sign rule.
+
+|`opns_reflect_in_ipns_subspace(mirror)` |Reflections in the conformal OPNS/`IPNS` mirror conventions, each the subspace reflection composed with a fixed sign rule.
+
+|`ipns_reflect_in_opns_subspace(mirror)` |Reflections in the conformal OPNS/`IPNS` mirror conventions, each the subspace reflection composed with a fixed sign rule.
+
+|`ipns_reflect_in_ipns_subspace(mirror)` |Reflections in the conformal OPNS/`IPNS` mirror conventions, each the subspace reflection composed with a fixed sign rule.
+
+|`get_hodge_dual_data()` |A weight and a basis for the orthogonal complement, by Householder reduction.
+
+|`complement(new_scale=1.0)` |stem:[\{x:Q^T\,M\,x=0\}], the stem:[M]-orthogonal complement.
+
+|`hodge_dual(scaling_factor=1.0)` |The Hodge dual; the undual carries the extra sign stem:[-1] exactly when the grade stem:[k] is odd and the dimension stem:[n] is even.
+
+|`hodge_undual(scaling_factor=1.0)` |The Hodge dual; the undual carries the extra sign stem:[-1] exactly when the grade stem:[k] is odd and the dimension stem:[n] is even.
+
+|`join(other)` |The span of stem:[A] and stem:[B] with unit weight; the join of two scalars is the scalar 1.
+
+|`meet(other)` |The common directions of stem:[A] and stem:[B], from the stem:[SVD] of the cross-Gram matrix.
+
+|`symmetric_difference(other)` |The part of the join orthogonal to the meet.
+
+|`+direct_sum(*others)+` |stem:[A\,\wedge B], the blade of the concatenated bases; dependent concatenation gives the zero blade. stem:[A\,\wedge B_1\,\wedge \cdots \wedge B_m], folded over the list.
+
+|`get_reciprocal_subspace()` |stem:[(-1)^{k(k-1)/2}\,A/w^2] in the Euclidean case; stem:[(-1)^{k(k-1)/2}\,A/(w^2\,\det G)] in a general metric, rejected for null blades.
+
+|`get_reciprocal_basis()` |stem:[Q\,G^{+}], the reciprocal basis; equals stem:[Q] in the Euclidean case.
+
+|`factor_out(subspace)` |The quotient stem:[C] with stem:[A=B\,\wedge C] and weight stem:[w_A/w_B].
+
+|`factor_out_vector(v)` |The same quotient for a vector that lies in the subspace.
+
+|`factor_out_projection_of_vector(v)` |Factors out the metric projection stem:[P\,v], with stem:[P=Q\,G^{+}Q^T\,M] (stem:[Q\,Q^Tv] in the Euclidean case).
+
+|`inverse_projection_of_vector(vector)` |The inverse of the projection, stem:[(P\,v)/\Vert P\,v\Vert^2] in the Euclidean case and stem:[(P\,v)/\langle P\,v,P\,v\rangle_M] in a general metric, computed as stem:[Q\,(x/(x^T y))] from the basis coordinates stem:[x=G^{+}\,Q^T\,M\,v] of the projection, with stem:[y=Q^T\,M\,v] and the denominator stem:[x^T y] equal to the squared metric norm of the projection; rejects a null projection.
+
+|`decompose(vector, subspace2)` |The pair stem:[(a,b)] with stem:[a\,\in A,b\,\in B], the (metric) least-squares fit of stem:[v] on stem:[A\,\oplus B]: from the thin stem:[SVD] of the stacked frame in the Grassmann class, and from the symmetric block system of the two Gram matrices and the cross-Gram matrix in the generic layer; raises an error when stem:[A] and stem:[B] intersect.
+
+|`randomize_basis(rng, ignore_orientation=False)` |A random basis of the same subspace; the weight absorbs the orientation sign unless it is ignored.
+
+|`filter_basis_vectors(predicate)` |The blade spanned by the basis columns that pass the predicate, with the same weight.
+
+|`get_principal_angles(subspace2)` |The principal angles in increasing order; either-empty gives stem:[[\pi /2\]]. In the metric-aware branch the grades may differ and the result holds the stem:[\min(k_A,k_B)] angles of the matched directions; the geodesic distance pads the missing ones with stem:[\pi /2].
+
+|`get_min_principal_angle(subspace2)` |stem:[\theta_1] and stem:[\theta_k] (Grassmann and Euclidean classes only).
+
+|`get_max_principal_angle(subspace2)` |stem:[\theta_1] and stem:[\theta_k] (Grassmann and Euclidean classes only).
+
+|`get_gap_distance(subspace2)` |stem:[\sin \theta_k], the sine of the largest principal angle; 0 when the subspaces coincide, 1 when the dimensions differ or either is zero-dimensional.
+
+|`get_geodesic_distance(subspace2)` |The root-mean-square stem:[\sqrt{((1/m)\sum_i\,\theta_i^2)}] of the angles, the missing ones padded with stem:[\pi /2] when the grades differ.
+
+|`get_chordal_distance(other)` |stem:[\sqrt{(\sum_i\,\sin^2\,\theta_i)}]; requires equal grades.
+
+|`get_blade_distance(other)` |stem:[\Vert A-B\Vert] including the weights.
+
+|`get_volume_overlap(other)` |\|stem:[\det(Q_A^T\,Q_B)]\| = stem:[\prod \cos \theta_i].
+
+|`get_frechet_variance(subspaces)` |The mean of the squared chordal distances to the list.
+
+|`slerp(target, t)` |Interpolation along the Grassmannian geodesic; the weight is interpolated geometrically.
+
+|`get_karcher_mean(subspaces, max_iterations=30)` |The intrinsic mean on the Grassmannian by Riemannian gradient descent (default 30 iterations); raises an error for an empty list or mixed grades.
+
+|`solve_constrained_least_squares(a, b)` |The least-squares solution restricted to lie in the subspace: stem:[x] = Qz with stem:[z] the least-squares solution of stem:[(AQ)z=b].
+
+|`solve_constrained_total_least_squares(a, b)` |The same constrained problem with total least squares.
+
+|`align_with_basis(k)` |The aligned subspace and the similitude that produced it, by Householder reflections onto stem:[e_1,\ldots,e_k]; Euclidean metrics only, other metrics raise a `NotImplementedError`.
+
+|`align_with_subspace(target)` |The aligned subspace and the similitude, aligning each basis column with the target; defined for a Euclidean base metric.
+
+|`align_to(reflected, target)` |Applies the optimal orthogonal subspace rotation to the reflected basis and keeps its weight.
+
+|`get_optimal_subspace_rotation_matrix(subspace2, weights=None)` |The orthogonal stem:[R] that rotates this subspace onto stem:[B] at the level of the subspaces.
+
+|`get_optimal_basis_rotation_matrix(subspace2, weights=None)` |The same for the basis frames, fixing the mapping between the columns.
+
+|`get_ga_basis_scalar_dictionary(scaling_factor=1.0)` |Coordinates of the blade on the standard stem:[k]-blades, keyed by sorted tuples of basis indices.
+
+|`to_ga_text(basis_subscripts=None)` |The blade as a sum of basis blades with coefficients. The default subscripts are 1, 2, …, n; the text form writes each blade as a bracketed list, such as <1,2>, and the LaTeX form writes it as stem:[e_{1,2}].
+
+|===
+
+[[ref-quadraticsubspace]]
+=== QuadraticSubspace
+
+Metric-aware blade. It caches the metric Gram matrix stem:[G=Q^TMQ] and its determinant, eigen-decomposition, pseudo-inverse, and inverse square root, and uses them for the metric products, projections, reflections, null tests (`is_null()` is a Gram-rank test), and metric principal angles.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`base_space` (property) |The quadratic space the subspace belongs to.
+
+|`base_grassmann_space` (property) |The `GrassmannSpace` engine of the subspace's space.
+
+|`base_grassmann_subspace` (property) |The same frame and weight as a `GrassmannSubspace` (the Euclidean view).
+
+|`is_euclidean_metric` (property) |True when the space metric is the identity.
+
+|`metric_weighted_basis` (property) |stem:[MQ] (cached, read-only).
+
+|`metric_gram_matrix` (property) |stem:[G=Q^{T}MQ] (cached; the identity in the Grassmann engine).
+
+|`weighted_metric_gram_matrix` (property) |stem:[w^{2}G] for stem:[k>0].
+
+|`metric_gram_matrix_determinant` (property) |stem:[(\operatorname{sign},\log\lvert\det G\rvert)] of the metric Gram matrix (cached).
+
+|`metric_gram_rank` (property) |Numerical rank of stem:[G].
+
+|`metric_gram_pseudo_inverse` (property) |stem:[G^{+}] (cached).
+
+|`metric_inverse_square_root` (property) |stem:[\lvert G\rvert^{-1/2}] by eigendecomposition (cached).
+
+|`get_euclidean_rejection_basis(target_basis, projection_basis)` |Orthonormal basis of the part of a target basis orthogonal (Euclidean) to a projection basis.
+
+|`hermitian_norm_squared()` |stem:[w^{2}\lvert\det G\rvert]: the squared norm in the positive-definite (Hermitian) sense.
+
+|`hermitian_norm()` |Square root of `hermitian_norm_squared()`.
+
+|`metric_volume()` |stem:[\sqrt{\lvert\det G\rvert}], computed from the log-determinant (1 for the Grassmann engine).
+
+|`pseudoscalar_scaling_factor()` |The factor stem:[\lambda] with stem:[A=\lambda I] for a full-dimensional subspace.
+
+|`map_using_cga_musical_isomorphism()` |Applies the CGA musical isomorphism of a Minkowski space (swaps the roles of stem:[e_{+}] and stem:[e_{-}]); the identity for a Euclidean space.
+
+|`set_space(space, weight=None)` |Reinterprets the same oriented frame in another space of equal dimension (optionally with a new weight).
+
+|===
+
+.Similitude factories on each concrete space
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_null()` |True when the metric Gram matrix is singular; null blades appear in degenerate or indefinite metrics.
+
+|`magnitude_squared()` |\|A\| = stem:[\sqrt{\|A\,\cdot A\|}] and its square; for null blades these are zero.
+
+|`magnitude()` |\|A\| = stem:[\sqrt{\|A\,\cdot A\|}] and its square; for null blades these are zero.
+
+|`is_orthogonal_to(other)` |stem:[\Vert Q_A^T\,M\,Q_B\Vert_F] below the geometric tolerance scaled by the metric entry scale (the Grassmann class, whose scale is one, uses the plain geometric tolerance).
+
+|`get_volume_contraction_factor(new_subspace)` |Volume change stem:[\sqrt{(\|\det G_B\|/\|\det G_A\|)}] when the blade is mapped onto stem:[B], computed through logarithms, and its signed version stem:[\|w_B/w_A\|] times it.
+
+|`get_effective_volume_contraction_factor(new_subspace)` |Volume change stem:[\sqrt{(\|\det G_B\|/\|\det G_A\|)}] when the blade is mapped onto stem:[B], computed through logarithms, and its signed version stem:[\|w_B/w_A\|] times it.
+
+|`contains(other)` |The subspace stem:[B] lies in stem:[A].
+
+|`ga_hermitian_conjugate(scalar=1.0)` |Reversion adjusted by the sign of stem:[\det G].
+
+|`ga_hermitian_inverse(scalar=1.0)` |Hermitian conjugate divided by the Hermitian norm squared.
+
+|`ga_undual(scaling_factor=1.0)` |The contraction onto the pseudoscalar, stem:[A\rfloor I].
+
+|`ga_dual(scaling_factor=1.0)` |stem:[A\,I^{-1}]; undefined in a degenerate metric, where the pseudoscalar has no inverse.
+
+|`ga_exp()` |The exponential of a grade-2 blade, as the pair stem:[(\cos \alpha,\operatorname{sinc}(\alpha)B)]; raises an error for other grades.
+
+|`inner_product(other)` |The scalar product stem:[A\,\ast B]; nonzero only for equal grades.
+
+|`get_metric_cross_matrix(columns)` |The pairings stem:[Q_A^T\,M\,Q_B], stem:[Q^T\,M\,X], and stem:[Q^T\,M\,v] between the basis and other columns.
+
+|`get_metric_cross_vector(vector)` |The pairings stem:[Q_A^T\,M\,Q_B], stem:[Q^T\,M\,X], and stem:[Q^T\,M\,v] between the basis and other columns.
+
+|`get_cross_gram_matrix(other)` |The pairings stem:[Q_A^T\,M\,Q_B], stem:[Q^T\,M\,X], and stem:[Q^T\,M\,v] between the basis and other columns.
+
+|`project_column_vectors(column_vectors)` |stem:[P\,v] applied to a vector or to each column.
+
+|`project_vector(vector)` |stem:[P\,v] applied to a vector or to each column.
+
+|`get_projection_matrix()` |stem:[P=Q\,G^{+}Q^T\,M]; in the Euclidean case stem:[P=QQ^T].
+
+|`subtract_normal_component(normal_vector, factor, null_normal_message=None)` |The shared routine of the two hyperplane members, with the unit normal stem:[\hat{n}=n/\Vert n\Vert]: subtracts factor stem:[\cdot(\hat{n}^Tq_j)\hat{n}] from every basis column.
+
+|`reflect_in_hyper_plane(normal)` |The same member with the factor 2 and 1 respectively.
+
+|`project_on_hyper_plane(normal)` |The same member with the factor 2 and 1 respectively.
+
+|`complement(new_scale=1.0)` |stem:[\{x:Q^T\,M\,x=0\}], the stem:[M]-orthogonal complement.
+
+|`get_reciprocal_subspace()` |stem:[(-1)^{k(k-1)/2}\,A/w^2] in the Euclidean case; stem:[(-1)^{k(k-1)/2}\,A/(w^2\,\det G)] in a general metric, rejected for null blades.
+
+|`get_reciprocal_basis()` |stem:[Q\,G^{+}], the reciprocal basis; equals stem:[Q] in the Euclidean case.
+
+|`get_euclidean_oriented_hyperplane_normal()` |The oriented Euclidean normal of a hyperplane (grade stem:[n-1]), from the Hodge dual (the Grassmann class names it `get_grassmann_oriented_hyperplane_normal`); used by the addition of hyperplanes.
+
+|`factor_out_projection_of_vector(v)` |Factors out the metric projection stem:[P\,v], with stem:[P=Q\,G^{+}Q^T\,M] (stem:[Q\,Q^Tv] in the Euclidean case).
+
+|`inverse_projection_of_vector(vector)` |The inverse of the projection, stem:[(P\,v)/\Vert P\,v\Vert^2] in the Euclidean case and stem:[(P\,v)/\langle P\,v,P\,v\rangle_M] in a general metric, computed as stem:[Q\,(x/(x^T y))] from the basis coordinates stem:[x=G^{+}\,Q^T\,M\,v] of the projection, with stem:[y=Q^T\,M\,v] and the denominator stem:[x^T y] equal to the squared metric norm of the projection; rejects a null projection.
+
+|`decompose(vector, subspace2)` |The pair stem:[(a,b)] with stem:[a\,\in A,b\,\in B], the (metric) least-squares fit of stem:[v] on stem:[A\,\oplus B]: from the thin stem:[SVD] of the stacked frame in the Grassmann class, and from the symmetric block system of the two Gram matrices and the cross-Gram matrix in the generic layer; raises an error when stem:[A] and stem:[B] intersect.
+
+|`get_principal_angles(subspace2)` |The principal angles in increasing order; either-empty gives stem:[[\pi /2\]]. In the metric-aware branch the grades may differ and the result holds the stem:[\min(k_A,k_B)] angles of the matched directions; the geodesic distance pads the missing ones with stem:[\pi /2].
+
+|`get_gap_distance(subspace2)` |stem:[\sin \theta_k], the sine of the largest principal angle; 0 when the subspaces coincide, 1 when the dimensions differ or either is zero-dimensional.
+
+|`get_min_principal_angle(subspace2)` |stem:[\theta_1] and stem:[\theta_k] (Grassmann and Euclidean classes only).
+
+|`get_max_principal_angle(subspace2)` |stem:[\theta_1] and stem:[\theta_k] (Grassmann and Euclidean classes only).
+
+|`align_with_basis(k)` |The aligned subspace and the similitude that produced it, by Householder reflections onto stem:[e_1,\ldots,e_k]; Euclidean metrics only, other metrics raise a `NotImplementedError`.
+
+|`align_with_subspace(target)` |The aligned subspace and the similitude, aligning each basis column with the target; defined for a Euclidean base metric.
+
+|===
+
+[[ref-euclideansubspace]]
+=== EuclideanSubspace
+
+Blade of a Euclidean space. It adds the Euclidean factories (`from_points`, `from_vectors`, `from_column_vectors`) and the members that use the identity metric directly: alignment, optimal rotations, principal angles, and invariant eigenspaces.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`from_column_vectors(space, basis, weight=1.0, assume_orthonormal=False)` (classmethod) |Class-method factory: subspace of a space spanned by the columns of a matrix (same as `space.subspace`).
+
+|`from_vectors(space, vectors, weight=1.0, assume_orthonormal=False)` (classmethod) |Class-method factory: subspace spanned by a sequence of vectors.
+
+|`from_points(space, points, subspace_dimension, weight=1.0)` (classmethod) |Class-method factory: best-fitting linear subspace of a given dimension through a set of points (SVD).
+
+|`get_invariant_eigenspaces(space, linear_map)` (staticmethod) |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
+
+|===
+
+.Similitude factories on each concrete space
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`align_to(reflected, target)` |Applies the optimal orthogonal subspace rotation to the reflected basis and keeps its weight.
+
+|`get_optimal_subspace_rotation_matrix(subspace2, weights=None)` |The orthogonal stem:[R] that rotates this subspace onto stem:[B] at the level of the subspaces.
+
+|`get_optimal_basis_rotation_matrix(subspace2, weights=None)` |The same for the basis frames, fixing the mapping between the columns.
+
+|`get_min_principal_angle(subspace2)` |stem:[\theta_1] and stem:[\theta_k] (Grassmann and Euclidean classes only).
+
+|`get_max_principal_angle(subspace2)` |stem:[\theta_1] and stem:[\theta_k] (Grassmann and Euclidean classes only).
+
+|===
+
+[[ref-canonicalsubspace]]
+=== CanonicalSubspace
+
+Blade of a canonical space. It adds the conformal helpers that the CGA classes use: the stem:[e_o] and stem:[e_\infty] coefficients of a conformal vector (`get_cga_vector_eo_scalar`, `get_cga_vector_ei_scalar`), text and LaTeX output in the stem:[e_\pm] and stem:[e_o,e_\infty] bases, and diagonal-metric versions of the metric cross products.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`from_column_vectors(space, basis, weight=1.0, assume_orthonormal=False)` (classmethod) |Class-method factory: subspace of a space spanned by the columns of a matrix (same as `space.subspace`).
+
+|`from_vectors(space, vectors, weight=1.0, assume_orthonormal=False)` (classmethod) |Class-method factory: subspace spanned by a sequence of vectors.
+
+|`get_metric_cross_matrix_optimized(other_matrix)` |Same as `get_metric_cross_matrix` (kept for the C# name).
+
+|`get_metric_cross_vector_optimized(vector)` |Same as `get_metric_cross_vector` (kept for the C# name).
+
+|`get_cga_vector_eo_scalar()` |For a vector of a Minkowski canonical space read as CGA, the coefficient of stem:[e_o].
+
+|`get_cga_vector_ei_scalar()` |The coefficient of stem:[e_\infty].
+
+|`to_cga_epn_text()` |Text with the last two basis vectors written as stem:[e_{+}] and stem:[e_{-}].
+
+|`to_cga_epn_latex()` |LaTeX with stem:[e_{+}, e_{-}] labels.
+
+|`to_cga_eoi_text()` |Text in the null basis stem:[e_o, e_\infty].
+
+|`to_cga_eoi_latex()` |LaTeX in the null basis stem:[e_o, e_\infty].
+
+|===
+
+[[ref-sylvestersubspace]]
+=== SylvesterSubspace
+
+Blade of a Sylvester space. It adds the metric-orthogonal basis members. `WittSubspace` adds no members of its own.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_metric_orthogonal_basis()` |stem:[BW] with stem:[W] the eigenvectors of the metric Gram matrix: a metric-orthogonal basis of the same subspace.
+
+|`get_metric_orthogonal_basis_via_mgs()` |A metric-orthogonal basis by metric modified Gram–Schmidt.
+
+|===
+
+[[sec-bivectors]]
+== The bivector API
+
+A bivector is a skew coefficient matrix stem:[C] with the isometry generator stem:[L=CM]. `QuadraticBivector` implements the metric-aware API (Lie algebra, exponentials, projections, reflections, mappings); `GrassmannBivector` is a standalone implementation for the identity metric, and the four concrete classes add the representation-specific decompositions. Bivectors are built by space factories such as `space.bivector(C)`, `space.bivector_from_outer_product(a, b)`, or `space.bivector_from_subspace(blade)`.
+[[ref-grassmannbivector]]
+=== GrassmannBivector
+
+Identity-metric bivector, owned by `GrassmannSpace`. It caches its plane decomposition (`canonical_plane_list`) and computes exponentials from it.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`base_space` (property) |The `GrassmannSpace` of the bivector.
+
+|`tolerances` (property) |The tolerance set of the owning space.
+
+|`canonical_plane_list` (attribute) |The canonical (Schur) planes `(u1, u2, omega)` with stem:[\omega>0] (cached).
+
+|`add(other)` |Sum of two bivectors (same as `+`).
+
+|`subtract(other)` |Difference (same as `-`).
+
+|`scale(s)` |Bivector times a finite scalar (same as `+*+`).
+
+|`get_2form_matrix()` |The 2-form matrix: stem:[C] for the identity metric, stem:[MCM] in general (skew, exact).
+
+|`enumerate_indexed()` |Generator of `(i, j, c_ij)` for stem:[i<j].
+
+|`pfaffian_value()` |The Pfaffian as a float (from the `(sign, log_abs)` pair of `pfaffian()`).
+
+|`get_ga_basis_scalar_dictionary(scaling_factor=1.0)` |Dictionary `+{(i, j): s * c_ij}+` of the non-zero coefficients (optional scale `s`).
+
+|===
+
+.Representation and basic members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`dimensions` (property) |The space dimension.
+
+|`grade` (attribute) |Always 2.
+
+|`coefficients_matrix` (property) |The exactly-skew coefficient matrix stem:[C].
+
+|`generator_matrix` (property) |Protected internal cached generator.
+
+|`norm_squared()` |−(1/2) stem:[\operatorname{tr}(L^2)], with compensated summation.
+
+|`magnitude()` |stem:[\sqrt{\|\langle B,B\rangle\|}].
+
+|`quad_blade_norm_squared()` |stem:[2\langle B,B\rangle^2-\operatorname{tr}(L^4)]; zero for a simple blade.
+
+|`inner_product(other)` |−(1/2) stem:[\operatorname{tr}(L_1\,L_2)], with compensated summation.
+
+|`grassmann_distance_to(other)` |Distances over the strictly upper-triangular coefficients.
+
+|`metric_distance_to(other)` |stem:[\sqrt{\|\langle B_1-B_2,B_1-B_2\rangle\|}].
+
+|`get_distance_to(other)` |The common entry point.
+
+|`get_isometry_generator_matrix()` |A copy of the generator stem:[L=C\,M] (equal to stem:[C] in the identity metric).
+
+|`determinant()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+
+|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+
+|===
+
+.Operators and mutation
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`normalize()` |Divide by the magnitude. The zero bivector (or a bivector whose magnitude is not finite) is returned unchanged.
+
+|===
+
+.Simple blades
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_simple_blade_deterministic(tolerance=None)` |The deterministic test from the Schur planes: at most one plane carries a significant weight (Grassmann and Euclidean classes). Use this where certainty matters.
+
+|`is_simple_blade()` |The probabilistic test with at most four fixed probes: sound when it fails, probabilistic when it passes. Reuse the workspace to avoid allocation.
+
+|===
+
+.Planes, blades, and support
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_canonical_subspaces()` |The coordinate blades stem:[C_{ij}\,e_i\,\wedge e_j] for stem:[i<j] in lexicographic order, skipping coefficients at or below the zero tolerance relative to max\|C\|.
+
+|`get_commuting_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_invariant_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`decompose_to_blades()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`apply_matrix(vector)` |stem:[L\,v]; the span overload detects aliasing and routes through a stack-allocated buffer of up to 256 doubles, or a rented array-pool buffer beyond that.
+
+|`left_contraction_with_vector(vector)` |stem:[v\rfloor B=-Lv] and stem:[B\lfloor v] = Lv.
+
+|`right_contraction_with_vector(vector)` |stem:[v\rfloor B=-Lv] and stem:[B\lfloor v] = Lv.
+
+|`project_vector(vector)` |Projection onto the support (the range of stem:[L)] and the rejection.
+
+|`rejection_of_vector(vector)` |Projection onto the support (the range of stem:[L)] and the rejection.
+
+|`solve_support(y)` |The minimum-norm least-squares solution of Lx = stem:[y] on the range; components of stem:[y] outside the support are ignored.
+
+|===
+
+.Exponentials — six methods
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`exp()` |stem:[\exp(B)] as a similitude of the owning space; rotation-only cases have unit scale.
+
+|`exp_as_matrix()` |The rotor as a matrix, stem:[\exp(L)] with stem:[L=C\,M] (stem:[\exp(C)] in the identity metric): the closed form over the cached planes (Grassmann class), or the owning space's generator-exponential core — the projected generator is made exactly skew and passed to the dedicated skew-symmetric exponential for definite metrics, and exponentiated by a Padé approximant on the real Schur form otherwise (generic layer and its derived classes).
+
+|`get_cayley_transform_rotor()` |The Cayley rotor as a matrix, stem:[(I+L)^{-1}(I-L)] (an `np.ndarray`, not a similitude); an isometry that approximates stem:[\exp(-2L)], singular when stem:[L] has eigenvalue −1.
+
+|`apply_exponential(t, vector)` |stem:[\exp(tL)v] for any metric: a scaled Taylor series with sub-steps, or a Padé matrix exponential for large norms.
+
+|`apply_exponential_via_taylor(vector)` |stem:[\exp(L)v]: the standard method with stem:[t=1], which selects the Taylor or the Padé branch from the norm.
+
+|`apply_exponential_via_krylov(v, t, m)` |The Arnoldi (Krylov) approximation; exact when the Krylov space is the whole space stem:[(m=n)].
+
+|`apply_exponential_closed_form(t, vector)` |The closed form in Schur coordinates, stem:[O(n^2)] per vector — the cheapest exact method for the Euclidean case (Grassmann and Euclidean classes).
+
+|===
+
+.Lie algebra members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`commutator(b2)` |The matrix commutator as a bivector; the buffer overload writes into caller storage.
+
+|`adjoint_action(b2)` |stem:[ad_B(T)=[B,T\]].
+
+|`killing_form(other)` |stem:[-2(n-2)\langle B_1,B_2\rangle], zero when stem:[n\,\le 2].
+
+|`bch_combinator(y)` |The fourth-order BCH product stem:[\log(e^X\,e^Y)].
+
+|`slerp(other, t)` |Interpolation between two bivectors, through rotors with a BCH fallback.
+
+|===
+
+.Mappings and reflections
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`map_using(m)` |stem:[M\,C\,M^T] projected onto exact skew-symmetry. The same product with the similitude's similarity matrix stem:[s^2\,R\,C\,R^T].
+
+|`reflect_in_hyperplane(normal)` |stem:[R\,C\,R^T] with stem:[R=H(n)].
+
+|`reflect_in_subspace(subspace)` |stem:[R\,C\,R^T] with stem:[R=2P_S-I], formed without the full matrix product and exactly skew by construction.
+
+|===
+
+[[ref-quadraticbivector]]
+=== QuadraticBivector
+
+Metric-aware bivector. `apply_exponential(t, v)` applies stem:[\exp(tL)] to a vector by sub-stepped Taylor series or SciPy `expm`; `apply_exponential_via_krylov(v, t, m)` uses an Arnoldi basis of dimension stem:[m]; `exp()` and `exp_as_matrix()` return the similitude and its matrix; `get_cayley_transform_rotor()` gives the Cayley transform.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`base_space` (property) |The quadratic space of the bivector.
+
+|`tolerances` (property) |The tolerance set of the owning space.
+
+|`get_2form_matrix()` |The 2-form matrix: stem:[C] for the identity metric, stem:[MCM] in general (skew, exact).
+
+|`enumerate_indexed()` |Generator of `(i, j, c_ij)` for stem:[i<j].
+
+|`get_ga_basis_scalar_dictionary(scaling_factor=1.0)` |Dictionary `+{(i, j): s * c_ij}+` of the non-zero coefficients (optional scale `s`).
+
+|`pfaffian_value()` |The Pfaffian as a float (from the `(sign, log_abs)` pair of `pfaffian()`).
+
+|===
+
+.Representation and basic members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`dimensions` (property) |The space dimension.
+
+|`grade` (attribute) |Always 2.
+
+|`coefficients_matrix` (property) |The exactly-skew coefficient matrix stem:[C].
+
+|`generator_matrix` (property) |Protected internal cached generator.
+
+|`norm_squared()` |−(1/2) stem:[\operatorname{tr}(L^2)], with compensated summation.
+
+|`magnitude()` |stem:[\sqrt{\|\langle B,B\rangle\|}].
+
+|`quad_blade_norm_squared()` |stem:[2\langle B,B\rangle^2-\operatorname{tr}(L^4)]; zero for a simple blade.
+
+|`inner_product(other)` |−(1/2) stem:[\operatorname{tr}(L_1\,L_2)], with compensated summation.
+
+|`metric_distance_to(other)` |stem:[\sqrt{\|\langle B_1-B_2,B_1-B_2\rangle\|}].
+
+|`euclidean_distance_to(other)` |Distances over the strictly upper-triangular coefficients.
+
+|`get_distance_to(other)` |The common entry point.
+
+|`get_isometry_generator_matrix()` |A copy of the generator stem:[L=C\,M] (equal to stem:[C] in the identity metric).
+
+|`determinant()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+
+|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+
+|===
+
+.Operators and mutation
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`add_in_place(other)` |Mutate the coefficients and clear every cache.
+
+|`subtract_in_place(other)` |Mutate the coefficients and clear every cache.
+
+|`scale_in_place(scalar)` |Mutate the coefficients and clear every cache.
+
+|`normalize_in_place()` |Divide by stem:[\sqrt{\vert\langle B,B\rangle\vert}]. A null bivector, one whose stem:[\vert\langle B,B\rangle\vert] is at or below stem:[\varepsilon_{\mathrm{zero}}\,\mu^2\,\Vert C\Vert_F^2/2] with stem:[\mu] the metric entry scale, is returned unchanged. Returns a new bivector (the name is kept from C#).
+
+|`normalize()` |Divide by stem:[\sqrt{\vert\langle B,B\rangle\vert}]. A null bivector, one whose stem:[\vert\langle B,B\rangle\vert] is at or below stem:[\varepsilon_{\mathrm{zero}}\,\mu^2\,\Vert C\Vert_F^2/2] with stem:[\mu] the metric entry scale, is returned unchanged.
+
+|===
+
+.Simple blades
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_simple_blade()` |The probabilistic test with at most four fixed probes: sound when it fails, probabilistic when it passes. Reuse the workspace to avoid allocation.
+
+|===
+
+.Planes, blades, and support
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_canonical_subspaces()` |The coordinate blades stem:[C_{ij}\,e_i\,\wedge e_j] for stem:[i<j] in lexicographic order, skipping coefficients at or below the zero tolerance relative to max\|C\|.
+
+|`get_invariant_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_commuting_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`decompose_to_blades()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`apply_matrix(vector)` |stem:[L\,v]; the span overload detects aliasing and routes through a stack-allocated buffer of up to 256 doubles, or a rented array-pool buffer beyond that.
+
+|`left_contraction_with_vector(vector)` |stem:[v\rfloor B=-Lv] and stem:[B\lfloor v] = Lv.
+
+|`right_contraction_with_vector(vector)` |stem:[v\rfloor B=-Lv] and stem:[B\lfloor v] = Lv.
+
+|`project_vector(vector)` |Projection onto the support (the range of stem:[L)] and the rejection.
+
+|`rejection_of_vector(vector)` |Projection onto the support (the range of stem:[L)] and the rejection.
+
+|`solve_support(y)` |The minimum-norm least-squares solution of Lx = stem:[y] on the range; components of stem:[y] outside the support are ignored.
+
+|===
+
+.Exponentials — six methods
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`exp()` |stem:[\exp(B)] as a similitude of the owning space; rotation-only cases have unit scale.
+
+|`exp_as_matrix()` |The rotor as a matrix, stem:[\exp(L)] with stem:[L=C\,M] (stem:[\exp(C)] in the identity metric): the closed form over the cached planes (Grassmann class), or the owning space's generator-exponential core — the projected generator is made exactly skew and passed to the dedicated skew-symmetric exponential for definite metrics, and exponentiated by a Padé approximant on the real Schur form otherwise (generic layer and its derived classes).
+
+|`get_cayley_transform_rotor()` |The Cayley rotor as a matrix, stem:[(I+L)^{-1}(I-L)] (an `np.ndarray`, not a similitude); an isometry that approximates stem:[\exp(-2L)], singular when stem:[L] has eigenvalue −1.
+
+|`apply_exponential(t, vector)` |stem:[\exp(tL)v] for any metric: a scaled Taylor series with sub-steps, or a Padé matrix exponential for large norms.
+
+|`apply_exponential_via_taylor(vector)` |stem:[\exp(L)v]: the standard method with stem:[t=1], which selects the Taylor or the Padé branch from the norm.
+
+|`apply_exponential_via_krylov(v, t, m)` |The Arnoldi (Krylov) approximation; exact when the Krylov space is the whole space stem:[(m=n)].
+
+|===
+
+.Lie algebra members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`commutator(b2)` |The matrix commutator as a bivector; the buffer overload writes into caller storage.
+
+|`adjoint_action(b2)` |stem:[ad_B(T)=[B,T\]].
+
+|`killing_form(other)` |stem:[-2(n-2)\langle B_1,B_2\rangle], zero when stem:[n\,\le 2].
+
+|`bch_combinator(y)` |The fourth-order BCH product stem:[\log(e^X\,e^Y)].
+
+|`slerp(other, t)` |Interpolation between two bivectors, through rotors with a BCH fallback.
+
+|===
+
+.Mappings and reflections
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`map_using(m)` |stem:[M\,C\,M^T] projected onto exact skew-symmetry. The same product with the similitude's similarity matrix stem:[s^2\,R\,C\,R^T].
+
+|`reflect_in_hyperplane(normal)` |stem:[R\,C\,R^T] with stem:[R=H(n)].
+
+|`reflect_in_subspace(subspace)` |stem:[R\,C\,R^T] with stem:[R=2P_S-I], formed without the full matrix product and exactly skew by construction.
+
+|===
+
+[[ref-euclideanbivector]]
+=== EuclideanBivector
+
+Euclidean bivector. It adds the plane decomposition through a cached real Schur form (`get_schur_reduction`, `canonical_plane_list`), a deterministic simple-blade test, the Pfaffian, and the closed-form exponential `apply_exponential_closed_form`.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_schur_reduction()` |Cached real Schur reduction of the coefficient matrix (planes and angles).
+
+|`canonical_plane_list` (property) |The canonical (Schur) planes `(u1, u2, omega)` with stem:[\omega>0] (cached).
+
+|===
+
+.Representation and basic members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+
+|===
+
+.Simple blades
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_simple_blade_deterministic(tolerance=None)` |The deterministic test from the Schur planes: at most one plane carries a significant weight (Grassmann and Euclidean classes). Use this where certainty matters.
+
+|===
+
+.Planes, blades, and support
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_commuting_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_invariant_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`decompose_to_blades()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|===
+
+.Exponentials — six methods
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`apply_exponential_closed_form(t, vector)` |The closed form in Schur coordinates, stem:[O(n^2)] per vector — the cheapest exact method for the Euclidean case (Grassmann and Euclidean classes).
+
+|===
+
+[[ref-canonicalbivector]]
+=== CanonicalBivector
+
+Canonical bivector. It adds the plane decomposition for indefinite and degenerate diagonal metrics, including the null-block planes of the radical.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`canonical_plane_list` (property) |The canonical (Schur) planes `(u1, u2, omega)` with stem:[\omega>0] (cached).
+
+|===
+
+.Planes, blades, and support
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`get_invariant_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_commuting_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`decompose_to_blades()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|===
+
+[[ref-sylvesterbivector]]
+=== SylvesterBivector
+
+Sylvester bivector. It decomposes through the base space.
+
+.Planes, blades, and support
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`decompose_to_blades()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_invariant_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_commuting_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|===
+
+[[ref-wittbivector]]
+=== WittBivector
+
+Witt bivector. It decomposes through the canonical space.
+
+.Planes, blades, and support
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`decompose_to_blades()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_invariant_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|`get_commuting_subspaces()` |The plane decomposition, as blades of the owning space; the list is cached and cleared when the coefficients change.
+
+|===
+
+[[ref-planeexponential]]
+=== PlaneExponential
+
+Closed-form exponential of a single plane (Math Guide, "The plane exponential, derived"): `PlaneExponential.analyze(g11, g12, g22, euclidean_scale, metric_entry_scale, weight)` classifies the plane from its Gram entries as elliptic, hyperbolic, or parabolic (`PlaneExponentialKind`) and returns the coefficients used by the bivector exponentials.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`n1u` (attribute) |First coordinate of the first reflection normal in the (u, v) plane basis.
+
+|`n1v` (attribute) |Second coordinate of the first reflection normal.
+
+|`n2u` (attribute) |First coordinate of the second reflection normal.
+
+|`n2v` (attribute) |Second coordinate of the second reflection normal.
+
+|`f1` (attribute) |First coefficient of the closed-form exponential.
+
+|`f2` (attribute) |Second coefficient of the closed-form exponential.
+
+|`analyze(g11, g12, g22, euclidean_scale, metric_entry_scale, weight)` (staticmethod) |Classifies a plane from its Gram entries g11, g12, g22 (elliptic, hyperbolic or parabolic) and returns the closed-form exponential data.
+
+|===
+
+[[sec-similitudes]]
+== The similitude API
+
+A similitude is a scale stem:[s] and a list of reflection normals (the columns of `reflection_vectors_matrix`, the last acting first); it represents stem:[x\mapsto sR x] with stem:[R] the product of the reflections. Similitudes are built by space factories: `space.similitude(normals, scaling_factor=1.0)`, `similitude_from_isometry_matrix(R, s)`, `similitude_from_similarity_matrix(S)`, `similitude_from_bivector(B)`, `random_similitude(rng, k)`, and the Euclidean `rotation`/`reflection` members. The four concrete classes (`EuclideanSimilitude`, `CanonicalSimilitude`, `SylvesterSimilitude`, `WittSimilitude`) add no members.
+[[ref-grassmannsimilitude]]
+=== GrassmannSimilitude
+
+Identity-metric similitude and the base class of `QuadraticSimilitude`. It holds the normals and the scale, and implements mapping, composition, inversion, logarithms, and eigen-structure.
+
+.Generic layer (`QuadraticSimilitude`<…>)
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`base_space` (property) |The owning quadratic space and its metric.
+
+|`is_in_identity_component()` |stem:[k] even and stem:[k_{-}] even.
+
+|`has_bivector_logarithm()` |Existence of a real logarithm.
+
+|`get_logarithm_bivector()` |The logarithm as a bivector of the owning space.
+
+|`get_reflection_hyperplane(index)` |The (n−1)-subspaces orthogonal to the normals.
+
+|`get_reflection_hyperplanes()` |The (n−1)-subspaces orthogonal to the normals.
+
+|`normalize_reflections()` |Unit-magnitude normals, same map.
+
+|`reflect_in_hyperplane(normal)` |stem:[H(n)S\,H(n)^{-1}].
+
+|`reflect_in_subspace(subspace)` |stem:[R_A\,S\,R_A^{-1}] with stem:[R_A=2P_A-I]; raises an error for a null subspace.
+
+|`with_scaling_factor(s)` |Same normals, new scale.
+
+|`map_subspace(subspace)` |The image of a subspace, with the original weight; the zero blade when stem:[s=0] or the image loses dimension.
+
+|`map_bivector(bivector)` |stem:[s^2\,R\,C\,R^T].
+
+|`map_similitude(transformation)` |Conjugation stem:[R_S\,T\,R_S^{-1}]; the scale of stem:[S] must be nonzero.
+
+|`compose(other)` |stem:[S\,\cdot T]: normals concatenated, scales multiplied; both metrics must agree.
+
+|`get_inverse()` |stem:[S^{-1}]: normals reversed, scale stem:[1/s]; a zero scale raises `ZeroDivisionError`.
+
+|`get_standard_eigenspaces()` |Eigenspaces of stem:[R], keyed by complex eigenvalue.
+
+|`get_generalized_eigenspaces()` |Eigenspaces of stem:[R], keyed by complex eigenvalue.
+
+|`get_invariant_vector_subspaces()` |The real eigenspaces, split into one-dimensional subspaces.
+
+|`get_invariant_bivector_subspaces()` |The invariant planes belonging to complex eigenvalues.
+
+|`get_eigenvectors()` |Eigenpairs of stem:[R]; an eigenvalue counts as real when stem:[\lvert \operatorname{Im}\lambda\rvert \le \varepsilon_{\mathrm{zero}}\,\max(1,\lvert\lambda\rvert)].
+
+|`is_invariant_subspace(subspace)` |Invariance of stem:[A] under stem:[R].
+
+|===
+
+.Base layer
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`tolerances` (property) |Tolerance set of the owning space.
+
+|`scaling_factor` (property) |Scale stem:[s], checked finite at construction.
+
+|`space_dimensions` (property) |Dimension stem:[n], the number of rows of the normal matrix.
+
+|`count` (property) |The number stem:[k] of reflections.
+
+|`is_proper_rotation` (property) |True when stem:[k] is even.
+
+|`get_reflection_vectors_matrix()` |Copy of the normal matrix.
+
+|`get_reflection_vector(i)` |Copy of one normal.
+
+|`map_vector(vector)` |stem:[y=s\,V\,x], returned or written in place.
+
+|`map_column_vectors(m)` |The same map applied to each column.
+
+|`get_isometry_matrix()` |The isometry part stem:[R=V], column by column.
+
+|`get_similarity_matrix()` |stem:[s\,R].
+
+|`is_rotation()` |Unit scale and identity component.
+
+|`is_scaled_rotation()` |Positive scale and identity component. stem:[s>0] finite and identity component.
+
+|`get_logarithm_matrix()` |The logarithm stem:[L] of stem:[R]. stem:[L=\log R].
+
+|===
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`reflection_vectors_matrix` (property) |The reflection normals as the columns of a matrix (read-only).
+
+|`get_primary_rotation_angle()` |For an even similitude, the largest rotation angle of its isometry part in stem:[[0,\pi]] (NaN for odd).
+
+|===
+
+[[ref-quadraticsimilitude]]
+=== QuadraticSimilitude
+
+Metric-aware similitude. It overrides the reflection kernel with the metric, using the compensated kernels of the Math Guide, and adds `count_negative_norm_reflections()`.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`count_negative_norm_reflections()` |Number of reflection normals with stem:[\langle n,n\rangle<0].
+
+|===
+
+.Generic layer (`QuadraticSimilitude`<…>)
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_in_identity_component()` |stem:[k] even and stem:[k_{-}] even.
+
+|`has_bivector_logarithm()` |Existence of a real logarithm.
+
+|`get_logarithm_bivector()` |The logarithm as a bivector of the owning space.
+
+|`normalize_reflections()` |Unit-magnitude normals, same map.
+
+|`reflect_in_hyperplane(normal)` |stem:[H(n)S\,H(n)^{-1}].
+
+|`reflect_in_subspace(subspace)` |stem:[R_A\,S\,R_A^{-1}] with stem:[R_A=2P_A-I]; raises an error for a null subspace.
+
+|`map_subspace(subspace)` |The image of a subspace, with the original weight; the zero blade when stem:[s=0] or the image loses dimension.
+
+|`map_bivector(bivector)` |stem:[s^2\,R\,C\,R^T].
+
+|`is_invariant_subspace(subspace)` |Invariance of stem:[A] under stem:[R].
+
+|===
+
+.Base layer
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`is_rotation()` |Unit scale and identity component.
+
+|`get_logarithm_matrix()` |The logarithm stem:[L] of stem:[R]. stem:[L=\log R].
+
+|===
+
+[[sec-converters]]
+== Converters
+
+The converters of `nuga.converters` change coordinates between representations of one quadratic space. Each maps vectors, matrices, subspaces, and similitudes both ways and keeps weights and scales. The Python `SymmetricToDiagonalConverter` requires metric eigenvalues within the equivalence tolerance of −1, 0, or +1 and raises `RuntimeError` otherwise; use `SymmetricToInertiaConverter` for other metrics (a deviation from C#, documented in the module docstring of `nuga.converters.symmetric_to_diagonal`).
+[[ref-wittmetricconverter]]
+=== WittMetricConverter
+
+Exact converter between the Witt, canonical ("metric"), and Sylvester ("quadratic") coordinates of a non-degenerate signature stem:[(p,q)], built with `WittMetricConverter.witt(p, q)` or the `euclidean`, `anti_euclidean`, and `minkowski` shortcuts. It owns `base_witt_space`, `base_metric_space`, and `base_quadratic_space`. Vectors convert as stem:[v\mapsto Sv]; operators, Gram matrices, and bivector coefficients as stem:[X\mapsto SXS^T]; similitudes convert their normals and keep their scale. The conversions use the closed-form Hadamard formulas with the same rounded stem:[1/\sqrt2] both ways.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`euclidean(dimensions, tolerances=None)` (classmethod) |Converter for the Euclidean signature (n, 0).
+
+|`anti_euclidean(dimensions, tolerances=None)` (classmethod) |Converter for the anti-Euclidean signature (0, n).
+
+|`minkowski(dimensions, tolerances=None)` (classmethod) |Converter for the Minkowski signature (n − 1, 1); n must be at least 2.
+
+|`witt(positive_dimensions, negative_dimensions, tolerances=None)` (classmethod) |Converter for the signature (p, q).
+
+|`dimensions` (property) |n = p + q.
+
+|`positive_dimensions` (property) |p, the number of positive directions.
+
+|`negative_dimensions` (property) |q, the number of negative directions.
+
+|`witt_to_metric_vector(vector)` |Converts a vector, v ↦ S v, from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_vector(vector)` |Converts a vector, v ↦ S v, from canonical (metric) coordinates to Witt coordinates.
+
+|`witt_to_quadratic_vector(vector)` |Converts a vector, v ↦ S v, from Witt coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_witt_vector(vector)` |Converts a vector, v ↦ S v, from Sylvester (quadratic) coordinates to Witt coordinates.
+
+|`metric_to_quadratic_vector(vector)` |Converts a vector, v ↦ S v, from canonical (metric) coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_metric_vector(vector)` |Converts a vector, v ↦ S v, from Sylvester (quadratic) coordinates to canonical (metric) coordinates.
+
+|`witt_to_metric_column_vectors(column_vectors)` |Converts a matrix of column vectors, V ↦ S V, from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_column_vectors(column_vectors)` |Converts a matrix of column vectors, V ↦ S V, from canonical (metric) coordinates to Witt coordinates.
+
+|`witt_to_quadratic_column_vectors(column_vectors)` |Converts a matrix of column vectors, V ↦ S V, from Witt coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_witt_column_vectors(column_vectors)` |Converts a matrix of column vectors, V ↦ S V, from Sylvester (quadratic) coordinates to Witt coordinates.
+
+|`metric_to_quadratic_column_vectors(column_vectors)` |Converts a matrix of column vectors, V ↦ S V, from canonical (metric) coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_metric_column_vectors(column_vectors)` |Converts a matrix of column vectors, V ↦ S V, from Sylvester (quadratic) coordinates to canonical (metric) coordinates.
+
+|`witt_to_metric_matrix(matrix)` |Converts an operator, Gram matrix or other square matrix, X ↦ S X Sᵀ (with the matching inverse map), from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_matrix(matrix)` |Converts an operator, Gram matrix or other square matrix, X ↦ S X Sᵀ (with the matching inverse map), from canonical (metric) coordinates to Witt coordinates.
+
+|`witt_to_quadratic_matrix(matrix)` |Converts an operator, Gram matrix or other square matrix, X ↦ S X Sᵀ (with the matching inverse map), from Witt coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_witt_matrix(matrix)` |Converts an operator, Gram matrix or other square matrix, X ↦ S X Sᵀ (with the matching inverse map), from Sylvester (quadratic) coordinates to Witt coordinates.
+
+|`metric_to_quadratic_matrix(matrix)` |Converts an operator, Gram matrix or other square matrix, X ↦ S X Sᵀ (with the matching inverse map), from canonical (metric) coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_metric_matrix(matrix)` |Converts an operator, Gram matrix or other square matrix, X ↦ S X Sᵀ (with the matching inverse map), from Sylvester (quadratic) coordinates to canonical (metric) coordinates.
+
+|`witt_to_metric_bivector_coefficients(coefficients)` |Converts a bivector coefficient matrix, C ↦ S C Sᵀ, from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_bivector_coefficients(coefficients)` |Converts a bivector coefficient matrix, C ↦ S C Sᵀ, from canonical (metric) coordinates to Witt coordinates.
+
+|`witt_to_metric_subspace(subspace)` |Converts a subspace (blade), mapping its basis and keeping its weight, from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_subspace(subspace)` |Converts a subspace (blade), mapping its basis and keeping its weight, from canonical (metric) coordinates to Witt coordinates.
+
+|`witt_to_metric_bivector(bivector)` |Converts a bivector object of the corresponding space, from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_bivector(bivector)` |Converts a bivector object of the corresponding space, from canonical (metric) coordinates to Witt coordinates.
+
+|`witt_to_quadratic_bivector(bivector)` |Converts a bivector object of the corresponding space, from Witt coordinates to Sylvester (quadratic) coordinates.
+
+|`quadratic_to_witt_bivector(bivector)` |Converts a bivector object of the corresponding space, from Sylvester (quadratic) coordinates to Witt coordinates.
+
+|`witt_to_metric_similitude(similitude)` |Converts a similitude, mapping its reflection normals and keeping its scale, from Witt coordinates to canonical (metric) coordinates.
+
+|`metric_to_witt_similitude(similitude)` |Converts a similitude, mapping its reflection normals and keeping its scale, from canonical (metric) coordinates to Witt coordinates.
+
+|===
+
+[[ref-symmetrictodiagonalconverter]]
+=== SymmetricToDiagonalConverter
+
+`SymmetricToDiagonalConverter(sylvester_space)`: eigen-decomposition stem:[M=V\Lambda V^T] with eigenvalues in stem:[\{-1,0,+1\}]; `diagonal_space_base` is the canonical space of the signs.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`to_diagonal(obj)` |Maps a vector, matrix of column vectors, `SylvesterSubspace` or `SylvesterSimilitude` to the diagonal (canonical) space by the eigenvector transpose Vᵀ.
+
+|`to_symmetric(obj)` |Inverse map back to the Sylvester space (multiplication by V).
+
+|===
+
+[[ref-symmetrictoeuclideanconverter]]
+=== SymmetricToEuclideanConverter
+
+`SymmetricToEuclideanConverter(sylvester_space)`: for a metric whose eigenvalues are all one; `euclidean_space_base` is the Euclidean space.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`to_euclidean(obj)` |Maps a vector, subspace or similitude of a Sylvester space whose metric eigenvalues are all one to the Euclidean space.
+
+|`to_symmetric(obj)` |Inverse map back to the Sylvester space.
+
+|===
+
+[[ref-symmetrictoinertiaconverter]]
+=== SymmetricToInertiaConverter
+
+`SymmetricToInertiaConverter(sylvester_space, zero_tolerance=1e-12)`: congruence to the inertia form stem:[\operatorname{diag}(+1,-1,0)] with the forward map stem:[S^{-1}V^T], stem:[S=\operatorname{diag}(1/\sqrt{|\lambda|})]; `inertia_space_base` is the canonical space.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`to_inertia(obj)` |Maps a vector, subspace or similitude to the inertia form diag(+1, −1, 0) by S⁻¹Vᵀ, which rescales each eigen-direction by sqrt\|λ\|.
+
+|`to_symmetric(obj)` |Inverse map P = V S back to the Sylvester space.
+
+|===
+
+[[ref-bilinearspaceconverter]]
+=== BilinearSpaceConverter
+
+`BilinearSpaceConverter(source, target, forward_map)`: a linear change of coordinates stem:[A] between two Sylvester spaces. It raises `ValueError` when stem:[A] is numerically singular, and sets `is_isometry` when stem:[A^TM_2A=M_1] within the geometric tolerance.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`to_target(obj)` |Maps a vector, matrix or `SylvesterSubspace` of the source space by the forward map A.
+
+|`to_source(obj)` |Maps a vector, matrix or `SylvesterSubspace` of the target space back by A⁻¹.
+
+|`map_transformation_to_target(source_transformation)` |Conjugates a source operator: T ↦ A T A⁻¹.
+
+|`map_transformation_to_source(target_transformation)` |Conjugates a target operator: T ↦ A⁻¹ T A.
+
+|`to_target_symmetric_similarity(source_map)` |Maps a source similitude to the target space through its similarity matrix.
+
+|===
+
+=== NumericalLinearAlgebraTolerances
+
+The tolerance set of <<sec-tolerances>>. The capitalised properties are aliases kept for code written against the C# names.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`dimensions` (attribute) |Dimension the dimension-dependent defaults refer to.
+
+|`Zero` (property) |Alias of `zero` kept for C#-style code.
+
+|`Geometric` (property) |Alias of `geometric`.
+
+|`Equivalence` (property) |Alias of `equivalence`.
+
+|`Convergence` (property) |Alias of `convergence`.
+
+|`Rank` (property) |Alias of `rank`.
+
+|`from_dimensions(dimensions, zero_tolerance=None)` (classmethod) |Default tolerance set for a dimension, optionally with a given zero tolerance.
+
+|`set_dimensions(dimensions)` |Copy of the set with another dimension.
+
+|`is_valid()` |True when the dimension is non-negative and every tolerance is finite and positive.
+
+|===
+
+.About this guide
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`zero` (attribute) |Exact-zero tests: the zero-vector cutoff of the null-vector test, zero eigenvalues in the Sylvester split, the zero-pivot test in metric Gram–Schmidt, the zero-weight test in subspaces.
+
+|`geometric` (attribute) |Frames that already agree, the identity shortcut in the optimal frame isometry, the relative tolerance of the standard-eigenspace comparisons, and the span/containment/isoclinicity predicates of the subspace layer.
+
+|`equivalence` (attribute) |Linking eigenvalue entries into clusters, switching off determinant scaling in the Newton iteration once the scale is close to one, the relative skew-symmetry check of bivector coefficient matrices, the relative isotropy test of a non-zero vector (stem:[\lvert\langle v,v\rangle\rvert] against the metric entry scale times stem:[\Vert v\Vert^2]), and subspace validity.
+
+|`convergence` (attribute) |Stopping test of the Newton polar iteration and of the Karcher mean iteration.
+
+|`rank` (attribute) |Cut-off of the pseudo-inverse in the reciprocal frame, and the singular-value cuts of the bivector support projector, range solver, and support planes.
+
+|`metric_check_tolerance(n=None)` |Relative tolerance of Gram-based tests (orthonormality, isometry, similarity), exposed as the `metric_check_tolerance` property.
+
+|===
+
+[[sec-geometry]]
+== The geometry package
+
+`nuga.geometry` builds Euclidean geometry on the quadratic spaces (Math Guide, "Geometry: projective, conformal, and affine models"). It exports `CanonicalCGaGeometricSpace`, `WittCGaGeometricSpace`, `PGaGeometricSpace`, `AffineSubspace`, the decoded-blade record `CGaBladeComponents` (with `CanonicalCGaBladeComponents` and `WittCGaBladeComponents`), the enums `CGaBladeKind` (`UNDEFINED`, `DIRECTION`, `TANGENT`, `FLAT`, `ROUND`) and `CGaBladeEncoding` (`OPNS_OR_IPNS`, `VGA`, `HGA`, `PGA`, `OPNS`, `IPNS`), and the small value types `PolarAngle` and `DualQuaternion`.
+
+Geometric objects are ordinary blades (`CanonicalSubspace` or `WittSubspace`) and transformations are ordinary similitudes, so the whole subspace and similitude API of the earlier chapters applies to them: `+a ^ b+` is the outer product of two conformal points, `S.map_subspace(X)` applies a versor, `X.ga_dual()` switches between OPNS and IPNS forms, and `+S1 * S2+` composes versors.
+
+[[ref-cga]]
+=== CanonicalCGaGeometricSpace and WittCGaGeometricSpace
+
+`CanonicalCGaGeometricSpace.create(n)` builds CGA over `CanonicalQuadraticSpace.minkowski(n + 2)` with the basis stem:[(e_1,\ldots,e_n,e_{+},e_{-})], and `WittCGaGeometricSpace.create(n)` builds it over `WittQuadraticSpace.minkowski(n + 2)` with the basis stem:[(e_o,-e_\infty,e_1,\ldots,e_n)]. The attributes `minkowski_space_base` and `euclidean_space_base` hold the two spaces. Both classes have the same 275 public members with the same signatures and results; they differ only in the coordinates of the blades and versors they return. In Python the full implementation lives in the shared base class `_CGaGeometricSpaceCore` (in `nuga.geometry.witt_cga`), of which both classes are subclasses: the canonical class is a thin subclass that adds no members, and the Witt class overrides the members that write or read coordinates directly: `create`, `get_cga_euclidean_part`, `eo`, `ei`, `euclidean_pseudoscalar`, `euclidean_subspace`, `point`, `ipns_hyper_sphere`, `ipns_hyper_plane`, `opns_round_seed`, `opns_direction`, `opns_flat`, `ipns_flat_from_normal`, `musical_isomorphism_matrix`, `musical_isomorphism`, `translation`, `transversion`, `scaling`, `euclidean_similitude`, `euclidean_rotation`, `origin_hyper_plane_reflection`, `origin_reflection`, `loxodromic_transformation`, `hyper_plane_reflection`, `point_reflection`, `pga_glide_reflection`, and `decode_ipns_hyper_sphere_weight`.
+
+The members fall into the families below. Where a family follows a naming pattern, the table lists the members and the intro gives the pattern; `<encoding>` is `opns` or `ipns`, and `<kind>` is `direction`, `flat`, `hyper_plane`, `tangent`, `round`, `hyper_sphere`, or `blade` (decode by classification).
+
+
+[[cga-construction-and-basic-blades]]
+==== Construction and basic blades
+
+Construction, the null basis vectors, conformal points, and the embedding of Euclidean blades.
+
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`create(base=None, euclidean_space_base=None)` (classmethod) |`create(n)`, `create(euclidean_space)`, `create(minkowski_space)`, or `create(minkowski_space, euclidean_space)` (classmethod).
+
+|`ei(weight=1.0)` |The infinity vector stem:[e_\infty] with the given weight.
+
+|`eo(weight=1.0)` |The origin vector stem:[e_o] with the given weight.
+
+|`euclidean_pseudoscalar(weight=1.0)` |The Euclidean pseudoscalar stem:[e_1\wedge\cdots\wedge e_n] embedded in the conformal space.
+
+|`euclidean_subspace(euclidean_direction, set_unit_weight=False)` |Embeds a Euclidean blade (its basis goes to the Euclidean rows); `set_unit_weight` drops its weight.
+
+|`get_cga_euclidean_part(cga_blade)` |The Euclidean rows of a conformal blade, re-orthonormalised as a Euclidean blade.
+
+|`musical_isomorphism()` |The similitude (one reflection in stem:[e_{+}+3e_{-}]) that exchanges stem:[e_o] and stem:[-e_\infty].
+
+|`musical_isomorphism_matrix()` |The matrix of the musical isomorphism.
+
+|`opns_round_seed(p, squared_radius, weight=1.0)` |The vector stem:[S=p+e_o+\tfrac12(\Vert p\Vert^2+\rho^2)e_\infty] used to build OPNS rounds.
+
+|`point(vga_point, weight=1.0)` |The conformal point stem:[w(p+e_o+\tfrac12\Vert p\Vert^2e_\infty)].
+
+|`tolerances` (property) |The tolerance set of the Minkowski space.
+
+|===
+
+[[cga-opns-encoders]]
+==== OPNS encoders
+
+Outer-product (OPNS) blades. `attitude` is a Euclidean blade (for example `cga.euclidean_space_base.subspace(columns)`); centres and points are arrays.
+
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`opns_direction(attitude, weight=1.0)` |Direction stem:[E\wedge e_\infty].
+
+|`opns_flat(center, attitude, weight=1.0)` |Flat stem:[C\wedge E\wedge e_\infty] through `center`.
+
+|`+opns_flat_from_points(euclidean_space_base, *points)+` |Flat through the given points (attitude and centroid from `get_affine_flat_attitude_center`).
+
+|`+opns_imaginary_round(euclidean_space_base, *points)+` |Imaginary round with the centre and radius of the round through the given points.
+
+|`+opns_real_round(euclidean_space_base, *points)+` |Real round through the given points.
+
+|`opns_round(center, attitude, squared_radius, weight=1.0)` |Round of squared radius stem:[\rho^2] (negative for an imaginary round).
+
+|`opns_tangent(center, attitude, weight=1.0)` |Tangent stem:[C\wedge T_c[E\]] at `center`.
+
+|===
+
+[[cga-ipns-encoders]]
+==== IPNS encoders
+
+Inner-product (IPNS, dual) blades. A point lies on an IPNS blade when it is metrically orthogonal to it.
+
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`ipns_direction(attitude, weight=1.0)` |Dual direction.
+
+|`ipns_flat(center, attitude, weight=1.0)` |Dual flat through `center` with Euclidean attitude stem:[E].
+
+|`ipns_flat_from_normal(signed_distance, normal, weight=1.0)` |Dual flat from a normal blade; the signed distance shifts its first hyperplane.
+
+|`+ipns_flat_from_points(euclidean_space_base, *points)+` |Dual flat through the given points.
+
+|`ipns_hyper_plane(normal, distance, weight=1.0)` |Dual hyperplane stem:[n+\delta e_\infty], the points with stem:[n\cdot x=\delta].
+
+|`ipns_hyper_sphere(p, squared_radius, weight=1.0)` |Dual hypersphere stem:[c+e_o+\tfrac12(\Vert c\Vert^2-\rho^2)e_\infty].
+
+|`+ipns_imaginary_round(euclidean_space_base, *points)+` |Dual imaginary round from the given points.
+
+|`+ipns_real_round(euclidean_space_base, *points)+` |Dual real round through the given points.
+
+|`ipns_round(center, attitude, squared_radius, weight=1.0)` |Dual round (`opns_round` of the dual attitude with stem:[-\rho^2]).
+
+|`ipns_tangent(point, attitude, weight=1.0)` |Dual tangent at a point.
+
+|===
+
+[[cga-classification]]
+==== Classification
+
+Predicates `is_<kind>(b)`, `is_opns_<kind>(b)`, `is_ipns_<kind>(b)` and the classifiers `get_blade_kind(b)`, `get_opns_blade_kind(b)`, `get_ipns_blade_kind(b)`, which return a `CGaBladeKind`. The kinds are direction, flat, tangent, round, and the special cases hyperplane, hypersphere, and point-or-hypersphere (a grade-1 IPNS or grade-stem:[(n+1)] OPNS round). The members without `opns`/`ipns` accept either encoding. The rules are those of the Math Guide, "Classification".
+
+[cols="1"]
+|===
+|Members
+
+|`get_blade_kind`, `get_ipns_blade_kind`, `get_opns_blade_kind`, `is_direction`, `is_flat`, `is_hyper_plane`, `is_ipns_direction`, `is_ipns_flat`, `is_ipns_hyper_plane`, `is_ipns_hyper_sphere`, `is_ipns_point_or_hyper_sphere`, `is_ipns_round`, `is_ipns_round_or_tangent`, `is_ipns_tangent`, `is_opns_direction`, `is_opns_flat`, `is_opns_hyper_plane`, `is_opns_hyper_sphere`, `is_opns_point_or_hyper_sphere`, `is_opns_round`, `is_opns_round_or_tangent`, `is_opns_tangent`, `is_point_or_hyper_sphere`, `is_round`, `is_round_or_tangent`, `is_tangent`
+|===
+
+[[cga-comparison]]
+==== Comparison
+
+`is_same_<encoding>_<kind>(b1, b2, normalize_attitudes=False, tolerance=1e-12)` decodes both blades and compares kind, centre, squared radius, and attitude span; with `normalize_attitudes=True` the attitude weights are ignored.
+
+[cols="1"]
+|===
+|Members
+
+|`is_same_ipns_blade`, `is_same_ipns_direction`, `is_same_ipns_flat`, `is_same_ipns_round`, `is_same_ipns_tangent`, `is_same_opns_blade`, `is_same_opns_direction`, `is_same_opns_flat`, `is_same_opns_round`, `is_same_opns_tangent`
+|===
+
+[[cga-decoding-components]]
+==== Decoding: components
+
+Decoders that return a `CGaBladeComponents` record (<<ref-cgabladecomponents>>). Flats have no unique centre: `probe_point` (default the origin) selects the centre closest to it.
+
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`decode_ipns_blade(b, probe_point=None)` |Classifies an IPNS blade and decodes it.
+
+|`decode_ipns_direction(b)` |IPNS direction.
+
+|`decode_ipns_flat(b, probe_point=None)` |IPNS flat.
+
+|`decode_ipns_hyper_plane(b, probe_point=None)` |IPNS hyperplane.
+
+|`decode_ipns_hyper_sphere(b)` |IPNS hypersphere.
+
+|`decode_ipns_round(b)` |IPNS round.
+
+|`decode_ipns_tangent(b)` |IPNS tangent.
+
+|`decode_opns_blade(b, probe_point=None)` |Classifies an OPNS blade and decodes it.
+
+|`decode_opns_direction(b)` |OPNS direction.
+
+|`decode_opns_flat(b, probe_point=None)` |OPNS flat.
+
+|`decode_opns_hyper_plane(b, probe_point=None)` |OPNS hyperplane.
+
+|`decode_opns_hyper_sphere(b)` |OPNS hypersphere.
+
+|`decode_opns_round(b)` |OPNS round.
+
+|`decode_opns_tangent(b)` |OPNS tangent.
+
+|`decode_vga_direction(b)` |A Euclidean (VGA) direction stored in the conformal space.
+
+|===
+
+[[cga-decoding-attitudes-and-normals]]
+==== Decoding: attitudes and normals
+
+`decode_<encoding>_<kind>_<space>_<part>(b)` for every encoding (`opns`, `ipns`), kind (`direction`, `flat`, `hyper_plane`, `tangent`, `round`, `hyper_sphere`, `blade`), space (`vga`: a Euclidean blade; `cga`: the conformal blade before projection), and part (`attitude` or its dual `normal`). The `blade` variants classify first.
+
+[cols="1"]
+|===
+|Members
+
+|`decode_ipns_blade_cga_attitude`, `decode_ipns_blade_cga_normal`, `decode_ipns_blade_vga_attitude`, `decode_ipns_blade_vga_normal`, `decode_ipns_direction_cga_attitude`, `decode_ipns_direction_cga_normal`, `decode_ipns_direction_vga_attitude`, `decode_ipns_direction_vga_normal`, `decode_ipns_flat_cga_attitude`, `decode_ipns_flat_cga_normal`, `decode_ipns_flat_vga_attitude`, `decode_ipns_flat_vga_normal`, `decode_ipns_hyper_plane_cga_attitude`, `decode_ipns_hyper_plane_cga_normal`, `decode_ipns_hyper_plane_vga_attitude`, `decode_ipns_hyper_plane_vga_normal`, `decode_ipns_hyper_sphere_cga_attitude`, `decode_ipns_hyper_sphere_cga_normal`, `decode_ipns_hyper_sphere_vga_attitude`, `decode_ipns_hyper_sphere_vga_normal`, `decode_ipns_round_cga_attitude`, `decode_ipns_round_cga_normal`, `decode_ipns_round_vga_attitude`, `decode_ipns_round_vga_normal`, `decode_ipns_tangent_cga_attitude`, `decode_ipns_tangent_cga_normal`, `decode_ipns_tangent_vga_attitude`, `decode_ipns_tangent_vga_normal`, `decode_opns_blade_cga_attitude`, `decode_opns_blade_cga_normal`, `decode_opns_blade_vga_attitude`, `decode_opns_blade_vga_normal`, `decode_opns_direction_cga_attitude`, `decode_opns_direction_cga_normal`, `decode_opns_direction_vga_attitude`, `decode_opns_direction_vga_normal`, `decode_opns_flat_cga_attitude`, `decode_opns_flat_cga_normal`, `decode_opns_flat_vga_attitude`, `decode_opns_flat_vga_normal`, `decode_opns_hyper_plane_cga_attitude`, `decode_opns_hyper_plane_cga_normal`, `decode_opns_hyper_plane_vga_attitude`, `decode_opns_hyper_plane_vga_normal`, `decode_opns_hyper_sphere_cga_attitude`, `decode_opns_hyper_sphere_cga_normal`, `decode_opns_hyper_sphere_vga_attitude`, `decode_opns_hyper_sphere_vga_normal`, `decode_opns_round_cga_attitude`, `decode_opns_round_cga_normal`, `decode_opns_round_vga_attitude`, `decode_opns_round_vga_normal`, `decode_opns_tangent_cga_attitude`, `decode_opns_tangent_cga_normal`, `decode_opns_tangent_vga_attitude`, `decode_opns_tangent_vga_normal`
+|===
+
+[[cga-decoding-weights]]
+==== Decoding: weights
+
+`decode_<encoding>_<kind>_weight(b)` returns the weight of the decoded element (stem:[\Vert\infty\rfloor X\Vert] for rounds and tangents, stem:[\Vert o\rfloor(\infty\rfloor X)\Vert] for flats, stem:[\Vert o\rfloor X\Vert] for directions); `decode_<kind>_weight(b)` and `decode_blade_weight(b)` detect the encoding.
+
+[cols="1"]
+|===
+|Members
+
+|`decode_blade_weight`, `decode_direction_weight`, `decode_flat_weight`, `decode_ipns_blade_weight`, `decode_ipns_direction_weight`, `decode_ipns_flat_weight`, `decode_ipns_hyper_plane_weight`, `decode_ipns_hyper_sphere_weight`, `decode_ipns_round_weight`, `decode_ipns_tangent_weight`, `decode_opns_blade_weight`, `decode_opns_direction_weight`, `decode_opns_flat_weight`, `decode_opns_hyper_plane_weight`, `decode_opns_hyper_sphere_weight`, `decode_opns_round_weight`, `decode_opns_tangent_weight`, `decode_round_weight`, `decode_tangent_weight`
+|===
+
+[[cga-decoding-centres-and-radii]]
+==== Decoding: centres and radii
+
+`decode_<encoding>_<kind>_center(b)` returns the Euclidean centre as an array (flats and hyperplanes take `probe_point`); `decode_<encoding>_<kind>_squared_radius(b)` returns stem:[\rho^2]; `decode_<encoding>_<kind>_center_and_squared_radius(b)` returns the named tuple `CenterAndSquaredRadius(center, squared_radius)`; `decode_<encoding>_hyper_sphere_weight_and_center(b)` returns `WeightAndCenter(weight, center)`. The decoders raise `RuntimeError` for degenerate input (no centre, vanishing stem:[\infty\rfloor X]).
+
+[cols="1"]
+|===
+|Members
+
+|`decode_ipns_blade_center`, `decode_ipns_blade_squared_radius`, `decode_ipns_flat_center`, `decode_ipns_hyper_plane_center`, `decode_ipns_hyper_sphere_center`, `decode_ipns_hyper_sphere_center_and_squared_radius`, `decode_ipns_hyper_sphere_squared_radius`, `decode_ipns_hyper_sphere_weight_and_center`, `decode_ipns_round_center`, `decode_ipns_round_center_and_squared_radius`, `decode_ipns_round_squared_radius`, `decode_ipns_tangent_center`, `decode_opns_blade_center`, `decode_opns_blade_squared_radius`, `decode_opns_flat_center`, `decode_opns_hyper_plane_center`, `decode_opns_hyper_sphere_center`, `decode_opns_hyper_sphere_center_and_squared_radius`, `decode_opns_hyper_sphere_squared_radius`, `decode_opns_hyper_sphere_weight_and_center`, `decode_opns_round_center`, `decode_opns_round_center_and_squared_radius`, `decode_opns_round_squared_radius`, `decode_opns_tangent_center`
+|===
+
+[[cga-decoding-simplex-points]]
+==== Decoding: simplex points
+
+`decode_<encoding>_<flat|round>_simplex_points(b)` returns points that span the decoded flat or round (from `CGaBladeComponents.get_supporting_simplex_points()`).
+
+[cols="1"]
+|===
+|Members
+
+|`decode_ipns_flat_simplex_points`, `decode_ipns_round_simplex_points`, `decode_opns_flat_simplex_points`, `decode_opns_round_simplex_points`
+|===
+
+[[cga-containment-and-distance]]
+==== Containment and distance
+
+Point tests. IPNS tests are metric-orthogonality tests; OPNS tests decode the blade first.
+
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`ipns_flat_contains_point(b, point)` |True when the point is orthogonal to the IPNS flat (always true for a scalar blade, whose null space is the whole space).
+
+|`ipns_flat_distance_to_point(b, point)` |Distance to the nearest point of the dual flat.
+
+|`ipns_round_contains_point(b, point)` |True when the point is orthogonal to the IPNS round.
+
+|`ipns_round_distance_to_point(b, point)` |Distance to the dual round.
+
+|`ipns_tangent_distance_to_point(b, point)` |Distance to the point of contact.
+
+|`opns_flat_contains_point(b, point)` |True when the point lies on the OPNS flat.
+
+|`opns_flat_distance_to_point(b, point)` |Distance to the nearest point of the flat.
+
+|`opns_round_contains_point(b, point)` |True when the distance to the round is at most stem:[\varepsilon_{\mathrm{geom}}\max(1,\rho)].
+
+|`opns_round_distance_to_point(b, point)` |Distance to the round: stem:[\sqrt{\Vert v_\perp\Vert^2+(\Vert v_\parallel\Vert-\rho)^2}].
+
+|`opns_tangent_distance_to_point(b, point)` |Distance to the point of contact.
+
+|===
+
+[[cga-conversions-between-kinds]]
+==== Conversions between kinds
+
+`<encoding>_<from>_to_<to>(b, ...)` rebuilds a blade of another kind from the decoded centre and attitude: for example `opns_round_to_flat(b)` is the carrier flat of a round, `opns_round_to_direction(b)` its direction, `opns_direction_to_round(b, center, squared_radius)` places a direction as a round. Conversions to a round take the squared radius; conversions from a direction take the centre; conversions from a flat take an optional `probe_point`.
+
+[cols="1"]
+|===
+|Members
+
+|`ipns_direction_to_flat`, `ipns_direction_to_round`, `ipns_direction_to_tangent`, `ipns_flat_to_direction`, `ipns_flat_to_round`, `ipns_flat_to_tangent`, `ipns_round_to_direction`, `ipns_round_to_flat`, `ipns_round_to_tangent`, `ipns_tangent_to_direction`, `ipns_tangent_to_flat`, `ipns_tangent_to_round`, `opns_direction_to_flat`, `opns_direction_to_round`, `opns_direction_to_tangent`, `opns_flat_to_direction`, `opns_flat_to_round`, `opns_flat_to_tangent`, `opns_round_to_direction`, `opns_round_to_flat`, `opns_round_to_tangent`, `opns_tangent_to_direction`, `opns_tangent_to_flat`, `opns_tangent_to_round`
+|===
+
+[[cga-normalisation]]
+==== Normalisation
+
+`normalize_<encoding>_<kind>(b)` returns the blade divided by its decoded weight; `normalize_<kind>(b)` and `normalize_blade(b)` detect the encoding.
+
+[cols="1"]
+|===
+|Members
+
+|`normalize_blade`, `normalize_direction`, `normalize_flat`, `normalize_ipns_blade`, `normalize_ipns_direction`, `normalize_ipns_flat`, `normalize_ipns_round`, `normalize_ipns_tangent`, `normalize_opns_blade`, `normalize_opns_direction`, `normalize_opns_flat`, `normalize_opns_round`, `normalize_opns_tangent`, `normalize_round`, `normalize_tangent`
+|===
+
+[[cga-pga-versors-euclidean-subgroup]]
+==== PGA versors (Euclidean subgroup)
+
+The `+pga_*+` members are the Euclidean motions of the conformal model under the names of the PGA class: each one returns the conformal versor of the same Euclidean motion (`pga_translation` is `translation`, `pga_point_reflection` is `point_reflection`, and so on), plus `pga_glide_reflection`, `pga_line_reflection_3d`, `pga_motor_to_align_planes`, and `pga_rigid_body_motion` (a `scaled_rigid_body_motion` with scale 1).
+
+[cols="1"]
+|===
+|Members
+
+|`pga_euclidean_rotation`, `pga_euclidean_rotation_2d`, `pga_euclidean_rotation_3d`, `pga_euclidean_rotation_around_axis_3d`, `pga_euclidean_rotation_around_point_2d`, `pga_euclidean_rotation_from_axis_angle_3d`, `pga_euclidean_rotation_from_plane_angle`, `pga_euclidean_rotation_from_quaternion_3d`, `pga_glide_reflection`, `pga_hyper_plane_reflection`, `pga_line_reflection_3d`, `pga_motor_from_dual_quaternion_3d`, `pga_motor_to_align_planes`, `pga_origin_hyper_plane_reflection`, `pga_point_reflection`, `pga_rigid_body_motion`, `pga_screw_motion_3d`, `pga_translation`, `pga_translation_from_points`
+|===
+
+[[cga-versors-conformal-group]]
+==== Versors (conformal group)
+
+Every versor is a similitude of the Minkowski space (`CanonicalSimilitude` or `WittSimilitude`); apply it with `map_subspace`, `map_vector`, or `map_column_vectors`, and compose with `+*+`. Angles are floats in radians or `PolarAngle`. Each returns the identity when the motion is within the geometric tolerance of the identity.
+
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`circle_reflection(sphere_euclidean_center, sphere_squared_radius, plane_bivector, plane_origin_distance)` |Reflection in the circle where a sphere meets a plane; the plane is an stem:[(n-1)]-blade or a 1-blade holding its normal, with its distance from the origin.
+
+|`+circular_rotation(*args)+` |`(sphere_center, sphere_squared_radius, plane_blade, plane_distance, angle)` or `(center, radius, rotation_plane_normal, angle)`: rotation about a circle.
+
+|`dilation(alpha, euclidean_center)` |stem:[x\mapsto c+\alpha(x-c)] (same construction as `scaling(center, alpha)`).
+
+|`euclidean_rotation(euclidean_rotation)` |Embeds an stem:[n\times n] rotation matrix as stem:[\operatorname{diag}(R,1,1)].
+
+|`euclidean_rotation_2d(angle)` |2D rotation about the origin.
+
+|`euclidean_rotation_3d(axis_direction, angle)` |3D rotation about an axis through the origin.
+
+|`euclidean_rotation_around_axis_3d(euclidean_point, axis_direction, angle)` |3D right-handed rotation about the axis through a point.
+
+|`euclidean_rotation_around_point_2d(euclidean_point, angle)` |2D rotation about a point.
+
+|`euclidean_rotation_from_axis_angle_3d(axis, angle)` |Same as `euclidean_rotation_3d`.
+
+|`+euclidean_rotation_from_plane_angle(*args)+` |`(plane_2_blade, angle)` or `(u, v, angle)`: rotation in a plane through the origin; stem:[u] turns towards stem:[v].
+
+|`euclidean_rotation_from_quaternion_3d(quaternion)` |3D rotation from a `(w, x, y, z)` quaternion.
+
+|`euclidean_similitude(euclidean_versor)` |Embeds a Euclidean similitude stem:[x\mapsto sRx] (its reflections, a dilation, and the origin reflection when stem:[s<0]).
+
+|`hyper_plane_reflection(euclidean_normal, origin_distance)` |Reflection in the hyperplane stem:[n\cdot x=\delta].
+
+|`loxodromic_transformation(a, b, factor)` |`(source, sink, factor)`: hyperbolic map with fixed points `source` and `sink`; `(direction, distance, scale)`: stem:[x\mapsto sx+d\hat w].
+
+|`motor_from_dual_quaternion_3d(dual_quaternion)` |3D rigid motion from a `DualQuaternion`.
+
+|`origin_hyper_plane_reflection(euclidean_normal)` |Reflection in the hyperplane through the origin with normal stem:[n].
+
+|`origin_reflection()` |Reflection in the origin: stem:[x\mapsto-x] (the versor stem:[e_o\wedge e_\infty]).
+
+|`point_reflection(euclidean_point)` |Reflection in a point: stem:[x\mapsto2p-x].
+
+|`scaled_rigid_body_motion(scaling_factor, euclidean_translation_vector, rotation_plane_bivector, rotation_plane_origin_distance, rotation_angle)` |stem:[x\mapsto sR(x)+t] with stem:[R] a rotation in the plane of a 2-blade about the flat at the given distance.
+
+|`scaling(center_or_factor, scaling_factor=None)` |`scaling(s)` about the origin or `scaling(center, s)` (two concentric spheres); stem:[s>0].
+
+|`screw_motion_3d(euclidean_axis_point, axis_direction, rotation_angle, translation_distance)` |3D rotation about an axis through a point, then a translation along the axis.
+
+|`spherical_inversion(euclidean_center, squared_radius)` |Inversion in the sphere of centre stem:[c] and squared radius stem:[\rho^2].
+
+|`translation(vga_translation_vector)` |Translation by a vector (two parallel hyperplanes).
+
+|`translation_from_points(from_point, to_point)` |Translation that moves one point to another.
+
+|`transversion(vga_transversion_vector)` |Special conformal transformation stem:[K_v] (reflections in stem:[\hat v] and stem:[\hat v-\Vert v\Vert e_o]).
+
+|===
+
+
+
+[[ref-affinesubspace]]
+=== AffineSubspace
+
+`AffineSubspace(origin, linear_subspace)` is the set stem:[o+L] with stem:[L] a `EuclideanSubspace`; `AffineSubspace.create_from_points(space, points, k)` fits one by affine PCA.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`create_from_points(metric, points, subspace_dimension)` (classmethod) |Affine PCA: the centroid is the origin and the SVD of the centred points gives the directions.
+
+|`origin` (property) |The origin point o (a copy).
+
+|`linear_subspace_base` (property) |The linear part L, a `EuclideanSubspace`.
+
+|`base_space_base` (property) |The Euclidean space of L.
+
+|`ambient_dimension` (property) |n, the dimension of the ambient space.
+
+|`subspace_dimension` (property) |k, the dimension of L.
+
+|`to_local_coordinates(world_point)` |z = Qᵀ(x − o).
+
+|`to_global_coordinates(local_vector)` |x = o + Q z.
+
+|`project(point)` |Closest point of the subspace: o + QQᵀ(x − o).
+
+|`distance_to(other)` |Distance to a point (array-like) or the gap to another `AffineSubspace`.
+
+|`contains(point)` |True when the distance to the point is below the geometric tolerance.
+
+|`intersection(other)` |Largest common subspace (singular values of stem:[Q_A^{T}Q_B] within the rank tolerance of 1).
+
+|`translate(translation)` |The same subspace moved by a vector.
+
+|`transform(rotation, translation)` |Applies x ↦ R x + t to the origin and R to the linear part.
+
+|`join(other)` |The affine hull: directions of both plus the vector joining the origins; keeps this origin.
+
+|`project_clamped(point, min_local, max_local)` |Projection with the local coordinates clamped to a box [min_local, max_local].
+
+|`hodge_dual()` |The normal space through the same origin.
+
+|`is_parallel_to(other, angle_tolerance_radians=1e-05)` |True when the largest principal angle between the linear parts is below the tolerance (radians).
+
+|`is_orthogonal_to(other, angle_tolerance_radians=1e-05)` |True when the smallest principal angle between the linear parts is within the tolerance of π/2.
+
+|===
+
+[[ref-pgageometricspace]]
+=== PGaGeometricSpace
+
+`PGaGeometricSpace.create(n)` builds plane-based PGA over `CanonicalQuadraticSpace.galilean(n + 1)` (Math Guide, "The projective model"). The vector stem:[n+\delta e_0] is the hyperplane stem:[n\cdot x+\delta=0]; a point is the stem:[n]-blade spanned by the hyperplanes through it; the `+dual_*+` members return the Hodge duals. All versors are `CanonicalSimilitude` objects of the Galilean space and act with `map_subspace`.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`create(base=None, euclidean_space_base=None)` (classmethod) |`create(n)`, `create(euclidean_space)`, `create(galilean_space)` or `create(galilean, euclidean)`.
+
+|`tolerances` (property) |The tolerance set of the owning space.
+
+|`e0(weight=1.0)` |The degenerate basis vector e₀ (the plane at infinity).
+
+|`euclidean_subspace(euclidean_direction, set_unit_weight=False)` |Embeds a Euclidean blade into the first n rows.
+
+|`point(position, weight=1.0)` |`(e1 - x1 e0) ∧ (e2 - x2 e0) ∧ ...`.
+
+|`hyper_plane(normal, origin_distance, weight=1.0)` |The hyperplane n·x + δ = 0 as the vector n + δe₀ (note the sign: the CGA dual plane n + δe∞ is n·x = δ).
+
+|`line(position, direction, weight=1.0)` |A line through `position` with `direction`.
+
+|`line_from_plucker(direction, moment, weight=1.0)` |3D line from Plücker coordinates: direction stem:[d] and moment stem:[m] (the line through stem:[d\times m/\Vert d\Vert^2]).
+
+|`direction(direction, weight=1.0)` |An ideal point: the Hodge dual of the plane through the origin with this normal.
+
+|`ideal_line(normal_direction, weight=1.0)` |The line at infinity of a plane: (n) ∧ e₀.
+
+|`flat(center, attitude, weight=1.0)` |A flat through `center` with Euclidean `attitude` (see `flat_from_points` for the points overload).
+
+|`+flat_from_points(euclidean_space_base, *points)+` |Flat through the centroid of the points with their spanning attitude.
+
+|`dual_point(position, weight=1.0)` |Hodge dual of `point` (primal form).
+
+|`dual_hyper_plane(normal, distance, weight=1.0)` |Hodge dual of `hyper_plane`.
+
+|`dual_line(position, direction, weight=1.0)` |Hodge dual of `line`.
+
+|`dual_direction(direction, weight=1.0)` |Direction as the 1-vector d (dual form of `direction`).
+
+|`dual_flat(center, attitude, weight=1.0)` |Hodge dual of `flat`.
+
+|`reflection(pga_flat)` |Similitude that reflects in the hyperplanes of a flat (its basis columns are the normals).
+
+|`motor_from_bivector(pga_bivector)` |Motor exp(B) of a PGA 2-blade, read as bivector coefficients C with generator L = C M.
+
+|`bivector_from_motor(motor)` |The 2-blade B with exp(B) equal to the motor; raises `ValueError` when the logarithm is not simple (a general screw motion).
+
+|`motor_interpolate(motor_a, motor_b, t)` |Returns A for t ≤ 0 and B for t ≥ 1; otherwise exp(t·log(B A⁻¹))·A.
+
+|`motor_look_at_3d(position, target, up)` |3D motor that places an object at `position` with its local −Z axis pointing at `target` and its Y axis towards `up`.
+
+|`translation(pga_translation_vector)` |Translation by a vector: reflections in two parallel hyperplanes.
+
+|`translation_from_points(from_point, to_point)` |Translation that moves one point to another.
+
+|`hyper_plane_reflection(euclidean_normal, origin_distance)` |Reflection in the hyperplane n·x + δ = 0.
+
+|`euclidean_rotation_around_point_2d(euclidean_point, angle)` |2D rotation by +θ (counterclockwise) about a point.
+
+|`euclidean_rotation_around_axis_3d(euclidean_point, axis_direction, angle)` |3D right-handed rotation by θ about the axis through a point.
+
+|`screw_motion_3d(euclidean_axis_point, axis_direction, rotation_angle, translation_distance)` |3D rotation about an axis through a point, then a translation by the given distance along the unit axis.
+
+|`euclidean_rotation(euclidean_rotation)` |Embeds an n × n rotation matrix as diag(R, 1).
+
+|`euclidean_rotation_from_quaternion_3d(quaternion)` |3D rotation from a (w, x, y, z) unit quaternion.
+
+|`motor_from_dual_quaternion_3d(dual_quaternion)` |3D motor from a `DualQuaternion`.
+
+|`point_reflection(euclidean_point)` |Reflection in a point: x ↦ 2p − x.
+
+|`line_reflection_3d(point_on_line, line_direction)` |3D reflection in a line (half-turn about it).
+
+|`glide_reflection(euclidean_normal, origin_distance, translation_vector)` |Reflection in a hyperplane followed by a translation parallel to it; the translation must be orthogonal to the normal.
+
+|`motor_to_align_planes(normal_a, dist_a, normal_b, dist_b)` |Motor that maps the oriented plane n_a + δ_a e₀ onto n_b + δ_b e₀ (unit normals): plane A, then the bisector plane; a half-turn for anti-parallel normals.
+
+|===
+
+[[ref-cgabladecomponents]]
+=== CGaBladeComponents
+
+`CGaBladeComponents` is the record that the CGA decoders return: kind, centre, squared radius, and the attitude or normal blade, with the conversions back to OPNS and IPNS blades. `CanonicalCGaBladeComponents` and `WittCGaBladeComponents` are thin subclasses for the two layouts (C# has two copies of the class). Build one with the `+*_from_attitude+` and `+*_from_normal+` class methods.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`direction_from_attitude(cga_space, subspace_base)` (classmethod) |Components of a direction from its Euclidean attitude.
+
+|`direction_from_normal(cga_space, subspace_base)` (classmethod) |Components of a direction from its Euclidean normal.
+
+|`flat_from_attitude(cga_space, subspace_base, center)` (classmethod) |Components of a flat from attitude and centre.
+
+|`flat_from_normal(cga_space, subspace_base, center)` (classmethod) |Components of a flat from normal and centre.
+
+|`tangent_from_attitude(cga_space, subspace_base, center)` (classmethod) |Components of a tangent from attitude and point of contact.
+
+|`tangent_from_normal(cga_space, subspace_base, center)` (classmethod) |Components of a tangent from normal and point of contact.
+
+|`round_from_attitude(cga_space, subspace_base, center, squared_radius)` (classmethod) |Components of a round from attitude, centre and squared radius.
+
+|`round_from_normal(cga_space, subspace_base, center, squared_radius)` (classmethod) |Components of a round from normal, centre and squared radius.
+
+|`euclidean_space_base` (property) |The Euclidean space of the decoded attitude.
+
+|`minkowski_space_base` (property) |The conformal space the blade came from.
+
+|`tolerances` (property) |The tolerance set of the owning space.
+
+|`signed_radius` (property) |sign(ρ²)·sqrt\|ρ²\|.
+
+|`real_radius` (property) |sqrt(ρ²) for a real round, 0 otherwise.
+
+|`is_direction` (property) |Kind test.
+
+|`is_flat` (property) |Kind test.
+
+|`is_tangent` (property) |Kind test.
+
+|`is_round` (property) |Kind test.
+
+|`is_real_round` (property) |Round with ρ² > 0.
+
+|`is_imaginary_round` (property) |Round with ρ² < 0.
+
+|`is_valid()` |True when the squared radius is finite and is zero for every kind other than a round.
+
+|`is_same_as(components, normalize=False, tolerance=1e-12)` |Same kind, centre, squared radius, and attitude within the tolerance; with `normalize=True` the attitude weights are ignored. A float second argument is taken as the tolerance.
+
+|`is_same_as_unoriented(components, normalize=False)` |Same kind, centre, squared radius and attitude span, ignoring orientation (optionally after normalisation).
+
+|`is_attitude_same_as(attitude, normalize=False)` |Attitude equal to a given Euclidean blade (optionally after normalisation).
+
+|`get_weight()` |Weight of the stored attitude or normal.
+
+|`normalize()` |Attitude (or normal) weight scaled to magnitude 1 with its sign kept.
+
+|`get_vga_attitude(normalize=False)` |Euclidean attitude blade.
+
+|`get_cga_attitude(normalize=False)` |Conformal attitude blade.
+
+|`get_vga_normal(normalize=False)` |Euclidean normal (dual of the attitude).
+
+|`get_cga_normal(normalize=False)` |Conformal normal.
+
+|`get_opns_direction_blade()` |Re-encodes as an OPNS direction.
+
+|`get_opns_tangent_blade()` |Re-encodes as an OPNS tangent.
+
+|`get_opns_flat_blade()` |Re-encodes as an OPNS flat.
+
+|`get_opns_round_blade(squared_radius=None)` |Re-encodes as an OPNS round.
+
+|`get_ipns_direction_blade()` |Re-encodes as an IPNS direction.
+
+|`get_ipns_tangent_blade()` |Re-encodes as an IPNS tangent.
+
+|`get_ipns_flat_blade()` |Re-encodes as an IPNS flat.
+
+|`get_ipns_round_blade(squared_radius=None)` |Re-encodes as an IPNS round.
+
+|`get_point_pair_endpoints()` |`(c + ρ d̂, c - ρ d̂)` of a real point pair; the centre twice for a tangent or zero radius.
+
+|`get_supporting_simplex_points(simplex_radius=None)` |The `k + 1` vertices of a regular simplex of circumradius `\|r\|` in the attitude, about the centre.
+
+|`get_supporting_points(point_count, radius=None)` |`point_count` points on the carrier sphere: a simplex for `k + 1` points, else quasi-uniform.
+
+|`center` (attribute) |Decoded Euclidean centre (array).
+
+|`cga_space` (attribute) |The CGA space that decoded the blade.
+
+|`kind` (attribute) |The `CGaBladeKind`.
+
+|`squared_radius` (attribute) |Decoded ρ² (0 for directions, flats and tangents).
+
+|===
+
+[[ref-dualquaternion]]
+=== DualQuaternion
+
+`DualQuaternion(real, dual)`: a 3D rigid motion as a pair of `(w, x, y, z)` quaternions; `from_rotation_translation(q, t)` builds one.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`from_rotation_translation(rotation, translation)` (classmethod) |Dual quaternion of a rotation quaternion followed by a translation.
+
+|`from_translation_rotation(translation, rotation)` (classmethod) |Dual quaternion that rotates by the quaternion `rotation`, then translates by `translation`.
+
+|`get_rotation()` |The real part: the rotation quaternion (w, x, y, z).
+
+|`get_translation()` |The translation vector, 2·dual·conj(real)/\|real\|² without its scalar part.
+
+|===
+
+[[ref-polarangle]]
+=== PolarAngle
+
+`PolarAngle(radians)`: an angle with its cosine and sine; the geometry versors accept it or a float in radians.
+
+.Further members
+[cols="2,3"]
+|===
+|Member |Purpose
+
+|`half_polar_angle()` |(cos θ/2, sin θ/2).
+
+|`cos_value` (property) |cos θ.
+
+|`sin_value` (property) |sin θ.
+
+|`cos` (property) |cos θ (property).
+
+|`sin` (property) |sin θ (property).
+
+|===
+
+[[sec-validations]]
+== Validation suites
+
+`nuga.validations` holds the Python ports of the C# accuracy evaluators and validation classes. Each suite runs the same benchmarks as its C# counterpart (same reference formulas, error definitions, and contracts); the random streams come from NumPy, so individual numbers differ from the C# output, but the pass criterion is the same. Run a suite from the command line:
+
+----
+python -m nuga.validations <suite> [--trials N] [--seed S] [--min MIN] [--max MAX] [--all-lines]
+----
+
+`--min` and `--max` give the range of dimensions (Euclidean dimensions for the geometry suites, except `canonical-cga-validations`, which takes CGA dimensions stem:[n+2] clamped to [4, 14]; the default range is 2 to 8, with 1000 trials and seed 42); `--all-lines` prints every result line instead of only the failures. The exit code is non-zero when a suite reports *unexpected* failures — result lines that fail without being one of the known quirks recorded in the sources (for example, the BCH comparison lines of `pseudo-euclidean`, which are filtered from the count). For example:
+
+----
+$ python -m nuga.validations cga-geometric-space-validations --min 2 --max 3
+cga-geometric-space-validations: 0 unexpected failures
+----
+
+[cols="2,3"]
+|===
+|Suites |C# classes
+
+|`grassmann`, `euclidean-{space,subspace,bivector,similitude}`, `canonical-…`, `sylvester-…`, `witt-…` |The per-class `+*AccuracyEvaluator+` classes, over the C# test-space lists. A result line fails when its maximum error exceeds 1e-7. `all` runs all of them.
+
+|`spaces-oracle`, `subspaces-oracle`, `bivectors-oracle`, `similitudes-oracle` |The oracle evaluators (results against independent reference formulas).
+
+|`cross-{spaces,subspaces,bivectors,similitudes}-{witt,euclidean}` |The cross-representation evaluators (the same object in two representations).
+
+|`pseudo-euclidean`, `witt-robustness`, `rotor-tracer`, `witt-converter`, `euclidean-validations`, `quadratic-space-validations`, `witt-metric-quadratic`, `euclidean-metric-quadratic` |The remaining validation classes.
+
+|`cga-geometric-space-validations` |`CGaGeometricSpaceValidations`, on the canonical and the Witt space.
+
+|`canonical-cga-validations` |`CanonicalCGaValidations`.
+
+|`canonical-cga-accuracy`, `witt-cga-accuracy` |`CanonicalCGaAccuracyEvaluator`, `WittCGaAccuracyEvaluator`.
+
+|`cga-comparison` |`CGaImplementationComparisonEvaluator` (canonical against Witt; the two "Stress:" tests measure precision loss on purpose and do not count as failures).
+|===
+
+The known deviations from C# are documented in the sources themselves (for example the docstrings of `nuga.spaces.sylvester.SylvesterQuadraticSpace.diagonal` and of `nuga.converters.symmetric_to_diagonal`, and the `CSHARP_UPDATES.md` comments in `nuga.geometry.pga`); the validation command above is the way to run the checks. The oracle suites need mpmath (imported by `nuga.validations.dd`).
+
+
+[[sec-examples]]
+== Usage examples
+
+Each example below was run against this version of the library; the output block is what it printed. The examples share one namespace, in order, so later examples reuse names defined earlier (`np`, `show`, the spaces `sta` and `e3`, and so on). `show` rounds an array for printing.
+=== Creating a space and computing metric quantities
+
+[source,python]
+----
+import numpy as np
+from nuga import CanonicalQuadraticSpace, EuclideanQuadraticSpace
+
+def show(a, digits=9):                 # round for printing and drop negative zeros
+    return np.round(a, digits) + 0.0
+
+sta = CanonicalQuadraticSpace.minkowski(4)        # diag(1, 1, 1, -1)
+print(sta.get_metric_matrix_diagonal())
+print(sta.metric_rank, sta.is_degenerate, sta.is_minkowski)
+u = np.array([1.0, 2.0, 0.0, 3.0])
+v = np.array([0.0, 1.0, 1.0, 1.0])
+print(sta.inner_product(u, v), sta.norm_squared(u), sta.is_null_vector(np.array([1.0, 0, 0, 1.0])))
+----
+
+Output:
+
+----
+[ 1.  1.  1. -1.]
+4 False True
+-1.0 -4.0 True
+----
+
+=== Subspaces, blades, and basis matrices
+
+[source,python]
+----
+e3 = EuclideanQuadraticSpace.euclidean(3)
+plane = e3.subspace(np.array([[1.0, 1.0], [0.0, 1.0], [0.0, 0.0]]))   # columns span the xy-plane
+print(plane.subspace_dimensions, round(plane.weight, 12))             # the area of the input parallelogram
+print(show(plane.basis_matrix))                                # orthonormal basis
+x = e3.vector(0.0, 0.0, 2.0)
+print(x.weight, x.to_vector())
+----
+
+Output:
+
+----
+2 1.0
+[[1. 0.]
+ [0. 1.]
+ [0. 0.]]
+2.0 [0. 0. 2.]
+----
+
+=== Predicates for equality, orientation, and containment
+
+[source,python]
+----
+other = e3.subspace(np.array([[0.0, 1.0], [1.0, 0.0], [0.0, 0.0]]))  # same plane, opposite orientation
+print(plane.is_same_span(other), plane.is_same_oriented_span(other))
+print(plane.contains_vector(np.array([3.0, -1.0, 0.0])), plane.is_orthogonal_to(x))
+----
+
+Output:
+
+----
+True False
+True True
+----
+
+=== Geometric algebra products
+
+[source,python]
+----
+volume = plane ^ x                       # outer product
+print(volume.subspace_dimensions, round(volume.weight, 12))
+print(round(plane.ga_sp(plane).weight, 12))   # scalar product A * A = -w^2 for a 2-blade
+print(x.left_contraction(volume).subspace_dimensions)
+print(show(plane.hodge_dual().to_vector()))
+----
+
+Output:
+
+----
+3 2.0
+-1.0
+2
+[0. 0. 1.]
+----
+
+=== Fitting a plane to noisy points, then checking invariance under a rotation
+
+[source,python]
+----
+rng = np.random.default_rng(7)
+pts = [np.array([a, b, 0.0]) + 1e-3 * rng.standard_normal(3) for a, b in rng.uniform(-1, 1, (50, 2))]
+from nuga.subspaces.euclidean import EuclideanSubspace
+fit = EuclideanSubspace.from_points(e3, pts, 2)
+print(f"{fit.get_max_principal_angle(plane):.3e}")        # small tilt caused by the noise
+rot = e3.rotation(e3.subspace(np.eye(3)[:, :2]), np.pi / 6)   # 30 degrees in the xy-plane
+# the rotation fixes the xy-plane, so the angle between the fit and that plane is unchanged
+print(f"{rot.map_subspace(fit).get_max_principal_angle(plane):.3e}")
+----
+
+Output:
+
+----
+2.228e-04
+2.228e-04
+----
+
+=== A Lorentz boost as the exponential of a metric-skew generator
+
+[source,python]
+----
+boost_plane = sta.bivector_from_outer_product(np.array([1.0, 0, 0, 0]), np.array([0, 0, 0, 1.0]))
+boost = sta.similitude_from_bivector(boost_plane * 0.5)
+m = boost.get_isometry_matrix()
+print(show(m, 6))
+print(sta.is_metric_isometry(m), boost.is_proper_rotation)
+----
+
+Output:
+
+----
+[[ 1.127626  0.        0.       -0.521095]
+ [ 0.        1.        0.        0.      ]
+ [ 0.        0.        1.        0.      ]
+ [-0.521095  0.        0.        1.127626]]
+True True
+----
+
+=== A Sylvester space from an arbitrary symmetric metric
+
+[source,python]
+----
+from nuga import SylvesterQuadraticSpace
+g = np.array([[2.0, 1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 0.0, 3.0]])
+syl = SylvesterQuadraticSpace.sylvester(g)
+print(syl.base_metric_space.get_metric_matrix_diagonal())     # the canonical signs (Sylvester's law)
+y = syl.map_vector_to_base_space(np.array([1.0, 1.0, 1.0]))
+print(round(syl.base_metric_space.norm_squared(y), 12), syl.norm_squared(np.array([1.0, 1.0, 1.0])))   # vᵀ g v = 6 in both
+----
+
+Output:
+
+----
+[-1.  1.  1.]
+6.0 6.0
+----
+
+=== Witt layout: null vectors and conversions
+
+[source,python]
+----
+from nuga import WittQuadraticSpace
+from nuga.converters import WittMetricConverter
+w = WittQuadraticSpace.minkowski(4)
+print(w.get_metric_matrix())
+print(w.is_null_vector(w.basis_vector(0)))
+conv = WittMetricConverter.minkowski(4)
+print(show(conv.witt_to_metric_vector(np.array([1.0, 0, 0, 0]))))
+----
+
+Output:
+
+----
+[[0. 1. 0. 0.]
+ [1. 0. 0. 0.]
+ [0. 0. 1. 0.]
+ [0. 0. 0. 1.]]
+True
+[0.70710678 0.         0.         0.70710678]
+----
+
+=== Bivectors: coefficients, simple blades, and exponentials
+
+[source,python]
+----
+e4 = EuclideanQuadraticSpace.euclidean(4)
+c = np.zeros((4, 4)); c[0, 1], c[2, 3] = 1.0, 2.0; c -= c.T
+biv = e4.bivector(c)
+print(biv.is_simple_blade(), round(biv.pfaffian_value(), 12), round(biv.magnitude(), 12))
+r = biv.exp_as_matrix()
+print(np.allclose(r.T @ r, np.eye(4)))
+v0 = np.array([1.0, 0, 0, 0])
+print(np.allclose(biv.apply_exponential(1.0, v0), r @ v0), np.allclose(biv.apply_exponential_via_krylov(v0, 1.0, 4), r @ v0))
+----
+
+Output:
+
+----
+False 2.0 2.2360679775
+True
+True True
+----
+
+=== The Lie algebra: commutators and the Killing form
+
+[source,python]
+----
+a = e3.bivector_from_outer_product(np.array([1.0, 0, 0]), np.array([0, 1.0, 0]))
+b = e3.bivector_from_outer_product(np.array([0, 1.0, 0]), np.array([0, 0, 1.0]))
+print(show(a.commutator(b).coefficients_matrix))
+print(round(a.killing_form(a), 12))
+----
+
+Output:
+
+----
+[[ 0.  0.  1.]
+ [ 0.  0.  0.]
+ [-1.  0.  0.]]
+-2.0
+----
+
+=== Creating similitudes, mapping, composing, and the logarithm
+
+[source,python]
+----
+r1 = e3.rotation(e3.subspace(np.eye(3)[:, :2]), np.pi / 2)    # e1 -> e2
+r2 = e3.rotation(e3.subspace(np.eye(3)[:, 1:]), np.pi / 2)    # e2 -> e3
+print(show(r1.map_vector(np.array([1.0, 0, 0]))))
+print(show((r2 * r1).map_vector(np.array([1.0, 0, 0]))))   # r1 first, then r2
+print(round(r1.get_primary_rotation_angle(), 12), r1.count, r1.is_proper_rotation)
+print(show(r1.get_logarithm_matrix()))
+s = e3.similitude(np.array([[1.0], [0.0], [0.0]]), 2.0)              # 2 * reflection in the plane x = 0
+print(show(s.map_vector(np.array([1.0, 1.0, 0.0]))), round(s.scaling_factor, 12))
+----
+
+Output:
+
+----
+[0. 1. 0.]
+[0. 0. 1.]
+1.570796326795 2 True
+[[ 0.         -1.57079633  0.        ]
+ [ 1.57079633  0.          0.        ]
+ [ 0.          0.          0.        ]]
+[-2.  2.  0.] 2.0
+----
+
+=== Errors and their types
+
+[source,python]
+----
+try:
+    e3.subspace(np.array([[np.nan], [0.0], [0.0]]))
+except ValueError as err:
+    print("ValueError:", err)
+try:
+    sta.similitude(np.array([[1.0], [0.0], [0.0], [1.0]]))           # a null normal
+except RuntimeError as err:
+    print("RuntimeError:", err)
+----
+
+Output:
+
+----
+ValueError: Basis vectors must be finite.
+RuntimeError: Normal vector at index 0 is null/light-like or zero. Reflections along null vectors are undefined.
+----
+
+=== Conformal geometry: points, rounds, and decoding
+
+[source,python]
+----
+from nuga.geometry import CanonicalCGaGeometricSpace, WittCGaGeometricSpace, CGaBladeKind
+cga = CanonicalCGaGeometricSpace.create(3)
+pts = [np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([-1.0, 0, 0])]
+circle = cga.point(pts[0]) ^ cga.point(pts[1]) ^ cga.point(pts[2])   # OPNS circle through three points
+print(cga.get_opns_blade_kind(circle))
+center, rho_sq = cga.decode_opns_round_center_and_squared_radius(circle)
+print(show(center), round(rho_sq, 12))
+print(cga.opns_round_contains_point(circle, np.array([0.0, -1.0, 0.0])))
+sphere = cga.ipns_hyper_sphere(np.array([0.0, 0.0, 1.0]), 4.0)
+print(cga.get_ipns_blade_kind(sphere), show(cga.decode_ipns_hyper_sphere_center(sphere)))
+----
+
+Output:
+
+----
+CGaBladeKind.ROUND
+[0. 0. 0.] 1.0
+True
+CGaBladeKind.ROUND [0. 0. 1.]
+----
+
+=== Conformal versors
+
+[source,python]
+----
+t = cga.translation(np.array([0.0, 0.0, 5.0]))
+moved = t.map_subspace(circle)
+print(show(cga.decode_opns_round_center(moved)))
+inv = cga.spherical_inversion(np.zeros(3), 1.0)
+p = inv.map_subspace(cga.point(np.array([2.0, 0, 0])))
+print(show(cga.decode_ipns_round_center(p)))          # 1/2 along x
+sc = cga.scaling(np.zeros(3), 3.0)
+print(round(cga.decode_opns_round_squared_radius(sc.map_subspace(circle)), 9))
+----
+
+Output:
+
+----
+[0. 0. 5.]
+[0.5 0.  0. ]
+9.0
+----
+
+=== Canonical and Witt layouts give the same geometry
+
+[source,python]
+----
+wcga = WittCGaGeometricSpace.create(3)
+print(wcga.point(np.array([1.0, 2.0, 3.0])).to_vector())    # (eo, -einf, e1, e2, e3)
+wc = wcga.point(pts[0]) ^ wcga.point(pts[1]) ^ wcga.point(pts[2])
+print(wcga.get_opns_blade_kind(wc), show(wcga.decode_opns_round_center(wc)))
+----
+
+Output:
+
+----
+[ 1. -7.  1.  2.  3.]
+CGaBladeKind.ROUND [0. 0. 0.]
+----
+
+=== Projective geometry
+
+[source,python]
+----
+from nuga.geometry import PGaGeometricSpace
+pga = PGaGeometricSpace.create(3)
+plane_z = pga.hyper_plane(np.array([0.0, 0, 1.0]), -2.0)         # n + δ e0 is the plane n·x + δ = 0, here z = 2
+tr = pga.translation(np.array([0.0, 0, 3.0]))
+print(show(tr.map_subspace(plane_z).to_vector()))               # the plane z = 5
+refl = pga.point_reflection(np.array([1.0, 1.0, 1.0]))
+image = refl.map_subspace(pga.point(np.array([0.0, 0, 0])))
+print(image.is_same_span(pga.point(np.array([2.0, 2.0, 2.0]))))   # x -> 2p - x
+----
+
+Output:
+
+----
+[ 0.  0.  1. -5.]
+True
+----
+
+=== Affine subspaces
+
+[source,python]
+----
+from nuga.geometry import AffineSubspace
+line = AffineSubspace.create_from_points(e3, [np.array([0.0, 0, 1]), np.array([1.0, 0, 1]), np.array([2.0, 0, 1])], 1)
+print(show(line.origin), line.subspace_dimension)
+print(round(line.distance_to(np.array([5.0, 3.0, 1.0])), 12), show(line.project(np.array([5.0, 3.0, 1.0]))))
+other_line = AffineSubspace(np.array([1.0, 0, 0]), e3.subspace(np.array([[0.0], [0.0], [1.0]])))
+print(show(line.intersection(other_line).origin))
+----
+
+Output:
+
+----
+[1. 0. 1.] 1
+3.0 [5. 0. 1.]
+[1. 0. 1.]
+----
+
+[[sec-errors]]
+== Errors, performance, and reproducibility
+
+=== Errors and exceptions
+
+NuGApy raises standard Python exceptions. The mapping from the C# exceptions is fixed:
+
+[cols="1,1,3"]
+|===
+|Python |C# |Raised for
+
+|`ValueError` |`ArgumentException`, `ArgumentOutOfRangeException`, `ArgumentNullException` |Wrong shape or dimension, non-finite entries, a matrix that is not skew-symmetric or a bivector that is not simple where one is required, mixed grades, counts or indices out of range, a non-positive scale, a missing (`None`) argument.
+
+|`IndexError` |`IndexOutOfRangeException` |Coordinate indices outside 0 to stem:[n-1] in the index-based metric accessors.
+
+|`RuntimeError` |`InvalidOperationException` |Input that is not an isometry or does not fix the radical, null or zero normals, an isotropic vector in Gram–Schmidt, a grade requirement, a degenerate decoded element (a CGA blade with no centre, a vanishing stem:[\infty\rfloor X]), a CGA or PGA space with the wrong signature, and dimension-specific members called in another dimension (for example `screw_motion_3d` outside 3D).
+
+|`OverflowError` |`OverflowException` |A bivector exponential that is not representable in double precision.
+
+|`ZeroDivisionError` |`DivideByZeroException` |Inverting a similitude whose scale is zero.
+
+|`NotImplementedError` |`NotSupportedException` |The Euclidean-only subspace alignment members in a non-Euclidean metric.
+|===
+
+Several optimal-frame members do not raise when the Newton iteration fails: they return the Euclidean fallback, so check the result (for example with `is_metric_isometry`) when correctness matters.
+
+=== Performance guidance
+
+* Build a space once and reuse it; its lazy values (Gram data, Hadamard matrices, Schur forms) are cached on first use.
+* Prefer the matrix members (`map_column_vectors`, `get_isometry_matrix`, `exp_as_matrix`) when the same transformation is applied to many vectors; the per-vector members re-run the compensated kernels.
+* The inner products and Gram kernels are explicit loops in a fixed lane order, for reproducibility, so they are slower than `numpy.dot` on large inputs. The library targets small and medium dimensions (the validation suites run with dimensions up to 8 by default, and the CGA suites reach the clamp of 14 total dimensions).
+* `apply_exponential_via_krylov(v, t, m)` with a small stem:[m] is the cheapest way to apply the exponential of a large bivector to one vector.
+* In the geometry classes, decode once with `decode_opns_blade` or `decode_ipns_blade` and read the record, rather than calling several `+decode_*+` members, each of which repeats the contractions.
+
+The Math Guide, "Computational aspects", gives the leading cost of every operation.
+
+=== Reproducibility and determinism
+
+Inner products and Gram matrices use one fixed summation order (four interleaved lanes), so repeated calls give identical results on every machine, independently of the BLAS library NumPy uses. Decompositions (`eigh`, `svd`, `schur`) come from LAPACK, and eigenvectors and singular vectors are unique only up to sign and, for repeated values, up to a rotation; compare subspaces and invariants rather than individual columns. Random members take an explicit `numpy.random.Generator`, so seeded runs repeat exactly with the same NumPy version.
+
+[[sec-glossary]]
+=== Glossary of API terms
+
+[cols="1,3"]
+|===
+|Term |Meaning
+
+|Space |A quadratic space object: the metric and the factory of all objects in it.
+|Subspace, blade |A weighted subspace: an orthonormal basis and a weight.
+|Weight |The signed volume factor of a blade; `magnitude()` is its norm in the metric.
+|Bivector |A skew coefficient matrix stem:[C]; its isometry generator is stem:[L=CM].
+|Similitude, versor |A scale and a list of reflection normals; the map stem:[x\mapsto sRx].
+|Rotor |The isometry matrix of a similitude in the identity component.
+|Tolerances |A `NumericalLinearAlgebraTolerances` value (<<sec-tolerances>>).
+|OPNS, IPNS |Outer and inner product null space: the two encodings of a CGA blade.
+|Attitude, normal |The Euclidean direction blade of a CGA element, and its dual.
+|Motor |A proper rigid motion (a PGA or CGA similitude in the identity component).
+|===
+
+=== Where to go next
+
+The *NuGApy Math Guide* develops the theory and the algorithms behind every member. How the Python port relates to the C# library is recorded in the sources themselves: the deviations are documented in module and member docstrings, and comments marked `PORTING_NOTES.md` / `CSHARP_UPDATES.md` (companion documents of the original port that are not part of the package) point to each one; the validation suites of <<sec-validations>> re-check every contract against the library.

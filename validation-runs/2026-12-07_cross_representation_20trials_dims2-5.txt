@@ -1,0 +1,16 @@
+== qbivectorseuclidean
+# done qbivectorseuclidean in 18s
+== qbivectorswitt
+# done qbivectorswitt in 246s
+== qsimilitudeseuclidean
+# done qsimilitudeseuclidean in 8s
+== qsimilitudeswitt
+# done qsimilitudeswitt in 425s
+== qspaceseuclidean
+# done qspaceseuclidean in 5s
+== qspaceswitt
+# done qspaceswitt in 456s
+== qsubspaceseuclidean
+# done qsubspaceseuclidean in 6s
+== qsubspaceswitt
+# done qsubspaceswitt in 13s
