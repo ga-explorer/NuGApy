@@ -111,6 +111,8 @@ spaces:
 NuGApy requires **Python 3.13 or later** (the error-free kernels use
 `math.fma`), with NumPy ≥ 1.24 and SciPy ≥ 1.11.
 
+### macOS and Linux
+
 ```bash
 git clone https://github.com/ga-explorer/NuGApy.git
 cd NuGApy
@@ -125,6 +127,45 @@ Run the unit tests and the full validation suite:
 .venv/bin/python -m nuga.validations witt-space --trials 1000 --min 2 --max 12
 .venv/bin/python -m nuga.validations all --trials 50 --min 2 --max 8
 ```
+
+### Windows
+
+#### Command Prompt (`cmd.exe`)
+
+```cmd
+git clone https://github.com/ga-explorer/NuGApy.git
+cd NuGApy
+python -m venv .venv
+.venv\Scripts\pip install -e ".[test]"
+```
+
+Run the unit tests (plus every evaluator at 4 trials) and the full validation suite:
+
+```cmd
+.venv\Scripts\pytest
+.venv\Scripts\python -m nuga.validations witt-space --trials 1000 --min 2 --max 12
+.venv\Scripts\python -m nuga.validations all --trials 50 --min 2 --max 8
+```
+
+#### PowerShell
+
+```powershell
+git clone https://github.com/ga-explorer/NuGApy.git
+cd NuGApy
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[test]"
+```
+
+Run the unit tests and the full validation suite:
+
+```powershell
+pytest                                                        # unit tests + every evaluator at 4 trials
+python -m nuga.validations witt-space --trials 1000 --min 2 --max 12
+python -m nuga.validations all --trials 50 --min 2 --max 8
+```
+
+---
 
 Each validation run mirrors the C# `RunFullBenchmarks` over the C# test-space
 list: it prints the result lines whose maximum error is above the display
