@@ -191,6 +191,10 @@ _OPERATORS: dict[str, Callable] = {
 
 
 class QuadraticSubspacesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
+
+    @property
+    def compared_names(self) -> list[str]:      # B12
+        return ["Canonical", "Sylvester"]
     """WittSubspace (reference) vs CanonicalSubspace / SylvesterSubspace."""
 
     def __init__(self, witt_space: WittQuadraticSpace, space_name: str = "", trials: int = 1000, seed: int = 42):
@@ -690,11 +694,10 @@ class QuadraticSubspacesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
         kk = w.subspace_dimensions
         err = 0.0
 
-        for i in range(kk):
-            err += k.bits(f"w[{i}]", lambda i=i: w[i], lambda i=i: o[i])
-            err += k.bits(f"w.BasisVector({i})", lambda i=i: w.basis_vector(i), lambda i=i: o.basis_vector(i))
         err += k.guard("w[r, col]", lambda: float(sum(0.0 if o[r, col] == w[r, col] else 1.0
                                                       for r in range(n) for col in range(kk))))
+        # B9: the w[r,col] scan above already compares every basis column; the
+        # per-column w[i] / BasisVector(i) loop was the same data counted twice.
 
         from .cross_rep_common import bit_mismatches
         err += k.guard("BasisVectors()", lambda: _list_bits(list(o.basis_vectors()), list(w.basis_vectors()),

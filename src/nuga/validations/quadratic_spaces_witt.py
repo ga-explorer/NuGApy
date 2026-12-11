@@ -45,6 +45,11 @@ def _det_parts(data):
 
 
 class QuadraticSpacesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
+
+    @property
+    def compared_names(self) -> list[str]:      # B12
+        return ["Canonical", "Sylvester"]
+
     @staticmethod
     def get_spaces(min_dim: int, max_dim: int):
         return get_witt_configurations(min_dim, max_dim)
@@ -224,8 +229,9 @@ class QuadraticSpacesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
         value("GetHadamardMatrixInverse = H^T (bits)", bit_mismatches(w.get_hadamard_matrix_inverse(), h.T))
         value("ToSylvesterSpace() metric",
               relative_deviation(w.to_sylvester_space().get_metric_matrix(), self.witt_metric))
-        value("ToMetricSpace() metric (bits)",
-              bit_mismatches(w.to_canonical_space().get_metric_matrix(), self.canonical_space.get_metric_matrix()))
+        value("ToMetricSpace() metric (H·M_C·H^T vs M_W)",
+              bit_mismatches(self.hadamard @ self.canonical_space.get_metric_matrix() @ self.hadamard.T,
+                             self.witt_metric))
         factory_tolerance = 1e-9
         with_tol = WittQuadraticSpace.witt(p, q, factory_tolerance)
         with_set = WittQuadraticSpace.witt(p, q, w.tolerances)
@@ -757,8 +763,13 @@ class QuadraticSpacesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
         n = self.dimensions
         for _ in range(self.trials):
             try:
-                inputs = dict(coefficients=random_skew(self._random, n, 1.0),
+                # B10: draw a true generator once (skew coefficients are NOT generators
+                # in a non-Euclidean Witt metric: the forward map is G = C·M; passing
+                # raw C only round-trips when M = I).
+                coefficients = random_skew(self._random, n, 1.0)
+                inputs = dict(coefficients=coefficients,
                               rotor=reference_exp(0.5 * self.random_metric_skew_generator(1.0)),
+                              generator=self.witt_space.bivector_isometry_generator_from_coefficients_matrix(coefficients),
                               u=self._random.real_vector(n), v=self._random.real_vector(n),
                               plane_weight=0.5 + 1.5 * self._random.next_double())
                 stats["Canonical"].add(self._bivector_construction_errors(self.canonical_space, self.canonical_frame,
@@ -779,8 +790,8 @@ class QuadraticSpacesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
         err += compare(space.zero_bivector(), w.zero_bivector())
         err += compare(space.bivector_from_coefficients_matrix(c.operator_from_witt(x["coefficients"])),
                        w.bivector_from_coefficients_matrix(x["coefficients"]))
-        err += compare(space.bivector_from_isometry_generator_matrix(c.operator_from_witt(x["coefficients"])),
-                       w.bivector_from_isometry_generator_matrix(x["coefficients"]))
+        err += compare(space.bivector_from_isometry_generator_matrix(c.operator_from_witt(x["generator"])),
+                       w.bivector_from_isometry_generator_matrix(x["generator"]))
         err += compare(space.bivector_from_outer_product(c.from_witt(x["u"]), c.from_witt(x["v"])),
                        w.bivector_from_outer_product(x["u"], x["v"]))
         if self.dimensions >= 2:

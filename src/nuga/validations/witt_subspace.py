@@ -62,10 +62,14 @@ class WittSubspaceAccuracyEvaluator(WittEvaluatorBase):
 
     def run_set_space_benchmark(self):
         s, k = DataStatistics(), min(self.n, 2)
+        new_space = WittQuadraticSpace.euclidean(self.n)
         for _ in range(self.trials):
             sub = self.rsub(k)
-            moved = sub.set_space(WittQuadraticSpace.euclidean(self.n))
-            s.add(abs(moved.subspace_dimensions - sub.subspace_dimensions) + abs(moved.space_dimensions - sub.space_dimensions))
+            moved = sub.set_space(new_space)
+            err = float(abs(moved.subspace_dimensions - sub.subspace_dimensions)
+                        + abs(moved.space_dimensions - sub.space_dimensions))
+            err += 0.0 if moved.is_same_span(sub.set_space(new_space)) else 1.0   # B5
+            s.add(err)
         self.print_results("SetSpace", s)
 
     def run_witt_null_pair_structure_benchmark(self):

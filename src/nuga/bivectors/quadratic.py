@@ -201,8 +201,7 @@ class QuadraticBivector:
         return math.sqrt(abs(negative_half_trace_of_product(d, d)))
 
     def euclidean_distance_to(self, other: "QuadraticBivector") -> float:
-        if other.dimensions != self.dimensions:
-            raise ValueError("Bivectors must have the same dimensions.")
+        self._same(other)                       # A12: same metric, not just same dimension
         d = np.triu(self._c - other._c, 1)
         return math.sqrt(float(np.sum(d * d)))
 
@@ -410,6 +409,7 @@ class QuadraticBivector:
     adjoint_action = commutator
 
     def killing_form(self, other: "QuadraticBivector") -> float:
+        self._same(other)                       # A11: check first, at every dimension
         n = self.dimensions
         if n <= 2:
             return 0.0

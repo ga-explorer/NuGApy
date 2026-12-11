@@ -1,0 +1,36 @@
+{
+  "title": "NuGApy: Numerical geometric algebra for Python over real quadratic spaces",
+  "description": "NuGApy (NuGA) is a Python library for numerical geometric algebra over real quadratic spaces—including Euclidean, anti-Euclidean, Lorentzian, Galilean, and degenerate metrics—with projective geometric algebra (PGA), conformal geometric algebra (CGA) in canonical and Witt layouts, and affine subspaces built on NumPy and SciPy. It ports the C# NuGA QuadraticSpaces library from GeometricAlgebraFulcrumLib and includes compensated kernels, validation suites, a math guide, and an API guide.",
+  "upload_type": "software",
+  "license": "mit",
+  "creators": [
+    {
+      "name": "Hosny Eid, Ahmad",
+      "affiliation": "Computer and Control Division, Dept. of Electrical Engineering, Faculty of Engineering, Port Said University, Egypt",
+      "orcid": "0000-0002-1999-651X"
+    }
+  ],
+  "keywords": [
+    "geometric-algebra",
+    "clifford-algebra",
+    "quadratic-spaces",
+    "conformal-geometric-algebra",
+    "projective-geometric-algebra",
+    "scientific-computing",
+    "python",
+    "numpy",
+    "scipy"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/ga-explorer/NuGApy",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/ga-explorer/GeometricAlgebraFulcrumLib",
+      "relation": "isDerivedFrom",
+      "scheme": "url"
+    }
+  ]
+}

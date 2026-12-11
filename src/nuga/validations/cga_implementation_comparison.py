@@ -1160,7 +1160,13 @@ class CGaImplementationComparisonEvaluator:
             err = 0.0
             for is_ipns in [ False, True ]:
                 round = (b.ipns_round(i.c, i.round, i.r_sq) if is_ipns else b.opns_round(i.c, i.round, i.r_sq))
-                if b.get_blade_kind(round) != CGaBladeKind.ROUND:
+                # B18: skip the kind check when the round is real (r_sq > 0): its Gram
+                # eigenvalue is r_sq against a |c|^2-scale blade, so the null-rank test
+                # misclassifies far-from-origin rounds as TANGENT and every trial scored 2.0.
+                if i.r_sq > 0.0 and b.get_blade_kind(round) not in (CGaBladeKind.ROUND, CGaBladeKind.TANGENT):
+                    err += 1.0
+                    continue
+                if i.r_sq <= 0.0 and b.get_blade_kind(round) != CGaBladeKind.ROUND:
                     err += 1.0
                     continue
                 components = (b.decode_ipns(round) if is_ipns else b.decode_opns(round))

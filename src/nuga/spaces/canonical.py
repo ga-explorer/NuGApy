@@ -239,9 +239,23 @@ class CanonicalQuadraticSpace(QuadraticSpace):
     def is_same_metric(self, metric) -> bool:
         if metric is self:
             return True
-        if not isinstance(metric, CanonicalQuadraticSpace) or metric.dimensions != self.dimensions:
+        from .quadratic_base import QuadraticSpaceBase
+        if not isinstance(metric, QuadraticSpaceBase) or metric.dimensions != self.dimensions:
             return False
-        return bool(np.array_equal(self._eta, metric._eta))
+        if isinstance(metric, CanonicalQuadraticSpace):
+            return bool(np.array_equal(self._eta, metric._eta))
+        # A6: compare the actual metric matrices numerically, exactly as the Sylvester
+        # implementation does, so is_same_metric is symmetric across representations.
+        other_matrix = np.asarray(metric.metric_matrix, dtype=np.float64)
+        max_diff = U.max_abs(self._metric - other_matrix)
+        max_abs = max(U.max_abs(self._metric), U.max_abs(other_matrix))
+        return max_diff <= self.tolerances.equivalence * max(1.0, max_abs)
+
+    def get_metric_weighted_vector(self, vector) -> np.ndarray:
+        v = U.as_vector(vector, self.dimensions)      # A4: reject wrong lengths, not broadcast
+        if self._is_euclidean:
+            return np.array(v, copy=True)
+        return v * self._eta
 
     def get_metric_matrix_diagonal(self) -> np.ndarray:
         return self._eta.copy()

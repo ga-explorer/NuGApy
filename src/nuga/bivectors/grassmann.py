@@ -379,6 +379,7 @@ class GrassmannBivector:
     adjoint_action = commutator
 
     def killing_form(self, other: "GrassmannBivector") -> float:
+        self._same(other)                       # A11: check first, at every dimension
         n = self.dimensions
         if n <= 2:
             return 0.0

@@ -178,11 +178,19 @@ class Report:
             self.failures.append(Failure(self.space, name, trial, error, tolerance, scale))
 
     def merge(self, other: "Report") -> None:
+        # B6: record per-(space, check) results once. Re-merging the same space no
+        # longer duplicates failure records while silently overwriting the maxima.
+        seen_checks = set()
         for k, v in other.max_errors.items():
-            self.max_errors[f"{other.space} | {k}"] = v
-            self.tolerances[f"{other.space} | {k}"] = other.tolerances[k]
-        self.failures.extend(other.failures)
-        self.exceptions.extend(other.exceptions)
+            key = f"{other.space} | {k}"
+            if key in self.max_errors:
+                continue
+            seen_checks.add(key)
+            self.max_errors[key] = v
+            self.tolerances[key] = other.tolerances[k]
+        if seen_checks:
+            self.failures.extend(other.failures)
+            self.exceptions.extend(other.exceptions)
 
     @property
     def unexpected_failures(self) -> list:

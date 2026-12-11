@@ -125,7 +125,9 @@ class QuadraticSpace(QuadraticSpaceBase, BladeFactoryMixin, EigenspaceMixin):
     def similitude_from_bivector(self, bivector, scaling_factor: float = 1.0):
         """exp of a grade-2 blade (``s·exp(L)``), or of a bivector object (coefficients matrix)."""
         if hasattr(bivector, "coefficients_matrix") and not hasattr(bivector, "subspace_dimensions"):
-            return self.similitude_from_bivector_coefficients_matrix(bivector.coefficients_matrix)
+            # A1: pass the caller's scaling factor through instead of a hardcoded 1.0.
+            return self.similitude_from_bivector_coefficients_matrix(bivector.coefficients_matrix,
+                                                                     scaling_factor)
         if bivector.subspace_dimensions != 2:
             raise RuntimeError("Bivector must have exactly grade 2.")
         if not math.isfinite(scaling_factor):

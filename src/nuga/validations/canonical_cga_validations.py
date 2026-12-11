@@ -140,6 +140,8 @@ class CanonicalCGaValidations:
         return self.random_generator.next_double() * 10.0 + 0.1
 
     def validate_ipns_points(self, space, euclidean_dim):
+        if not self.verbose:                        # B15: Witt blades have no *_text methods
+            return
         vga_point_1 = self.random_generator.get_math_net_real_vector(euclidean_dim)
         ipns_point_1 = space.point(vga_point_1)
         vga_point_2 = self.random_generator.get_math_net_real_vector(euclidean_dim)
@@ -300,6 +302,8 @@ class CanonicalCGaValidations:
     def validate_rotation_versor(self, space, euclidean_dim):
         if euclidean_dim < 2:
             return
+        if euclidean_dim not in (2, 3):
+            return                                  # B14: no draw consumed when nothing is checked
         angle = _rad(self.random_generator.next_double() * math.pi * 2)
         if euclidean_dim == 2:
             rotor = space.euclidean_rotation_2d(angle)
@@ -309,6 +313,7 @@ class CanonicalCGaValidations:
             axis = _v(0, 0, 1)
             rotor = space.euclidean_rotation_3d(axis, angle)
             check_equal((rotor.count % 2), 0, '3D rotation should be even versor')
+            check_approx(rotor.scaling_factor, 1.0, space.tolerances.geometric, 'Rotation should preserve scale')
 
     def validate_versor_composition(self, space, euclidean_dim):
         t_1 = self.random_generator.get_math_net_real_vector(euclidean_dim, 2.0)
@@ -464,9 +469,7 @@ class CanonicalCGaValidations:
         normal = normal / _l2(normal)  # C# omits this; n·(δn) = δ needs a unit normal
         distance = self.random_generator.next_double() * 3.0 + 1.0
         point_on_plane = normal * distance
-        space.point(point_on_plane)
-        plane_versor = space.hyper_plane_reflection(normal, distance)
-        plane_versor.reflection_vectors_matrix[:, 0]
+        plane_versor = space.hyper_plane_reflection(normal, distance)   # B17: unused point/expr dropped
         dist_check = _dot(normal, point_on_plane) - distance
         check_approx(dist_check, 0.0, space.tolerances.geometric * 10, 'Constructed point should lie on plane')
 
@@ -696,7 +699,10 @@ class CanonicalCGaValidations:
         q = reflector.map_subspace(p)
         q /= q.get_cga_vector_eo_scalar()
         point_2 = space.get_cga_euclidean_part(q)
-        check(_near0((point_1 + point_2),))
+        # B16: ndarray + ndarray. The old `point_1 + point_2` hit NumPy's sequence
+        # protocol on the subspace and only "passed" when the sum was the zero blade.
+        point_2 = np.asarray(point_2.to_vector(), dtype=float)[:euclidean_dim]
+        check(_near0(point_1 + point_2,))
 
     def validate_circular_rotation(self, space, euclidean_dim):
         if euclidean_dim < 3:

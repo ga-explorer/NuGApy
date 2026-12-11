@@ -266,42 +266,110 @@ def random_vector(rng: np.random.Generator, n: int, scale: float = 1.0) -> np.nd
 # ------------------------------------------------------------ principal angles
 
 
+def principal_sine_noise_floor(space_dimensions: int, angle_count: int, large_basis_count: int) -> float:
+    """Upper bound on the singular-value noise the residual computation can add to a
+    direction whose true principal sine is zero.
+
+    The refined residual is a ``large_basis_count``-term product of O(1) orthonormal
+    entries followed by one subtraction, so each entry carries at most
+    ``(large_basis_count + 1) / 2`` rounding units, and the spectral-norm perturbation
+    of an ``n x k`` matrix of such noise is bounded by
+    ``(sqrt(n) + sqrt(k)) * (large_basis_count + 1) / 2 * eps``; the factor 8 absorbs
+    accumulation-order differences between BLAS back-ends. Measured on shared pairs:
+    ~5e-17 median, ~1.5e-16 worst for ``n <= 11`` — two orders above the actual noise
+    and three orders below the smallest angle (1e-12) the accuracy evaluator constructs.
+    """
+    return 8.0 * (math.sqrt(space_dimensions) + math.sqrt(angle_count)) * (large_basis_count + 1) * MACHINE_EPSILON
+
+
 def euclidean_principal_angles(qa: np.ndarray, qb: np.ndarray) -> list[float]:
     """Principal angles (ascending) between the spans of two orthonormal frames.
 
     Uses cosines from ``svd(Qa^T Qb)`` for large angles and sines from the residual
-    for small ones (Bjorck-Golub), so both ends are accurate.
+    for small ones (Knyazev–Argentati), so both ends are accurate. The sine residual
+    gets one refinement pass ``R <- R - Q_large (Q_large^T R)``: the first pass
+    inherits the whole rounding error of the cross-Gram through ``Q_large @ C``, and
+    that error — like the accumulation error of the product itself — lies inside
+    ``span(Q_large)``, so the second projection removes it, leaving only the final
+    entry-wise rounding of the subtraction. A direction shared by the two subspaces
+    (a computed sine at the rounding-noise floor) is reported as an angle of exactly
+    zero, the same convention the indefinite metric branch uses. Two lines take the
+    exact half-angle shortcut ``theta = 2 asin(||b -+ a|| / 2)``, which keeps full
+    relative accuracy on all of ``[0, pi/2]`` (the plain cross-Gram dot product
+    ``a.b ~ 1 +- eps`` would destroy it as ``theta -> 0``).
     """
-    k = min(qa.shape[1], qb.shape[1])
+    small, large = (qa, qb) if qa.shape[1] <= qb.shape[1] else (qb, qa)
+    k = small.shape[1]
     if k == 0:
         return []
-    if qa.shape[1] > qb.shape[1]:
-        qa, qb = qb, qa
-    c = qa.T @ qb
-    u, s, vt = np.linalg.svd(c, full_matrices=False)
+    n = small.shape[0]
+    k_large = large.shape[1]
+
+    # Two lines: ||b -+ a|| is computed from the stored columns themselves (Sterbenz-exact
+    # whenever the lines are close), and ||b -+ a|| = 2 sin(theta/2) for unit vectors, so the
+    # half-angle formula carries full relative accuracy for every theta in [0, pi/2]
+    # (its argument never exceeds sin(pi/4) = sqrt(2)/2, where arcsin is well conditioned).
+    if k_large == 1:
+        a = large[:, 0]
+        b = small[:, 0]
+        d = b - a if float(np.dot(a, b)) >= 0.0 else b + a
+        return [2.0 * math.asin(min(1.0, float(np.linalg.norm(d)) / 2.0))]
+
+    # cosines of the principal angles: singular values of C = Q_large^T Q_small
+    c = large.T @ small
+    s = np.linalg.svd(c, compute_uv=False)
     s = np.clip(s, 0.0, 1.0)
-    # sines: singular values of (I - Qa Qa^T) Qb V ... use residual of the smaller frame
-    resid = qb - qa @ c
-    resid -= qa @ (qa.T @ resid)  # second Gram-Schmidt pass: sines of shared directions at roundoff level
+
+    # sines: singular values of the residual Q_small - Q_large C, refined by one more
+    # projection pass; a shared direction then has sine at the rounding-noise floor.
+    resid = small - large @ c
+    resid = resid - large @ (large.T @ resid)
     sin_vals = np.linalg.svd(resid, compute_uv=False) if resid.size else np.zeros(0)
     sin_vals = np.sort(np.clip(sin_vals, 0.0, 1.0))
+
+    noise = principal_sine_noise_floor(n, k, k_large)
     angles = []
     for i in range(k):
         if s[i] * s[i] < 0.5:
             angles.append(math.acos(float(s[i])))
         else:
+            # i-th smallest angle: descending cosine s[i], and sin_vals is ascending, so
+            # sin_vals[i] is the sine of the same i-th smallest angle.
             si = float(sin_vals[i]) if i < sin_vals.size else 0.0
+            # A direction shared by the two subspaces has sine 0; a computed singular value
+            # at the noise floor is rounding junk, and reporting it as a ~1e-15 angle leaks
+            # noise into gap, geodesic, chordal and Frechet consumers (the indefinite metric
+            # branch already zeroes exactly-shared directions).
+            si = 0.0 if si <= noise else si
             angles.append(math.asin(si))
     angles.sort()
     return angles
 
 
 def largest_principal_sine(qa: np.ndarray, qb: np.ndarray) -> float:
+    """sin of the largest principal angle between two equal-dimension subspaces.
+
+    Largest singular value of the projection residual, refined by one more projection
+    pass, clamped to [0, 1]. Two lines use the exact identity
+    ``sin theta = ||b -+ a|| sqrt((1 + |a.b|) / 2)``, accurate to relative eps even as
+    ``theta -> 0``. When every direction is shared — the top singular value is at the
+    rounding-noise floor — the result is exactly 0.
+    """
+    if qa.shape[1] == 1 and qb.shape[1] == 1:
+        a = qa[:, 0]
+        b = qb[:, 0]
+        dot = float(np.dot(a, b))
+        d = b - a if dot >= 0.0 else b + a
+        return min(1.0, float(np.linalg.norm(d)) * math.sqrt(0.5 * (1.0 + min(1.0, abs(dot)))))
+
     resid = qb - qa @ (qa.T @ qb)
-    resid -= qa @ (qa.T @ resid)
+    resid = resid - qa @ (qa.T @ resid)
     if resid.size == 0:
         return 0.0
-    return float(min(1.0, np.linalg.norm(resid, 2)))
+    s1 = float(np.linalg.norm(resid, 2))
+    # All directions shared: the top singular value is pure rounding noise => sin theta_max = 0.
+    noise = principal_sine_noise_floor(qa.shape[0], min(qa.shape[1], qb.shape[1]), qa.shape[1])
+    return 0.0 if s1 <= noise else min(1.0, s1)
 
 
 def optimal_euclidean_subspace_rotation(qa: np.ndarray, qb: np.ndarray, weights=None) -> np.ndarray:

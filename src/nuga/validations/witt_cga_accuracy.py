@@ -484,17 +484,26 @@ class WittCGaAccuracyEvaluator:
                 scale = self._random.next_double() * 3.0 + 0.5
                 dilator = self.space.scaling(scale)
                 err = self.flag(dilator.count % 2 == 0)
-                point = self.random_point()
+                # B21: redraw until the point is far enough from the origin; never
+                # silently skip the distance check.
+                for _attempt in range(100):
+                    point = self.random_point()
+                    if _l2(point) > 1e-6:
+                        break
+                else:
+                    point = _v(1.0, 1.0, 1.0) if self.euclidean_dimensions == 3 else None
+                    if point is None:
+                        return 1.0
                 original_dist = _l2(point)
-                if original_dist > 1e-6:
-                    cga_point = self.space.point(point)
-                    mapped = np.array(cga_point.to_vector(), dtype=float)
-                    mapped[:] = dilator.map_vector(cga_point.to_vector())
-                    conformal_dim = self.space.minkowski_space_base.dimensions
-                    eo_coeff = mapped[self.eo_index]
-                    if abs(eo_coeff) > self.space.tolerances.zero:
-                        mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, self.euclidean_dimensions) / eo_coeff
-                        err += abs(_l2(mapped_euclidean) - original_dist * scale)
+                cga_point = self.space.point(point)
+                mapped = np.array(cga_point.to_vector(), dtype=float)
+                mapped[:] = dilator.map_vector(cga_point.to_vector())
+                conformal_dim = self.space.minkowski_space_base.dimensions
+                eo_coeff = mapped[self.eo_index]                   # B21
+                if abs(eo_coeff) <= self.space.tolerances.zero:
+                    return 1.0                               # B21: no silent pass
+                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, self.euclidean_dimensions) / eo_coeff
+                err += abs(_l2(mapped_euclidean) - original_dist * scale)
                 return err
             stats.add(self.guard(_trial))
         self.print_results('Dilation versor (even; distances scale from origin)', stats)
@@ -882,7 +891,9 @@ class WittCGaAccuracyEvaluator:
             return
         stats = DataStatistics(1)
         def _trial():
-            rotation = _normalized(_quat(1, 0, 0, 0))
+            q = np.array([self._random.next_double() - 0.5 for _ in range(4)])
+            q = q / np.linalg.norm(q)                     # B20: random unit rotation
+            rotation = _normalized(_quat(*q))
             translation = _v(1, 2, 3)
             dual_quaternion = DualQuaternion.from_translation_rotation(translation, rotation)
             motor = self.space.motor_from_dual_quaternion_3d(dual_quaternion)
@@ -893,9 +904,27 @@ class WittCGaAccuracyEvaluator:
             conformal_dim = self.space.minkowski_space_base.dimensions
             eo_scalar = mapped[self.eo_index]
             mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3) / eo_scalar
-            return abs(mapped_euclidean[0] - 1.0) + abs(mapped_euclidean[1] - 2.0) + abs(mapped_euclidean[2] - 3.0)
+            # B20: with p = origin the identity-rotation shortcut remains valid, but the
+            # rotation is exercised by mapping a second, off-origin probe point.
+            probe = _v(0.3, -0.7, 1.1)
+            cga_probe = self.space.point(probe)
+            mapped_p = np.array(cga_probe.to_vector(), dtype=float)
+            mapped_p[:] = motor.map_vector(cga_probe.to_vector())
+            eo_p = mapped_p[self.eo_index]
+            mapped_probe = _sub_vector(mapped_p, self.euclidean_offset, 3) / eo_p
+            # R·probe via the quaternion rotation matrix
+            w, x, y, z = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+            r = np.array([
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ])
+            expected_probe = r @ probe + translation
+            return (abs(mapped_euclidean[0] - 1.0) + abs(mapped_euclidean[1] - 2.0)
+                    + abs(mapped_euclidean[2] - 3.0)
+                    + float(np.linalg.norm(mapped_probe - expected_probe)))
         stats.add(self.guard(_trial))
-        self.print_results('Motor from dual quaternion (origin ↦ (1, 2, 3))', stats)
+        self.print_results('Motor from dual quaternion (rotation exercised)', stats)
 
     def run_screw_motion_benchmark(self):
         if self.euclidean_dimensions != 3:
@@ -913,7 +942,8 @@ class WittCGaAccuracyEvaluator:
                 cga_point = self.space.point(self.coordinates(test_point))
                 mapped = np.array(cga_point.to_vector(), dtype=float)
                 mapped[:] = screw.map_vector(cga_point.to_vector())
-                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3)
+                eo_scalar = mapped[self.eo_index]                   # B19
+                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3) / eo_scalar
                 expected_z = test_point[2] + distance
                 err += abs(mapped_euclidean[0] - test_point[0])
                 err += abs(mapped_euclidean[1] - test_point[1])
@@ -1157,7 +1187,8 @@ class WittCGaAccuracyEvaluator:
                 cga_point = self.space.point(self.coordinates(test_point))
                 mapped = np.array(cga_point.to_vector(), dtype=float)
                 mapped[:] = line_reflector.map_vector(cga_point.to_vector())
-                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3)
+                eo_scalar = mapped[self.eo_index]                   # B19
+                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3) / eo_scalar
                 return abs(mapped_euclidean[0] - test_point[0]) + abs(mapped_euclidean[1] - test_point[1]) + abs(mapped_euclidean[2] - test_point[2])
             stats.add(self.guard(_trial))
         self.print_results('PGA line reflection 3D (line points fixed)', stats)
@@ -1209,7 +1240,8 @@ class WittCGaAccuracyEvaluator:
                 cga_point = self.space.point(self.coordinates(test_point))
                 mapped = np.array(cga_point.to_vector(), dtype=float)
                 mapped[:] = screw.map_vector(cga_point.to_vector())
-                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3)
+                eo_scalar = mapped[self.eo_index]                   # B19
+                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3) / eo_scalar
                 expected_z = test_point[2] + distance
                 err += abs(mapped_euclidean[0] - test_point[0])
                 err += abs(mapped_euclidean[1] - test_point[1])
@@ -1233,7 +1265,8 @@ class WittCGaAccuracyEvaluator:
                 cga_point = self.space.point(self.coordinates(test_point))
                 mapped = np.array(cga_point.to_vector(), dtype=float)
                 mapped[:] = rotor.map_vector(cga_point.to_vector())
-                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3)
+                eo_scalar = mapped[self.eo_index]                   # B19
+                mapped_euclidean = _sub_vector(mapped, self.euclidean_offset, 3) / eo_scalar
                 err += abs(mapped_euclidean[0] - test_point[0])
                 err += abs(mapped_euclidean[1] - test_point[1])
                 err += abs(mapped_euclidean[2] - test_point[2])

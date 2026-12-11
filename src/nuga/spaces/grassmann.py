@@ -342,7 +342,7 @@ class GrassmannSpace(BladeFactoryMixin, EigenspaceMixin):
     is_non_euclidean = False
     is_minkowski = False
     is_galilean = False
-    is_pseudo_euclidean = False
+    is_pseudo_euclidean = True  # A9: same metric as EuclideanQuadraticSpace; C# answers true
     is_diagonal = True
     is_canonical = True
 
@@ -611,7 +611,8 @@ class GrassmannSpace(BladeFactoryMixin, EigenspaceMixin):
         if isinstance(bivector, GrassmannBivector):
             if not self.is_same_metric(bivector.base_space):
                 raise ValueError("Bivector must belong to the same metric space.")
-            return self.similitude_from_skew_planes(bivector.canonical_plane_list, 1.0)
+            # A1: honor the caller's scaling factor.
+            return self.similitude_from_skew_planes(bivector.canonical_plane_list, scaling_factor)
         if bivector.subspace_dimensions != 2:
             raise RuntimeError("Bivector must have exactly grade 2.")
         if not math.isfinite(scaling_factor):

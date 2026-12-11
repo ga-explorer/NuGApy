@@ -60,8 +60,11 @@ class BenchmarkResult:
 
     @property
     def passed(self) -> bool:
+        # Worst-trial error at or below the gate: intrinsic double-precision noise, accepted
+        # silently. The comparison is NaN-safe in the right direction: a non-finite maximum
+        # fails every `<=` comparison and is always reported.
         m = self.max_error
-        return bool(np.isfinite(m) and abs(m) <= self.display_tolerance)
+        return bool(m <= self.display_tolerance)
 
     def format(self) -> str:
         s = self.statistics

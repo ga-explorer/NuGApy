@@ -702,7 +702,9 @@ class GrassmannSpaceAccuracyEvaluator(EvaluatorBase):
             dm = self._defective_map()
             res = self.space.get_standard_eigenspaces(dm)
             err = self.chk.standard_eigenspace_error(dm, res)
-            expected = 1 if self.n >= 2 else 1
+            expected = 1   # B2: the defective map has a single 2x2 Jordan block (n>=2)
+                           # or a plain 1x1 block (n=1): standard eigenspace dim is 1 in
+                           # both cases; the conditional was dead code.
             err += 0.0 if self.chk.eigenspace_dimension_at(res, 0.5) == expected else 1.0
             d.add(err)
         self.print_results("Standard Eigenspaces (random maps: structure + residual)", s)

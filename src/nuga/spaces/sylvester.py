@@ -33,6 +33,17 @@ def _tol(dimensions: int, tolerances) -> NumericalLinearAlgebraTolerances:
     return tolerances.set_dimensions(dimensions)
 
 
+def _normalize_column_signs(frame: np.ndarray) -> np.ndarray:
+    """A8: make the largest-|entry| of each column positive, unconditionally, so the
+    basis (and Q for repeated eigenvalues) no longer depends on LAPACK sign choices."""
+    frame = np.array(frame, dtype=np.float64)
+    for c in range(frame.shape[1]):
+        r = int(np.argmax(np.abs(frame[:, c])))
+        if frame[r, c] < 0.0:
+            frame[:, c] = -frame[:, c]
+    return frame
+
+
 def _is_square_orthogonal(q: np.ndarray, tol: float) -> bool:
     n = q.shape[0]
     if q.shape != (n, n) or not np.all(np.isfinite(q)):
@@ -58,8 +69,9 @@ class SylvesterQuadraticSpace(QuadraticSpace):
 
     @classmethod
     def semi_euclidean(cls, p: int, q: int, tolerances=None):
-        if p < 0 or q < 0:
-            raise ValueError("p and q must be non-negative.")
+        if p < 1 or q < 1:          # A5: was `p < 0 or q < 0`; matches CanonicalQuadraticSpace
+            raise ValueError("p and q must be at least 1 (use euclidean/anti_euclidean "
+                             "for a definite metric).")
         return cls._wrap(CanonicalQuadraticSpace.semi_euclidean(p, q), tolerances)
 
     @classmethod
@@ -136,10 +148,7 @@ class SylvesterQuadraticSpace(QuadraticSpace):
                     new_q[:, i:j] = qq[:, : j - i]
                 i = j
             frame = new_q
-            for c in range(n):
-                r = int(np.argmax(np.abs(frame[:, c])))
-                if frame[r, c] < 0:
-                    frame[:, c] = -frame[:, c]
+        frame = _normalize_column_signs(frame)   # A8: unconditional, both branches
         signature = np.where(eigenvalues == 0.0, 0.0, np.sign(eigenvalues))
         scaling = np.where(eigenvalues == 0.0, 1.0, np.abs(eigenvalues))
         base = CanonicalQuadraticSpace.canonical(signature, tolerances)

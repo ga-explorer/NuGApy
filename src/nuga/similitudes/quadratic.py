@@ -97,7 +97,9 @@ class QuadraticSimilitude(GrassmannSimilitude):
         if not self.is_scaled_rotation():
             return False
         if self._space.is_positive_definite or self._space.is_negative_definite:
-            return True
+            # A13: a definite rotor also has to lie in the identity component and be a
+            # proper rotation: exp(image) == component(det > 0) for definite metrics.
+            return self.is_in_identity_component() and float(np.linalg.det(self.get_isometry_matrix())) > 0.0
         rotor = self.get_isometry_matrix()
         try:
             log = self.get_logarithm_matrix()

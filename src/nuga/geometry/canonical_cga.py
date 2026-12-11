@@ -20,7 +20,7 @@ from ._vectors import DualQuaternion, angle as _angle, quaternion_rotation_matri
 from .cga_components import CanonicalCGaBladeComponents
 from .enums import CGaBladeEncoding, CGaBladeKind
 
-_INV_SQRT2 = 1.0 / math.sqrt(2.0)
+from ..kernels.utils import INV_SQRT2 as _INV_SQRT2   # A28: single kernel constant
 DEFAULT_TOLERANCE = 1e-12  # Float64Utils.DefaultTolerance
 
 
@@ -289,7 +289,8 @@ class _CGaGeometricSpaceCore:
     def ipns_flat_from_normal(self, signed_distance: float, normal, weight: float = 1.0) -> CanonicalSubspace:
         """C# ``IpnsFlat(double signedDistance, EuclideanSubspace normal, double weight)``.
 
-        The distance shifts only the first normal hyperplane.
+        A19: the distance offsets EVERY normal hyperplane of the attitude, not only
+        the first column (the C# text and the Witt layout both offset all columns).
         """
         dim = self._dim
         n_euclid = dim - 2
@@ -298,8 +299,8 @@ class _CGaGeometricSpaceCore:
             return self._space.scalar(weight * normal.weight)
         m = np.zeros((dim, k))
         m[:n_euclid, :] = normal.basis_matrix[:n_euclid, :]
-        m[dim - 2, 0] = signed_distance
-        m[dim - 1, 0] = signed_distance
+        m[dim - 2, :] = signed_distance        # A19: was `m[dim - 2, 0]`
+        m[dim - 1, :] = signed_distance        # A19: was `m[dim - 1, 0]`
         return self._space.subspace(m, normal.weight * weight, assume_orthonormal=False)
 
     def ipns_tangent(self, point, attitude, weight: float = 1.0) -> CanonicalSubspace:
@@ -449,7 +450,9 @@ class _CGaGeometricSpaceCore:
 
     # ------------------------------------------------------------------ versors
     def translation(self, vga_translation_vector) -> CanonicalSimilitude:
-        a = vec(vga_translation_vector)
+        a = vec(vga_translation_vector)                    # A15: length checked here
+        if a.shape[0] != self._dim - 2:
+            raise ValueError(f"Translation vector must have dimension {self._dim - 2}.")
         a_norm = float(np.linalg.norm(a))
         if a_norm < self.tolerances.geometric:
             return self._identity()
@@ -466,7 +469,9 @@ class _CGaGeometricSpaceCore:
 
     def transversion(self, vga_transversion_vector) -> CanonicalSimilitude:
         """Special conformal transformation ``K_v = 1 - v e_o``."""
-        a = vec(vga_transversion_vector)
+        a = vec(vga_transversion_vector)                   # A15
+        if a.shape[0] != self._dim - 2:
+            raise ValueError(f"Transversion vector must have dimension {self._dim - 2}.")
         v_norm = float(np.linalg.norm(a))
         if v_norm < self.tolerances.geometric:
             return self._identity()
@@ -487,8 +492,8 @@ class _CGaGeometricSpaceCore:
         n = dim - 2
         if scaling_factor is None:
             s = float(center_or_factor)
-            if s <= 0:
-                raise ValueError("Scale must be positive.")
+            if not (s > 0.0) or not math.isfinite(s):       # A14: same rule and message as Witt
+                raise ValueError("Scale must be positive and finite.")
             if abs(s - 1.0) < self.tolerances.geometric:
                 return self._identity()
             normals = np.zeros((dim, 2))
@@ -498,11 +503,13 @@ class _CGaGeometricSpaceCore:
             normals[n, 0], normals[n + 1, 0] = e2 - 0.5, e2 + 0.5
             return self._space.similitude(normals)
         s = float(scaling_factor)
-        if s <= 0:
-            raise ValueError("Scale must be positive.")
-        if center_or_factor is None or len(vec(center_or_factor)) != n:
-            raise ValueError(f"Center dimension must match the Euclidean base space ({n}).")
+        if not (s > 0.0) or not math.isfinite(s):           # A14
+            raise ValueError("Scale must be positive and finite.")
+        if center_or_factor is None:
+            raise ValueError("center")                      # A21: clean error instead of len(None)
         c = vec(center_or_factor)
+        if c.shape[0] != n:                                 # A15-style length check
+            raise ValueError(f"Center dimension must match the Euclidean base space ({n}).")
         if abs(s - 1.0) < self.tolerances.geometric:
             return self._identity()
         normals = np.zeros((dim, 2))
@@ -648,10 +655,10 @@ class _CGaGeometricSpaceCore:
         * ``(source_point, sink_point, dilation_rotation_factor)``: hyperbolic map with fixed points ``a`` and ``b``.
         * ``(translation_dir, translation_dist, scaling_factor)``: ``x ↦ s x + d ŵ``.
         """
+        if a is None or b is None:                          # A21: guard BEFORE ndim/float
+            raise ValueError("arguments")
         if np.ndim(b) == 0:
             return self._loxodromic_dilation_translation(a, float(b), factor)
-        if a is None or b is None:
-            raise ValueError("points")
         dim = self._dim
         n = dim - 2
         av, bv = vec(a), vec(b)
@@ -955,6 +962,7 @@ class _CGaGeometricSpaceCore:
         return self.euclidean_rotation(euclidean_rotation)
 
     def pga_motor_from_dual_quaternion_3d(self, dual_quaternion: DualQuaternion) -> CanonicalSimilitude:
+        self._check_dim(3, "This method is only valid for 3D Euclidean spaces.")   # A16
         r = dual_quaternion.get_rotation()
         t = dual_quaternion.get_translation()
         return self.pga_translation(t).compose(self.pga_euclidean_rotation_from_quaternion_3d(r))
@@ -2266,7 +2274,7 @@ class _CGaGeometricSpaceCore:
         return np.array([e[i] * scale for i in range(n)])
 
     def _get_plane_unit_normal(self, plane) -> np.ndarray:
-        """Unit normal of an (n-1)-blade (``H.ga_dual()``) or of a 1-blade holding the normal."""
+        """Unit normal of a grade-1 blade (the normal) or of a grade n-1 blade (the plane)."""
         if plane is None:
             raise ValueError("plane")
         n = self.euclidean_space_base.dimensions
@@ -2274,10 +2282,11 @@ class _CGaGeometricSpaceCore:
             raise ValueError(f"Plane ambient dimension must be {n}.")
         if plane.weight == 0.0:
             raise ValueError("Plane blade has zero weight.")
-        if plane.subspace_dimensions == n - 1:
-            normal = np.asarray(plane.ga_dual().to_vector(), dtype=float)
-        elif plane.subspace_dimensions == 1:
+        # A20: grade 1 first, so at n = 2 the normal vector is not mistaken for the line.
+        if plane.subspace_dimensions == 1:
             normal = np.asarray(plane.to_vector(), dtype=float)
+        elif plane.subspace_dimensions == n - 1:
+            normal = np.asarray(plane.ga_dual().to_vector(), dtype=float)
         else:
             raise ValueError("Expected a hyperplane (grade n−1) or its normal (grade 1).")
         norm = float(np.linalg.norm(normal))

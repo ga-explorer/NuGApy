@@ -73,6 +73,7 @@ def fmt(x: float) -> str:
 def _snake(name: str) -> str:
     s = re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", name)
     s = re.sub(r"(?<=[A-Z])([A-Z][a-z])", r"_\1", s)
+    s = re.sub(r"La_Te_X$", "LaTeX", s)                # B25: keep the TeX run together
     return s.lower()
 
 

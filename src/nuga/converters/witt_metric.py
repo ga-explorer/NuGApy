@@ -25,7 +25,7 @@ import numpy as np
 
 from ..spaces.witt import WittQuadraticSpace
 
-INV_SQRT2 = 1.0 / math.sqrt(2.0)
+from ..kernels.utils import INV_SQRT2   # A28: single kernel constant
 
 
 class WittMetricConverter:

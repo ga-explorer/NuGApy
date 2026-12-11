@@ -586,8 +586,7 @@ class CGaGeometricSpaceValidations:
         for i in range(0, self.iterations):
             normal = self.random_generator.get_math_net_real_vector(n, 1)
             dist = self.random_generator.get_float_64(-5, 5)
-            mirror_point = dist * normal
-            versor = self.geometric_space.hyper_plane_reflection(normal, dist)
+            versor = self.geometric_space.hyper_plane_reflection(normal, dist)   # B17: mirror_point dropped
             center = self.random_generator.get_math_net_real_vector(n) * 3
             points_1 = list(list(map(lambda _: center + self.random_generator.get_math_net_real_vector(n) , range(n))))
             points_2 = list(list(map(lambda p: _apply_hyper_plane_reflection(p, dist, normal) , points_1)))
@@ -672,7 +671,7 @@ class CGaGeometricSpaceValidations:
 
     def validate_transversion_versor(self):
         n = self.v_space_dimensions
-        for i in range(0, 1):
+        for _ in range(0, self.iterations):                  # B13: was range(0, 1)
             t_vec = self.random_generator.get_math_net_real_vector(n)
             versor = self.geometric_space.transversion(t_vec)
             center = self.random_generator.get_math_net_real_vector(n) * 3
@@ -687,8 +686,8 @@ class CGaGeometricSpaceValidations:
                 ipns_round_2 = self.geometric_space.normalize_blade(self.geometric_space.ipns_real_round(self.euclidean_space_base, *point_array_2))
                 opns_round_3 = self.geometric_space.normalize_blade(versor.map_subspace(opns_round_1))
                 ipns_round_3 = self.geometric_space.normalize_blade(versor.map_subspace(ipns_round_1))
-                if not opns_round_2.is_same_subspace(opns_round_3):
-                    print(f"{n:02d}, {k:02d} => -1")
+                check(opns_round_2.is_same_subspace(opns_round_3))   # B13: check, not print
+                check(ipns_round_2.is_same_subspace(ipns_round_3))   # B13: IPNS checked too
 
     def get_random_tangent(self, k):
         n = self.v_space_dimensions
@@ -701,11 +700,7 @@ class CGaGeometricSpaceValidations:
         space = SylvesterQuadraticSpace.sylvester(self.random_generator.get_math_net_real_symmetric_dense_matrix(self.v_space_dimensions))
         for i in range(0, self.iterations):
             for k in range(1, n + 1):
-                center = self.random_generator.get_math_net_real_vector(n) * 5
-                center_cga = self.geometric_space.point(center)
-                radius_squared = self.random_generator.get_float_64(-3, 3)
-                attitude = self.euclidean_space_base.random_subspace(k, self.random_generator, 0.1, 10.1)
-                blade = space.random_subspace(k, self.random_generator, -5, 5)
+                blade = space.random_subspace(k, self.random_generator, -5, 5)   # B17: only what is used
                 vector = space.random_vector(self.random_generator, -5, 5)
                 result_1 = blade.ga_rcp(blade.vector_left_contraction(vector.to_vector()).ga_inverse())
                 result_2 = blade.inverse_projection_of_vector(vector.to_vector())

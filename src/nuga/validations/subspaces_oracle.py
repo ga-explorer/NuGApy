@@ -321,6 +321,8 @@ def factor_truth(qa: DDMatrix, wa, qc: DDMatrix, wc) -> Optional[KVector]:
     for ac, pc in zip(a.coefficients, product.coefficients):
         dot_ += ac * pc
         norm_sq += pc * pc
+    if norm_sq == ZERO:                              # B29: oracle limitation, not a crash
+        return None
     return KVector.of(basis, dot_ / norm_sq)
 
 
@@ -428,6 +430,17 @@ class SubspacesAccuracyEvaluator(AccuracyEvaluatorBase):
     @staticmethod
     def get_spaces(min_dim: int, max_dim: int):
         return get_witt_configurations(min_dim, max_dim)
+
+    @classmethod
+    def run_full_benchmarks(cls, trials=200, seed=42, min_dimensions=2, max_dimensions=7, csv_path=None, out=print):
+        evaluators = []
+        for name, space in cls.get_spaces(min_dimensions, max_dimensions):
+            e = cls(space, name, trials, seed)
+            e.run()
+            evaluators.append(e)
+            if out:
+                out(f"{cls.__name__} {name}: failures={len(e.failures())}")
+        return evaluators
 
     def __init__(self, witt_space: WittQuadraticSpace, space_name: str = "", trials: int = 200, seed: int = 42):
         super().__init__("Subspaces", configuration_name_of(witt_space, space_name), witt_space.dimensions, trials,
@@ -580,7 +593,7 @@ class SubspacesAccuracyEvaluator(AccuracyEvaluatorBase):
             if case == 0:
                 qb = self._near_basis(random, qa)
             elif case == 1:
-                if self.is_indefinite and k > 0:
+                if self.is_indefinite and 0 < k < n:          # B28: full null basis impossible
                     qa = self._null_basis(random, home, k)
             elif k > 0:
                 inner = random.next_in(1, k + 1)
@@ -1355,8 +1368,24 @@ class SubspacesAccuracyEvaluator(AccuracyEvaluatorBase):
                 complement.a[:, 0] = -complement.a[:, 0]
             return blade_truth(KVector.of(complement, p.s), absf(p.s))
 
-        add("Duals", "Complement", ["Complement"], lambda k, x: self._blade(A(k, x).complement(x.s)),
-            complement_truth)
+        def complement_actual(k, x):
+            blade = A(k, x).complement(x.s)
+            value = self._blade(blade)
+            base_compare = value.compare
+
+            def structural_compare(actual):
+                score = base_compare(actual)
+                if score.error >= 1.0 and not (score.structural or score.ambiguous):
+                    # B26: a relative error >= 1 on Complement is structural (a sign
+                    # flip at k = n), not accuracy noise; the harness counts it as a
+                    # structural failure.
+                    return Score(score.error, structural="complement sign flip")
+                return score
+
+            value.compare = structural_compare
+            return value
+
+        add("Duals", "Complement", ["Complement"], complement_actual, complement_truth)
 
         # ---- Join and meet -----------------------------------------------------------------------------------------
         def join_truth(p):

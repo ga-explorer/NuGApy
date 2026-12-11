@@ -11,6 +11,7 @@ import numpy as np
 from ..spaces.canonical import CanonicalQuadraticSpace
 from . import quadratic_checks as chk
 from .canonical_spaces import CanonicalEvaluatorBase, get_spaces
+from .base import EvaluatorBase
 from .quadratic_subspace_suite import QuadraticSubspaceSuite, fro, l2
 from .statistics import DataStatistics
 
@@ -384,9 +385,19 @@ class CanonicalSubspaceAccuracyEvaluator(CanonicalEvaluatorBase):
         self.print_results("GetMetricCross{Matrix,Vector}Optimized bit identity with the deterministic kernel (Vector<double>.Count = 4)", bits)
 
 
-def run_full_benchmarks(dimensions_list, trials: int = 1000, seed: int = 42, verbose: bool = True):
+def run_full_benchmarks(dimensions_list, trials: int = 1000, seed: int = 42, verbose: bool = True,
+                        display_tolerance: float = EvaluatorBase.DEFAULT_DISPLAY_TOLERANCE):
+    """Run the full canonical-subspace accuracy benchmark on every space of every dimension.
+
+    ``display_tolerance`` sets the reporting gate of every benchmark of every evaluator
+    (including the generic ``QuadraticSubspaceSuite``, which prints through the same
+    ``print_results``); the default accepts the intrinsic double-precision plateau
+    (see ``EvaluatorBase.DEFAULT_DISPLAY_TOLERANCE``).
+    """
     results = []
     for n in dimensions_list:
         for name, space in get_spaces(n, n, seed):
-            results.extend(CanonicalSubspaceAccuracyEvaluator(space, name, trials, seed, verbose).run_full_benchmark())
+            evaluator = CanonicalSubspaceAccuracyEvaluator(space, name, trials, seed, verbose)
+            evaluator.display_tolerance = display_tolerance
+            results.extend(evaluator.run_full_benchmark())
     return results

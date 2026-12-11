@@ -381,9 +381,8 @@ def input_validation_errors(space, reference: ReferenceMetricContext, random: Cs
     if n >= 2:
         errors += expect_throws(arg, lambda: space.similitude_from_bivector_matrix(dense))
     errors += expect_throws(arg, lambda: space.similitude_from_bivector_matrix(np.zeros((n + 1, n + 1))))
-    if rank > 0 and n >= 2:
-        errors += expect_throws(arg, lambda: space.similitude_from_bivector_matrix(dense))
-    errors += expect_throws(arg, lambda: space.similitude_from_bivector_matrix(np.zeros((n + 1, n + 1))))
+    # B1: a dense (non-skew) matrix throws for any n >= 2 regardless of metric rank;
+    # the second pair was a duplicated port of the C# block.
 
     if rank > 0:
         errors += expect_throws(arg, lambda: space.similitude_from_similarity_matrix(dense))

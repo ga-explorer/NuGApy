@@ -72,7 +72,8 @@ class SylvesterSpaceAccuracyEvaluator(SylvesterEvaluatorBase):
     run_plane_exponential_branches_benchmark = _Can.run_plane_exponential_branches_benchmark
     run_concatenate_bases_benchmark = _Can.run_concatenate_bases_benchmark
     run_isometry_map_rejection_benchmark = _Can.run_isometry_map_rejection_benchmark
-    run_optimal_frame_rotation_via_newton_benchmark = _Can.run_optimal_frame_rotation_via_newton_benchmark
+    # B3: the deliberate noqa'd override below (scaling the bivector by 1/‖M‖) is the
+    # real definition; this dead alias is removed.
     run_vector_from_double_array_benchmark = _Can.run_vector_from_double_array_benchmark
 
     def benchmarks(self):

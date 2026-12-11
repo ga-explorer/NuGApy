@@ -165,6 +165,8 @@ class QuadraticSpaceBase(ABC):
         a = U.as_matrix(frame_a)
         b = U.as_matrix(frame_b)
         n = self.dimensions
+        # A7: validate before any Newton work; raises ValueError on shape mismatch.
+        self.validate_frame_pair(a, b)
         if float(np.linalg.norm(b - a)) <= self.tolerances.geometric * max(1.0, float(np.linalg.norm(a))):
             return np.eye(n)
 
@@ -484,7 +486,7 @@ class QuadraticSpaceBase(ABC):
     # ------------------------------------------------------------------------------ basis data
     def basis_vector(self, i: int) -> np.ndarray:
         if not 0 <= i < self.dimensions:
-            raise ValueError("i")
+            raise IndexError(i)          # A3: was ValueError("i"); Grassmann raises IndexError
         e = np.zeros(self.dimensions)
         e[i] = 1.0
         return e
@@ -493,7 +495,7 @@ class QuadraticSpaceBase(ABC):
         if len(index_list) == 1 and not isinstance(index_list[0], (int, np.integer)):
             index_list = tuple(index_list[0])
         if any(i < 0 or i >= self.dimensions for i in index_list):
-            raise ValueError("index_list")
+            raise IndexError(tuple(index_list))   # A3: was ValueError("index_list")
         m = np.zeros((self.dimensions, len(index_list)))
         for c, r in enumerate(index_list):
             m[r, c] = 1.0

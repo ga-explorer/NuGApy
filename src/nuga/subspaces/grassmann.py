@@ -111,6 +111,15 @@ def determinant_data(m: np.ndarray, zero_tolerance: float = 0.0) -> tuple[int, f
     """``(sign, log|det|, det)`` of a square matrix (empty matrix: det = 1)."""
     if m.size == 0:
         return 1, 0.0, 1.0
+    # A2: use zero_tolerance: a numerically singular matrix (rank test against the
+    # tolerance-scaled largest diagonal) reports sign 0 instead of rounding noise.
+    if zero_tolerance > 0.0:
+        scale = float(np.max(np.abs(np.diag(m)))) if m.shape[0] else 0.0
+        if not scale > 0.0:
+            return 1, 0.0, 1.0
+        _, s, _ = np.linalg.svd(m)
+        if s.size and s[0] > 0.0 and s[-1] <= zero_tolerance * max(scale, 1.0) * s[0]:
+            return 0, -math.inf, 0.0
     sign, log_abs = np.linalg.slogdet(m)
     sign = int(sign)
     if sign == 0 or not math.isfinite(log_abs):
@@ -1270,6 +1279,9 @@ class GrassmannSubspace:
             return 1.0
         if self is subspace2:
             return 0.0
+        # A24: largest_principal_sine is the residual-based, cancellation-free gap for
+        # Euclidean blades (the generic sqrt(1 - mc^2) tail cancels when the blades
+        # share a hyperplane; review §4 / Witt cross-rep).
         return la.largest_principal_sine(self._basis, subspace2._basis)
 
     def get_geodesic_distance(self, subspace2: "GrassmannSubspace") -> float:

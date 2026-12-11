@@ -38,6 +38,8 @@ import numpy as np
 from ..converters.witt_metric import WittMetricConverter
 from ..spaces.euclidean import EuclideanQuadraticSpace
 from .cross_rep_common import reference_exp
+
+MIN_NORM_RATIO = 0.1          # B33: same constant family as the similitude suites
 from .random import CsRandom
 from .statistics import BenchmarkResult, DataStatistics
 
@@ -271,7 +273,10 @@ class PseudoEuclideanAccuracyEvaluator:
         tol = self.witt_space.tolerances.zero
         for _ in range(100):
             v = self._random_vector()
-            if abs(self.witt_space.norm_squared(v)) > tol * 10:
+            euclidean = float(np.dot(v, v))
+            # B33: relative bound (the old absolute tol*10 passed near-null draws in
+            # well-scaled vectors), as the review suggests for the reflection normal.
+            if abs(self.witt_space.norm_squared(v)) > max(tol * 10.0, MIN_NORM_RATIO * euclidean):
                 return v
         fallback = np.zeros(self.dim)
         fallback[0] = 1.0
@@ -303,7 +308,16 @@ class PseudoEuclideanAccuracyEvaluator:
         return self._similitudes_from_witt(self._random_witt_similitude(reflection_count, scale))
 
     def _rotation_similitude_triplet(self, scale: float = 1.0) -> dict:
-        wb = self.witt_space.random_bivector(self._gen).normalize() * scale
+        # B33: reject nearly-null draws. normalize() divides by the indefinite norm,
+        # so a near-null bivector explodes into a huge rotor (the review's (5,5)
+        # trial 987: ||C||_F = 37, rotor eigenvalues 3.2e5) and the roundtrip fails.
+        while True:
+            wb = self.witt_space.random_bivector(self._gen)
+            euclidean = float(np.sum(np.asarray(wb.coefficients_matrix) ** 2))
+            metric = abs(wb.norm_squared())
+            if math.isfinite(metric) and metric >= MIN_NORM_RATIO * euclidean:
+                break
+        wb = wb.normalize() * scale
         mb = self.converter.witt_to_metric_bivector(wb)
         qb = self.converter.witt_to_quadratic_bivector(wb)
         ws = wb.exp()

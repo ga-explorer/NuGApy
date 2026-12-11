@@ -184,6 +184,10 @@ def _eigenpair_residual(isometry, pairs, c: CoordinateFrame, zero_tolerance: flo
 
 
 class QuadraticSimilitudesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
+
+    @property
+    def compared_names(self) -> list[str]:      # B12
+        return ["Canonical", "Sylvester"]
     """WittSimilitude (reference) vs CanonicalSimilitude / SylvesterSimilitude."""
 
     def __init__(self, witt_space: WittQuadraticSpace, space_name: str = "", trials: int = 1000, seed: int = 42):
@@ -566,13 +570,11 @@ class QuadraticSimilitudesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase
         o = space.similitude(numbers, scale)
         err = 0.0
         err += bit_mismatches(o.get_reflection_vectors_matrix(), w.get_reflection_vectors_matrix())
-        for i in range(w.count):
-            err += bit_mismatches(o.get_reflection_vector(i), w.get_reflection_vector(i))
-            err += bit_mismatches(o[i], w[i])
         if o.count != w.count:
             err += 1.0 + max(o.count, w.count)
-        else:
-            err += float(sum(bit_mismatches(o[i], w[i]) for i in range(w.count)))
+        # B9: the matrix comparison above already covers every o[i] vs w[i]
+        # (get_reflection_vector(i) and __getitem__(i) return the same column, so
+        # counting them again triple-counted the same data).
         err += k.same("o.Count == w.Count", lambda: o.count == w.count)
         err += k.same("o.SpaceDimensions == w.SpaceDimensions", lambda: o.space_dimensions == w.space_dimensions)
         err += k.same("o.ScalingFactor == w.ScalingFactor", lambda: o.scaling_factor == w.scaling_factor)
@@ -654,6 +656,12 @@ class QuadraticSimilitudesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase
         return m - m.T
 
     def _non_null_column_of_sign(self, negative: bool):
+        if self.witt_space.null_pair_count == 0:
+            # B8: definite Witt metric: every non-null vector has the same norm
+            # sign (positive for Euclidean, negative for anti-Euclidean), so an
+            # opposite-sign draw cannot exist. Return one column immediately
+            # instead of burning 1000 draws per call.
+            return self._non_null_column()
         for _ in range(1000):
             column = self._non_null_column()
             if negative == (column[1] < 0.0):
@@ -684,6 +692,8 @@ class QuadraticSimilitudesWittAccuracyEvaluator(CrossRepresentationEvaluatorBase
         return fallback, self._witt_norm_sq(fallback)
 
     def _null_normal_vector(self) -> Optional[np.ndarray]:
+        if self.witt_space.null_pair_count == 0:
+            return None          # B8: definite metrics have no non-zero null vectors
         v1, q1 = self._non_null_column_of_sign(False)
         v2, q2 = self._non_null_column_of_sign(True)
         if q1 * q2 >= 0.0:

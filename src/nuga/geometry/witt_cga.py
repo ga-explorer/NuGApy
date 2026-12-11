@@ -229,7 +229,7 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
             return self._space.scalar(weight * normal.weight)
         m = np.zeros((dim, k))
         m[EUCLIDEAN_OFFSET : EUCLIDEAN_OFFSET + n, :] = normal.basis_matrix[:n, :]
-        m[NEG_EI_INDEX, 0] = -signed_distance
+        m[NEG_EI_INDEX, :] = -signed_distance   # A19: was `m[NEG_EI_INDEX, 0]`
         return self._space.subspace(m, normal.weight * weight, assume_orthonormal=False)
 
     # ------------------------------------------------------------------ musical isomorphism
@@ -325,11 +325,13 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
         if vga_translation_vector is None:
             raise ValueError("vga_translation_vector")
         a = vec(vga_translation_vector)
+        n = self._dim - 2
+        if a.shape[0] != n:                                 # A15
+            raise ValueError(f"Translation vector must have dimension {n}.")
         dim = self._dim
         a_norm = float(np.linalg.norm(a))
         if a_norm < self.tolerances.geometric:
             return self._identity()
-        n = dim - 2
         direction = np.array([a[i] / a_norm for i in range(n)])
         normals = np.zeros((dim, 2))
         self._write_translation_pair(normals, 0, dim, direction, a_norm)
@@ -340,11 +342,13 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
         if vga_transversion_vector is None:
             raise ValueError("vga_transversion_vector")
         a = vec(vga_transversion_vector)
+        n = self._dim - 2
+        if a.shape[0] != n:                                 # A15
+            raise ValueError(f"Transversion vector must have dimension {n}.")
         dim = self._dim
         v_norm = float(np.linalg.norm(a))
         if v_norm < self.tolerances.geometric:
             return self._identity()
-        n = dim - 2
         normals = np.zeros((dim, 2))
         for k in range(n):
             u = a[k] / v_norm

@@ -769,8 +769,10 @@ class SpacesAccuracyEvaluator(AccuracyEvaluatorBase):
 
         def signature_truth(p):
             positive, negative = p.tol.positive, p.tol.negative
-            return flags(False, negative == 0, positive == 0, negative == 0 or positive == 0, negative == 0,
-                         negative > 0, False, True)
+            degenerate = positive + negative < p.n            # B23: radical directions exist
+            galilean = degenerate and negative == 0 and all(d > 0 for d in p.canonical_diagonal[:positive])
+            return flags(degenerate, negative == 0, positive == 0, negative == 0 or positive == 0, negative == 0,
+                         negative > 0, galilean, not degenerate)   # B23: pseudo-Euclidean == non-degenerate
 
         add("Metric data", "Signature flags",
             ["IsDegenerate", "IsPositiveDefinite", "IsNegativeDefinite", "IsDefinite", "IsEuclidean",
@@ -793,9 +795,11 @@ class SpacesAccuracyEvaluator(AccuracyEvaluatorBase):
             representation_truth, OperationKind.CONSISTENCY)
 
         def representation_tags(k, _):
-            _a = get(k.space, "metric_matrix_kind")
-            _b = bool(get(k.space, "is_canonical"))
-            return flags(True, True)
+            from ..spaces.quadratic_base import QuadraticSpaceMetricMatrixKind
+            kind = get(k.space, "metric_matrix_kind")          # B24: use the computed values
+            canonical = bool(get(k.space, "is_canonical"))
+            return flags(kind is QuadraticSpaceMetricMatrixKind.DIAGONAL
+                         or kind is QuadraticSpaceMetricMatrixKind.EUCLIDEAN, canonical)
 
         add("Metric data", "Representation tags (evaluated only)", ["MetricMatrixKind", "IsCanonical"],
             representation_tags, lambda _: flags(True, True), OperationKind.CONSISTENCY)

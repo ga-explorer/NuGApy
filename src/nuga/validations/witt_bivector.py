@@ -20,8 +20,9 @@ class WittBivectorAccuracyEvaluator(WittEvaluatorBase):
         return [self.run_triangle_inequality_benchmark, self.suite.run_all]
 
     def run_triangle_inequality_benchmark(self):
-        # C#: All(MetricMatrix.Diagonal() > 0) — the null-pair diagonal is 0, so only Euclidean runs.
-        if not np.all(np.diag(self.space.metric_matrix) > 0):
+        # B4: the metric distance is a genuine norm for every DEFINITE Witt space
+        # (Euclidean and anti-Euclidean); null pairs (0 on the diagonal) excluded it.
+        if not (self.space.is_euclidean or self.space.is_negative_definite):
             return
         s = DataStatistics()
         g = self._random.generator

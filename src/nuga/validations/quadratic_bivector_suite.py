@@ -457,12 +457,17 @@ class QuadraticBivectorSuite:
                     product = chk.reference_exp(self.generator(x)) @ chk.reference_exp(self.generator(y))
                     return fro(chk.reference_exp(self.generator(z)) - product)
 
-                coarse = residual(0.04)
-                fine = residual(0.02)
-                order = math.log2(coarse / fine) if coarse > 0.0 and fine > 0.0 else 10.0
                 a = sp.bivector_from_coefficients_matrix(cx * 0.1)
                 doubled = sp.bivector_from_coefficients_matrix(a.coefficients_matrix * 2.0)
                 commuting = rel_to(a.bch_combinator(doubled).coefficients_matrix, a.coefficients_matrix * 3.0, norm(a.coefficients_matrix) * 3.0)
+                if sp.dimensions <= 2:
+                    # B34: in 2-D all bivectors commute, so the residual at eps and
+                    # eps/2 are both round-off; their ratio is meaningless noise
+                    # (the review's 3.59). Report the commuting case only.
+                    return commuting
+                coarse = residual(0.04)
+                fine = residual(0.02)
+                order = math.log2(coarse / fine) if coarse > 0.0 and fine > 0.0 else 10.0
                 return max(0.0, 4.5 - order) + commuting
 
             stats.add(guard(fn))

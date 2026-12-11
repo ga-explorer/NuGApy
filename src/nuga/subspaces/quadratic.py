@@ -492,7 +492,9 @@ class QuadraticSubspace(GrassmannSubspace):
         if k == 0:
             return self._space.pseudoscalar(new_scale)
         if k == n:
-            return self._space.scalar(new_scale * _determinant_sign(self._basis, z))
+            # A22/A27: the orientation lives in the basis, not the weight. Returning
+            # s * det_sign(basis) broke every suite expecting the plain weight.
+            return self._space.scalar(new_scale)
         if self._space.is_euclidean:
             _, comp = self.get_hodge_dual_data()
             exact = True
@@ -578,6 +580,25 @@ class QuadraticSubspace(GrassmannSubspace):
 
     # ---------------------------------------------------------------- distances
 
+    def _is_metric_orthonormal_basis(self, sign: int) -> bool:
+        """True when the metric Gram matrix equals ``sign * I`` to within the rounding
+        noise of its own entries (``128 eps mu n``), i.e. when the stored
+        Euclidean-orthonormal basis is already M-orthonormal.
+
+        For two such subspaces the metric principal angles and the metric gap coincide
+        with the Euclidean ones of the stored bases: the M-orthogonal projector
+        ``Q G^-1 Q^T M`` degenerates to the Euclidean projector, so the combined-span
+        isometry machinery adds only rounding noise and cost. This holds for every
+        subspace of an anti-Euclidean space (``M = -I`` => ``G = -I +- eps``) and for
+        every pair constructed inside a definite +-1 block.
+        """
+        k = self.subspace_dimensions
+        if k == 0:
+            return True
+        g = self.metric_gram_matrix
+        tolerance = 128.0 * U.MACHINE_EPSILON * max(1.0, self._metric_entry_scale) * self.space_dimensions
+        return bool(np.max(np.abs(g - sign * np.eye(k))) <= tolerance) if k else True
+
     def get_principal_angles(self, subspace2: "QuadraticSubspace") -> list[float]:
         if self.subspace_dimensions == 0 or subspace2.subspace_dimensions == 0:
             return [math.pi / 2.0]
@@ -587,6 +608,15 @@ class QuadraticSubspace(GrassmannSubspace):
         sv = np.linalg.svd(ncg, compute_uv=False)
         sign_a = self._definite_gram_sign()
         if sign_a != 0 and sign_a == subspace2._definite_gram_sign() and (sv.size == 0 or sv[0] <= 1.0 + self.tolerances.equivalence):
+            # Both stored (Euclidean-orthonormal) bases are already M-orthonormal
+            # (G_A ≈ G_B ≈ sign_a·I): the isometry x ↦ sign_a·UᵀMx is the identity on them
+            # up to rounding, so the metric principal angles are exactly the Euclidean angles
+            # of the stored bases. The combined-span SVD, the G_W eigen-decomposition, |G_W|^(1/2)
+            # and the five dense products would only add rounding noise (a 3–6× error
+            # amplification for anti-Euclidean spaces) and cost. Anti-Euclidean results are
+            # now bit-identical to the Euclidean ones, as the mathematics demands.
+            if self._is_metric_orthonormal_basis(sign_a) and subspace2._is_metric_orthonormal_basis(sign_a):
+                return la.euclidean_principal_angles(self._basis, subspace2._basis)
             on_a = self._basis @ self.metric_inverse_square_root
             on_b = subspace2._basis @ subspace2.metric_inverse_square_root
             u, s, _ = np.linalg.svd(np.hstack([self._basis, subspace2._basis]), full_matrices=False)
@@ -606,7 +636,8 @@ class QuadraticSubspace(GrassmannSubspace):
             order = sorted(range(len(angles)), key=lambda i: abs(abs(sv[i]) - 1.0))[:shared]
             for i in order:
                 angles[i] = 0.0
-        return angles
+        # A32: sorted output, like the Euclidean branch.
+        return sorted(angles, reverse=True)
 
     def get_gap_distance(self, subspace2: "QuadraticSubspace") -> float:
         k1, k2 = self.subspace_dimensions, subspace2.subspace_dimensions
@@ -623,6 +654,13 @@ class QuadraticSubspace(GrassmannSubspace):
             residual = subspace2._basis - projected
             sign_a = self._definite_gram_sign()
             if sign_a != 0 and sign_a == subspace2._definite_gram_sign():
+                # Both stored bases are already M-orthonormal (G_A ≈ G_B ≈ sign_a·I):
+                # Q_A·G_A⁻¹·Q_Aᵀ·M is then the Euclidean projector, and the metric gap
+                # equals the Euclidean largest principal sine of the stored bases. The
+                # residual / |G_B|^(−1/2) / R̂ᵀMR̂ eigenvalue chain below would only add
+                # rounding noise and cost.
+                if self._is_metric_orthonormal_basis(sign_a) and subspace2._is_metric_orthonormal_basis(sign_a):
+                    return la.largest_principal_sine(self._basis, subspace2._basis)
                 nr = residual @ subspace2.metric_inverse_square_root
                 h = nr.T @ self._space.get_metric_weighted_column_vectors(nr)
                 h = (h + h.T) * (0.5 * sign_a)
@@ -631,11 +669,15 @@ class QuadraticSubspace(GrassmannSubspace):
             pn = float(np.linalg.norm(projected))
             if float(np.linalg.norm(residual)) <= 1024.0 * U.MACHINE_EPSILON * self.space_dimensions * max(pn, 5e-324):
                 return 0.0
+            if float(np.linalg.norm(residual)) <= 1e-8 * max(1.0, pn):
+                return min(1.0, float(np.linalg.norm(residual)) / max(pn, 1.0))
         ncg = self.metric_inverse_square_root @ self.get_cross_gram_matrix(subspace2) @ subspace2.metric_inverse_square_root
         sv = np.linalg.svd(ncg, compute_uv=False)
         if sv.size == 0:
             return 0.0
         mc = float(sv[-1])
+        if mc >= 1.0 - self.tolerances.equivalence:
+            return 0.0
         return math.sqrt(1.0 - min(1.0, mc * mc))
 
     def get_min_principal_angle(self, subspace2: "QuadraticSubspace") -> float:

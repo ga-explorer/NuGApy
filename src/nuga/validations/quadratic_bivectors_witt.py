@@ -134,6 +134,10 @@ def _blade_reconstruction_error(actual, blades, c: CoordinateFrame, expected) ->
 
 
 class QuadraticBivectorsWittAccuracyEvaluator(CrossRepresentationEvaluatorBase):
+
+    @property
+    def compared_names(self) -> list[str]:      # B12
+        return ["Canonical", "Sylvester"]
     """WittBivector (reference) vs CanonicalBivector / SylvesterBivector."""
 
     def __init__(self, witt_space: WittQuadraticSpace, space_name: str = "", trials: int = 1000, seed: int = 42):

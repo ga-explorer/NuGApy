@@ -100,7 +100,8 @@ class EuclideanQuadraticSpace(QuadraticSpace):
         return {k: self.subspace(v) for k, v in self.base_grassmann_space.get_invariant_eigenspaces(linear_map).items()}
 
     def get_metric_weighted_vector(self, vector) -> np.ndarray:
-        return np.array(U.as_vector(vector), copy=True)
+        v = U.as_vector(vector, self.dimensions)      # A4: dimension-checked like Grassmann's
+        return np.array(v, copy=True)
 
     def get_metric_weighted_column_vectors(self, column_vector_matrix) -> np.ndarray:
         return np.array(U.as_matrix(column_vector_matrix), copy=True)

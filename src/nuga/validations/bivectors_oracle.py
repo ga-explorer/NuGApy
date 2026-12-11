@@ -238,6 +238,17 @@ class BivectorsAccuracyEvaluator(AccuracyEvaluatorBase):
     def get_spaces(min_dim: int, max_dim: int):
         return get_witt_configurations(min_dim, max_dim)
 
+    @classmethod
+    def run_full_benchmarks(cls, trials=200, seed=42, min_dimensions=2, max_dimensions=7, csv_path=None, out=print):
+        evaluators = []
+        for name, space in cls.get_spaces(min_dimensions, max_dimensions):
+            e = cls(space, name, trials, seed)
+            e.run()
+            evaluators.append(e)
+            if out:
+                out(f"{cls.__name__} {name}: failures={len(e.failures())}")
+        return evaluators
+
     def __init__(self, witt_space: WittQuadraticSpace, space_name: str = "", trials: int = 200, seed: int = 42):
         super().__init__("Bivectors", configuration_name_of(witt_space, space_name), witt_space.dimensions, trials,
                          seed)

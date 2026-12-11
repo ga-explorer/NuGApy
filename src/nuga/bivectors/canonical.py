@@ -83,7 +83,12 @@ def _jacobi_eigen(symmetric: np.ndarray):
                 if a[p, q] == 0.0:
                     continue
                 theta = (a[q, q] - a[p, p]) / (2.0 * a[p, q])
-                t = (1.0 if theta >= 0.0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
+                # A26: theta^2 overflows when |theta| is huge; the rotation angle is
+                # then ~ 1/(2 theta), computable without squaring.
+                if abs(theta) > 1e150:
+                    t = 0.5 / theta                     # sign-correct: t -> 1/(2θ)
+                else:
+                    t = (1.0 if theta >= 0.0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
                 c = 1.0 / math.sqrt(t * t + 1.0)
                 s = t * c
                 akp = a[:, p].copy()
