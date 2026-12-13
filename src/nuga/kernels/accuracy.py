@@ -81,7 +81,7 @@ def map_columns(m: np.ndarray, normals: np.ndarray, co_normals: np.ndarray, norm
         err[:] = 0.0
         # compensated column dots
         p, pe = two_product(x, co_normals[:, r : r + 1])
-        dots = np.array([_csum(p[:, j], pe[:, j]) for j in range(x.shape[1])])
+        dots = _csum_columns(p, pe)
         tau = -2.0 * dots / norms_sq[r]
         pp, ppe = two_product(normals[:, r : r + 1], tau[None, :])
         s, se = two_sum(x, pp)
@@ -89,6 +89,24 @@ def map_columns(m: np.ndarray, normals: np.ndarray, co_normals: np.ndarray, norm
         err = ppe + se
     x = x + err
     return x * scale if scale != 1.0 else x
+
+
+def _csum_columns(p: np.ndarray, pe: np.ndarray) -> np.ndarray:
+    """``[_csum(p[:, j], pe[:, j]) for j]`` vectorised across the columns.
+
+    The rows are still summed one at a time in the same order, and the error term of each column is
+    the same pairwise ``np.sum`` of that column, so every result is bit-identical to ``_csum``; only the
+    Python loop over columns is gone (n iterations per reflection instead of n·m).
+    """
+    m = p.shape[1]
+    comp = np.sum(np.ascontiguousarray(pe.T), axis=1)     # row-wise pairwise sums == np.sum(pe[:, j])
+    s = np.zeros(m)
+    for v in p:
+        t = s + v
+        bv = t - s
+        comp = comp + ((s - (t - bv)) + (v - bv))
+        s = t
+    return s + comp
 
 
 def _csum(p: np.ndarray, pe: np.ndarray) -> float:
@@ -119,7 +137,6 @@ def map_bivector(b: np.ndarray, normals: np.ndarray, co_normals: np.ndarray, nor
         p = b @ co
         if not np.any(p):
             continue
-        upd = c * (np.outer(p, normal) - np.outer(normal, p))
         # C#: B[i,j] += c n_j p_i - c p_j n_i for i < j, mirrored
         upd = np.outer(p, normal) - np.outer(normal, p)
         b = b + c * upd

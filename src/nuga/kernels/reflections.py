@@ -37,22 +37,26 @@ def factorize_isometry_into_reflections(a: np.ndarray, eta: np.ndarray, dim: int
         return normal
 
     def apply_reflection(t: int, normal: np.ndarray, normal_metric_sq: float) -> None:
+        # Vectorised across the columns; each column still accumulates its overlap row by row in
+        # the C# order and is updated with the same products, so the result is bit-identical to the
+        # former triple loop (O(n³) interpreted steps per factorisation, now O(n²)).
         factor = -2.0 / normal_metric_sq
         rows = order[t:]
-        for rc in range(t, dim):
-            col = order[rc]
-            overlap = 0.0
-            for i in rows:
-                d = eta[i]
-                if d == 0.0:
-                    continue
-                p = normal[i] * a[i, col]
-                overlap += p if d > 0.0 else -p
-            if overlap == 0.0:
+        cols = np.asarray(order[t:])
+        overlap = np.zeros(cols.shape[0])
+        for i in rows:
+            d = eta[i]
+            if d == 0.0:
                 continue
-            tau = factor * overlap
-            for i in rows:
-                a[i, col] += tau * normal[i]
+            p = normal[i] * a[i, cols]
+            overlap = overlap + p if d > 0.0 else overlap + (-p)
+        active = overlap != 0.0
+        if not np.any(active):
+            return
+        cols = cols[active]
+        tau = factor * overlap[active]
+        for i in rows:
+            a[i, cols] = a[i, cols] + tau * normal[i]
 
     def snap_column_to_unit(t: int) -> None:
         j = order[t]
@@ -90,6 +94,12 @@ def factorize_isometry_into_reflections(a: np.ndarray, eta: np.ndarray, dim: int
         difference_usable = abs(diff_metric) > null_tolerance * diff_euclid_sq
         sum_usable = abs(sum_metric) > null_tolerance * sum_euclid_sq
         if not difference_usable and not sum_usable:
+            scale = float(np.max(np.abs(a)))
+            if scale * scale * MACHINE_EPSILON > 1.0:
+                raise RuntimeError(
+                    f"Cannot decompose isometry: its condition number (about {scale * scale:.1e}) exceeds "
+                    "1/ε, so it cannot be factorized into reflections in double precision."
+                )
             raise RuntimeError(
                 "Cannot decompose isometry: a column is mapped (numerically) onto a null direction; input is not a metric isometry."
             )

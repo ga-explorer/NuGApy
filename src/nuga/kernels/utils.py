@@ -63,6 +63,34 @@ def lane_reduce(products: np.ndarray) -> np.ndarray:
     return total
 
 
+def lane_dot_matrix(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """``R[i, j] = lane_reduce(x[:, i] * y[:, j])`` for ``x`` (n × k1) and ``y`` (n × k2).
+
+    Bit-identical to ``lane_reduce(x.T[:, None, :] * y.T[None, :, :])`` but accumulates the four
+    k1 × k2 lane matrices row group by row group, in the same sequential order as the ``cumsum`` of
+    ``lane_reduce``, so the memory is O(k1·k2) instead of O(k1·k2·n) (134 MB plus a copy at
+    n = k = 256).
+    """
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    n = x.shape[0]
+    k1, k2 = x.shape[1], y.shape[1]
+    m = n // 4
+    if m > 0:
+        lanes = [np.multiply.outer(x[l], y[l]) for l in range(4)]
+        for g in range(1, m):
+            base = 4 * g
+            for l in range(4):
+                lanes[l] = lanes[l] + np.multiply.outer(x[base + l], y[base + l])
+        lanes = [lane + 0.0 for lane in lanes]
+        total = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3])
+    else:
+        total = np.zeros((k1, k2))
+    for i in range(4 * m, n):
+        total = total + np.multiply.outer(x[i], y[i])
+    return total
+
+
 def dot(a, b) -> float:
     """Σ aᵢbᵢ in the fixed lane order (bit-identical to the C# ``Dot`` kernel)."""
     a = np.asarray(a, dtype=np.float64).ravel()
@@ -178,7 +206,7 @@ def symmetric_gram(b: np.ndarray, mb: np.ndarray) -> np.ndarray:
     k = b.shape[1]
     if k == 0:
         return np.zeros((0, 0))
-    full = lane_reduce(mb.T[:, None, :] * b.T[None, :, :])
+    full = lane_dot_matrix(mb, b)
     lower = np.tril(full)
     return lower + np.tril(full, -1).T
 
@@ -285,7 +313,7 @@ def cross_product(a: np.ndarray, x: np.ndarray) -> np.ndarray:
     x = np.asarray(x, dtype=np.float64)
     if a.shape[1] == 0 or x.shape[1] == 0:
         return np.zeros((a.shape[1], x.shape[1]))
-    return lane_reduce(a.T[:, None, :] * x.T[None, :, :])
+    return lane_dot_matrix(a, x)
 
 
 def symmetric_congruence_lane(q: np.ndarray, d) -> np.ndarray:
@@ -296,7 +324,7 @@ def symmetric_congruence_lane(q: np.ndarray, d) -> np.ndarray:
     if n == 0:
         return np.zeros((0, 0))
     scaled = q * np.asarray(d, dtype=np.float64)[None, :]
-    full = lane_reduce(scaled[:, None, :] * q[None, :, :])
+    full = lane_dot_matrix(scaled.T, q.T)
     return np.tril(full) + np.tril(full, -1).T
 
 
@@ -307,7 +335,7 @@ def symmetric_multiply(m: np.ndarray, x: np.ndarray) -> np.ndarray:
     x = np.asarray(x, dtype=np.float64)
     if x.ndim == 1:
         return lane_reduce(m.T * x[None, :])
-    return lane_reduce(m.T[None, :, :] * x.T[:, None, :]).T
+    return lane_dot_matrix(m, x)
 
 
 # .NET Math.Exp / Math.Cosh / Math.Sinh return ±infinity on overflow; Python's math functions raise
