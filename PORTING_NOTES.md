@@ -29,8 +29,9 @@ well; none is a porting error. They are listed here and allow-listed (by title p
 
 ### Inherited from C# (test and library disagree, or a documented algorithmic limit)
 
-1. **Complement, k = n** (all subspace evaluators). The test expects the complement of a full-rank
-   blade to keep weight `w`; the library returns `w·sign(det)`.
+1. ~~**Complement, k = n**~~ (resolved in the post-review fixes). The library now returns
+   `w·sign(det B)` for a full-grade blade, which is what the test's reference expects, so the line
+   passes and is no longer allow-listed.
 2. **BCH convergence order** (all bivector evaluators). At n = 2 all bivectors commute, so the
    order estimate is undefined; elsewhere a few residuals sit at round-off (~1e-16) where the
    order fit is meaningless.
@@ -50,11 +51,17 @@ well; none is a porting error. They are listed here and allow-listed (by title p
 6. **Optimal frame / subspace rotation** (Sylvester κ = 1e3 spaces; rarely Witt). The metric-polar
    Newton iteration stalls at ~κ·ε above the 1e-13 convergence tolerance, or the cross-Gram start
    map lies outside its domain, and the library falls back to the Euclidean map, as in C#.
+   Post-review: a stalled iterate that already is a metric isometry (to the metric check tolerance) is
+   now accepted, which removes the fallback for the κ = 1e3 spaces; the remaining fallback warns
+   (`NumericalAccuracyWarning`) when its result is not a metric isometry. The line no longer occurs at
+   n = 2..6 with 20 trials and is no longer allow-listed.
 7. **Metric principal angles** (Sylvester κ = 1e3 spaces). Angles that should be 0 come out at
    ~2e-12 = κ·ε above the test's 1e-8 floor; the port of `GetPrincipalAngles` is line for line.
 8. **Commuting frame bivectors** (Canonical, degenerate metric, rare). `NullBlockPlanes` splits the
    radical–radical remainder of C into its own plane, so a 3-plane bivector at n = 6 can come back
-   as 4 blades and trips the test's "blade count <= n/2" check.
+   as 4 blades and trips the test's "blade count <= n/2" check. Post-review: non-degenerate
+   metrics use the spectral decomposition below and no longer fail; degenerate indefinite metrics
+   (for example Witt-ordered (2, 2, 2) at n = 6) still can, and now issue `NumericalAccuracyWarning`.
 
 9. **Conditioning outliers seen only at 50+ trials** (Sylvester: 1 of 4,396 bivector lines and 1 of 3,432 similitude lines).
    *Decompositions of random bivectors* on the κ = 1e3 Minkowski space at n = 8: relative
@@ -304,6 +311,132 @@ Each one gives the C# result whenever C#'s own contract holds; the C# replacemen
   vector.
 - **`PseudoEuclideanAccuracyEvaluator`** (evaluator, not library): similitude reflection counts are
   capped at n, so the similitude benchmarks run for n < 4.
+
+## Post-review fixes (0.5.0 review, 2026-12-13)
+
+The review (`reviews/nugapy-0.5.0/NuGApy_0.5.0_review.md`, item numbers below) found that a batch of
+edits tagged `A1`..`A32` in code comments had been made after the recorded validation runs. They are
+listed first; then the changes made in response to the review.
+
+### Edits tagged A1..A32 in the source
+
+| Tag | Where | Change |
+|---|---|---|
+| A1 | `spaces/quadratic.py`, `spaces/grassmann.py` | `similitude_from_bivector(b, s)` honours the scaling factor (the quadratic version raised `TypeError`; fixed below) |
+| A2 | `subspaces/grassmann.py` | singular-matrix test uses the zero tolerance |
+| A3 | `spaces/quadratic_base.py` | out-of-range basis indices raise `IndexError`, as in Grassmann |
+| A4 | `spaces/euclidean.py`, `spaces/canonical.py` | vectors are dimension-checked, not broadcast |
+| A5 | `spaces/sylvester.py` | `semi_euclidean` requires p, q ≥ 1, as Canonical does |
+| A6 | `spaces/canonical.py` | `is_same_metric` compares the metric matrices numerically |
+| A7 | `spaces/quadratic_base.py` | optimal-frame inputs are validated before the Newton work |
+| A8 | `spaces/sylvester.py` | column signs of the orthogonal frame are normalised unconditionally |
+| A9 | `spaces/grassmann.py` | `is_pseudo_euclidean` is true, as in C# |
+| A11, A12 | `bivectors/*.py` | operands are checked first, against the metric and not only the dimension |
+| A13 | `similitudes/quadratic.py` | a definite rotor must also lie in the identity component |
+| A14, A15, A21 | `geometry/canonical_cga.py` | argument checks and error messages aligned with Witt |
+| A19 | `geometry/canonical_cga.py`, `geometry/witt_cga.py` | `ipns_flat_from_normal` offset every hyperplane (regression; reverted below) |
+| A16 | `geometry/canonical_cga.py` | 3D-only versors check the dimension first |
+| A20 | `geometry/canonical_cga.py` | grade 1 is tested first in blade classification |
+| A22, A27 | `subspaces/*.py` | complement of a full-grade blade (orientation dropped; fixed below) |
+| A24 | `subspaces/grassmann.py` | residual-based principal sine |
+| A26 | `bivectors/canonical.py` | no overflow of θ² for huge angles |
+| A28 | `geometry/canonical_cga.py`, `converters/witt_metric.py` | one shared `INV_SQRT2` constant |
+| A32 | `subspaces/quadratic.py` | metric principal angles are returned sorted |
+
+Tags A10, A17, A18, A23, A25 and A29–A31 have no comment left in the source.
+
+### Correctness fixes
+
+- **`ipns_flat_from_normal`** (review item 1, regression A19): only the first normal hyperplane is
+  offset again, so the signed distance is the distance along `n₁` (API and Math Guides). This fixes
+  the four failing `test_cga_accuracy_evaluators` cases.
+- **`similitude_from_bivector(bivector, s)`** (item 2): works in every family; it checks that the
+  bivector belongs to a space with the same metric and that `s` is finite, then builds the rotor
+  from the coefficient matrix and applies `s`. The docstring of `similitude_from_bivector_matrix`
+  states that it takes the isometry generator `L = C·M` (item 10; the C# naming is kept).
+- **Optimal frame isometry/rotation on degenerate metrics** (item 3): the metric is diagonalised as
+  `T = [√|d_N| V_Nᵀ; V_Rᵀ]`; the non-degenerate block is solved in the canonical space of that
+  signature, and the radical rows get the identity plus the minimum-norm correction that maps the
+  frame. The result is a metric isometry (errors 1e-15..1e-14 for n = 3..64), where the old code
+  returned a Euclidean rotation (isometry error O(1)). The Newton path accepts a stalled iterate that
+  is already a metric isometry and warns when it falls back to a non-isometry (item 6 above).
+- **Commuting bivector decomposition** (items 4 and 13): for non-degenerate metrics the canonical
+  bivector now decomposes through the M-self-adjoint operator `S = L²`, `L = C·M`. An ordered real
+  Schur form separates the generalised kernel; on its M-orthogonal complement the eigenvalues of S
+  are grouped (real pairs and complex quadruples), and each real group is split into M-orthogonal
+  invariant planes `[v, L·v]`. The blades commute exactly when such planes exist: always for
+  Euclidean and Lorentzian signatures (checked to n = 128), not for split signatures whose L has
+  complex eigenvalue quadruples. In that case no real commuting simple decomposition exists, and the
+  library returns a non-commuting decomposition that still sums to the bivector and issues
+  `NumericalAccuracyWarning`. The old power-iteration path normalises S by σ₁ (it overflowed at
+  n = 256 on degenerate metrics) and remains the fallback for degenerate metrics; it also warns. The
+  commutation check is O(n) per pair of blades. Decomposition at n = 256 takes 1.4–1.6 s (was 35 s).
+- **`CanonicalQuadraticSpace.canonical(η)`** (item 5): raises `ValueError` unless every entry is −1,
+  0 or +1 (the same contract as `SylvesterQuadraticSpace.diagonal`, which already rescales).
+- **Complement of a full-grade blade** (item 6): returns `scalar(s·sign(det B))`, so the orientation is
+  kept as for k < n. `quadratic_subspace_suite.run_complement_reference` expects the same.
+- **Overflow** (item 8): `exp_as_matrix` raises `OverflowError` when the rotor is not finite
+  (rapidity ≳ 710); the reflection factorisation raises a `RuntimeError` that names the condition
+  number when neither reflection is usable and `max|a|²·ε > 1`, instead of a misleading "null
+  direction" error.
+- **`decode_opns_blade_cga_attitude`** (found by the new `api-coverage` suite): dispatches to the
+  per-kind decoders, as `decode_ipns_blade_cga_attitude` does. It returned the raw contractions, with
+  the wrong sign for odd grades and the `e_o` part left in for rounds and tangents.
+
+### API consistency (item 9 and the API section of the review)
+
+- `signature` = (p, q, r) on every space (Euclidean, Canonical, Sylvester, Witt), with the
+  metric-invariant predicates `has_minkowski_signature` (q = 1, r = 0) and `has_galilean_signature`
+  (q = 0, r = 1). `is_minkowski` keeps its C# meaning, which depends on the layout (false for
+  `WittQuadraticSpace.minkowski(n)`).
+- Factories on every indefinite family: `anti_euclidean`, `minkowski`, `lorentzian`,
+  `semi_euclidean(p, q)` and `from_signature(p, q, r)` (Witt requires r = 0). They agree on the
+  signature across families: `minkowski` is (n − 1, 1), `lorentzian` is (1, n − 1).
+- Sylvester gained `to_canonical_space()`, `canonical_space` and `map_*_to/from_canonical`; Witt
+  gained `base_metric_space` and `map_*_to/from_base_space`. Both names now exist on both families.
+- New `NumericalAccuracyWarning` (a `RuntimeWarning`, exported from `nuga`) for results that are
+  returned although they do not meet their contract to the usual tolerance.
+
+### Efficiency (items 11, 12, 14, 15; results are bit-identical)
+
+The kernels below keep the C# summation order exactly; 503 bit-identity checks of old against new
+kernels (n = 2..64, all metric kinds) found no difference.
+
+- `kernels/accuracy.py` `map_columns`: compensated sums vectorised across columns (one Python loop
+  over rows per reflection instead of rows × columns). `get_isometry_matrix` at n = 256: 0.6–0.8 s
+  (was 9–17 s). The dead duplicate update in `map_bivector` is removed.
+- `kernels/reflections.py` `apply_reflection`: vectorised across columns; factorisation at n = 256
+  0.2–0.3 s (was 3–13 s).
+- `kernels/utils.py` `lane_dot_matrix`: the C# four-lane dot product for all pairs of columns,
+  accumulated as k × k lane matrices (O(k²) memory instead of k × k × n). Used by `symmetric_gram`,
+  `cross_product`, `symmetric_congruence_lane`, `symmetric_multiply` and the metric Gram checks;
+  `get_metric_gram_matrix` at n = 256 takes 0.02 s (was 1 s).
+
+### Accepted as documented trade-offs
+
+- **Reflection count** (item 7): on indefinite and degenerate metrics the factorisation may use two
+  reflections for a column when the single difference reflection is badly conditioned, so a
+  similitude can hold up to 2n reflections (≈1.3–1.6 n observed). Changing the branch rule would
+  change the C# results bit for bit; the count is bounded by 2n in the `large-dimensions` suite.
+- `GrassmannBivector.norm_squared` keeps the compensated `dot2` over the n² coefficients.
+- `CanonicalSubspace` keeps its CGA helper methods (C# API).
+
+### New validation suites
+
+- `api-coverage` (`validations/api_coverage.py`, `tests/validations/test_api_coverage.py`): about
+  9,200 checks at n = 2..6 of the members that no ported C# validation runs: the Grassmann-style
+  space predicates, `bivector()`, `similitude_from_bivector*`, the `to_*_space` conversions and
+  coordinate maps, factory and signature agreement across families, type closure, principal-angle
+  extremes, `align_with_*`, `get_euclidean_rejection_basis`, full-grade complements, the four
+  converters, every `GrassmannBivector` and `AffineSubspace` member, the `PGaGeometricSpace`
+  elements and versors (checked against Euclidean rigid motions), every CGA `decode_*`,
+  `normalize_*` and `is_same_*` member, and regression checks for the fixes above. Each check
+  compares with an independent NumPy/SciPy reference or a closed form.
+- `large-dimensions` (`validations/large_dimensions.py`): the core pipeline (inner products,
+  projections, products, intersections, complements, exp/log, decomposition, similitudes, optimal
+  isometries) for eight metric configurations at n = 2, 3, 4, 5, 8, 16, 32, 64, 128, 256. All pass;
+  the worst relative error at n = 256 is about 3e-13. `pytest` runs n ≤ 32; the full range is
+  `python -m nuga.validations large-dimensions --max 256 --trials 1` (a few minutes).
 
 ## Assumptions to confirm
 

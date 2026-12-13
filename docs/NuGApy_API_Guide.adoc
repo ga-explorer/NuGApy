@@ -206,6 +206,8 @@ Every class is constructed with a `NumericalLinearAlgebraTolerances` value, a fr
 |`metric_check_tolerance(n)` |stem:[\max(\varepsilon_{\mathrm{geom}},64n\varepsilon_{\mathrm{mach}})] |Relative tolerance of Gram-based tests (orthonormality, isometry, similarity); spaces expose it as `metric_check_tolerance`.
 |===
 
+Results that are returned although they miss their contract by more than the usual tolerance issue `nuga.NumericalAccuracyWarning`, a `RuntimeWarning` subclass: a bivector decomposition whose blades do not commute (see <<ref-canonicalbivector>>) and an optimal frame map that is not a metric isometry. Use `warnings.simplefilter("error", nuga.NumericalAccuracyWarning)` to turn them into exceptions.
+
 Every factory takes an optional `tolerances` argument: `None` (the default set for the dimension), a float (a default set with that zero tolerance), or a full `NumericalLinearAlgebraTolerances`. `NumericalLinearAlgebraTolerances.from_dimensions(n, zero_tolerance=None)` builds a default set, `set_dimensions(n)` returns a copy for another dimension, and `is_valid()` checks the values.
 
 === Object lifecycle and caching
@@ -599,6 +601,12 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`is_pseudo_euclidean` (property) |Metric classification, implemented by each concrete class.
 
+|`signature` (property) |The signature stem:[(p,q,r)]: the numbers of positive, negative, and zero eigenvalues of stem:[M]. It is a metric invariant (the same for every layout of the same metric); the concrete classes read it from their parameters, the default counts the eigenvalues of stem:[M] against the rank tolerance.
+
+|`has_minkowski_signature` (property) |stem:[q=1], stem:[r=0], stem:[p\ge1], in any layout. Unlike `is_minkowski`, which keeps the C# meaning and also checks the layout (it is false for `WittQuadraticSpace.minkowski(n)` and for `CanonicalQuadraticSpace.witt_minkowski(n)`).
+
+|`has_galilean_signature` (property) |stem:[q=0], stem:[r=1], stem:[p\ge1], in any layout.
+
 |`is_canonical` (property) |Metric classification, implemented by each concrete class.
 
 |`is_non_euclidean` (property) |¬`is_euclidean`.
@@ -649,7 +657,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`get_optimal_subspace_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation between two subspaces, from the stem:[SVD] of the cross-Gram matrix of orthonormalised frames.
 
-|`get_optimal_frame_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation of frames: Euclidean by stem:[SVD]; positive definite by transform, solve, map back; otherwise by Newton iteration.
+|`get_optimal_frame_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation of frames: Euclidean by stem:[SVD]; positive definite by transform, solve, map back; degenerate by diagonalising stem:[M], solving the non-degenerate block in the canonical space of that signature and completing the radical rows by the minimum-norm correction (the result is a metric isometry); otherwise by Newton iteration. A stalled Newton iterate that is already a metric isometry is accepted; if the Euclidean fallback has to be returned and is not a metric isometry, a `NumericalAccuracyWarning` is issued.
 
 |`get_optimal_frame_isometry_matrix(frame_a, frame_b, weights=None)` |Optimal isometry, not forced to be proper.
 
@@ -797,7 +805,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`bivector(coefficient_matrix)` |Bivector from a skew coefficient matrix (same as `bivector_from_coefficients_matrix`).
 
-|`similitude_from_bivector_matrix(bivector)` |Alias of `similitude_from_bivector_isometry_generator_matrix` (Grassmann naming).
+|`similitude_from_bivector_matrix(bivector)` |Alias of `similitude_from_bivector_isometry_generator_matrix` (Grassmann naming): the argument is the generator stem:[L=CM], not the coefficient matrix stem:[C]; the two coincide only for the identity metric.
 
 |`to_ga_text(vector, basis_subscripts=None)` |Text of a vector in the GA basis notation.
 
@@ -826,7 +834,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_similarity_matrix(matrix)` |Similitude of a matrix with stem:[A^{T}MA=s^{2}M].
 
-|`similitude_from_bivector(bivector, scaling_factor=1.0)` |stem:[s\,\exp(L)] of a grade-2 subspace, using the closed form for planes. stem:[\exp(B)] of a bivector value.
+|`similitude_from_bivector(bivector, scaling_factor=1.0)` |stem:[s\,\exp(L)] of a grade-2 subspace, using the closed form for planes, or of a bivector value of a space with the same metric (`ValueError` otherwise, and for a non-finite stem:[s]).
 
 |`identity_similitude(scaling_factor=1.0)` |Scaled identity.
 
@@ -1028,7 +1036,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 |===
 |Member |Purpose
 
-|`canonical(metric_matrix_diagonal, tolerances=None)` (classmethod) |From an array of entries; each must be −1, 0, or +1. From a vector.
+|`canonical(metric_matrix_diagonal, tolerances=None)` (classmethod) |From an array of entries; each must be −1, 0, or +1 (`ValueError` otherwise; use `SylvesterQuadraticSpace.diagonal` for other values). From a vector.
 
 |===
 
@@ -1208,7 +1216,11 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`euclidean(dimensions, tolerances=None)` (classmethod) |Identity metric, with the usual tolerance overloads.
 
-|`semi_euclidean(p, q, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(I_p,-I_q)].
+|`anti_euclidean(dimensions, tolerances=None)` (classmethod) |Metric stem:[-I].
+
+|`semi_euclidean(p, q, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(I_p,-I_q)], stem:[p,q\ge1].
+
+|`from_signature(p, q, r=0, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(I_p,-I_q,0_r)], as `CanonicalQuadraticSpace.from_signature`.
 
 |`minkowski(dimensions, tolerances=None)` (classmethod) |Metric stem:[\operatorname{diag}(1,\ldots,1,-1)].
 
@@ -1228,6 +1240,10 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 |Member |Purpose
 
 |`base_metric_space` (property) |The canonical base space.
+
+|`canonical_space` (property), `to_canonical_space()` |The same canonical base space, under the names the Witt class uses.
+
+|`map_vector_to_canonical(v)`, `map_vector_from_canonical(v)`, `map_column_vectors_to_canonical(columns)`, `map_column_vectors_from_canonical(columns)` |Aliases of the `+map_*_to/from_base_space+` members, under the Witt names.
 
 |`is_unit_scaling` (property) |Metric classification flags.
 
@@ -1408,6 +1424,14 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`witt(positive_dimensions, negative_dimensions, tolerances=None)` (classmethod) |Witt space with stem:[p] positive and stem:[q] negative directions. Overloads take a zero tolerance or a tolerance set.
 
+|`anti_euclidean(dimensions, tolerances=None)` (classmethod) |`witt(0, n)`.
+
+|`lorentzian(dimensions, tolerances=None)` (classmethod) |`witt(1, n-1)`, signature stem:[(1,n-1)] as `CanonicalQuadraticSpace.lorentzian`.
+
+|`semi_euclidean(p, q, tolerances=None)` (classmethod) |`witt(p, q)` with stem:[p,q\ge1].
+
+|`from_signature(p, q, r=0, tolerances=None)` (classmethod) |`witt(p, q)`; a Witt space is non-degenerate, so stem:[r] must be 0 (`ValueError` otherwise).
+
 |`positive_dimensions` (property) |stem:[p].
 
 |`negative_dimensions` (property) |stem:[q].
@@ -1454,6 +1478,10 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 |Member |Purpose
 
 |`canonical_space` (property) |The canonical space reached by the Hadamard matrix (`to_canonical_space()`, cached on first use).
+
+|`base_metric_space` (property) |Alias of `canonical_space` (Sylvester name).
+
+|`map_vector_to_base_space(v)`, `map_vector_from_base_space(v)`, `map_column_vectors_to_base_space(columns)`, `map_column_vectors_from_base_space(columns)` |Aliases of the `+map_*_to/from_canonical+` members, under the Sylvester names.
 
 |`metric_matrix` (property) |The metric matrix stem:[M] as a read-only array.
 
@@ -2423,7 +2451,7 @@ Metric-aware bivector. `apply_exponential(t, v)` applies stem:[\exp(tL)] to a ve
 
 |`exp()` |stem:[\exp(B)] as a similitude of the owning space; rotation-only cases have unit scale.
 
-|`exp_as_matrix()` |The rotor as a matrix, stem:[\exp(L)] with stem:[L=C\,M] (stem:[\exp(C)] in the identity metric): the closed form over the cached planes (Grassmann class), or the owning space's generator-exponential core — the projected generator is made exactly skew and passed to the dedicated skew-symmetric exponential for definite metrics, and exponentiated by a Padé approximant on the real Schur form otherwise (generic layer and its derived classes).
+|`exp_as_matrix()` |The rotor as a matrix, stem:[\exp(L)] with stem:[L=C\,M] (stem:[\exp(C)] in the identity metric): the closed form over the cached planes (Grassmann class), or the owning space's generator-exponential core — the projected generator is made exactly skew and passed to the dedicated skew-symmetric exponential for definite metrics, and exponentiated by a Padé approximant on the real Schur form otherwise (generic layer and its derived classes). Raises `OverflowError` when the rotor is not finite (boosts of rapidity above about 710).
 
 |`get_cayley_transform_rotor()` |The Cayley rotor as a matrix, stem:[(I+L)^{-1}(I-L)] (an `np.ndarray`, not a similitude); an isometry that approximates stem:[\exp(-2L)], singular when stem:[L] has eigenvalue −1.
 
@@ -2525,6 +2553,8 @@ Euclidean bivector. It adds the plane decomposition through a cached real Schur 
 === CanonicalBivector
 
 Canonical bivector. It adds the plane decomposition for indefinite and degenerate diagonal metrics, including the null-block planes of the radical.
+
+For a non-degenerate metric the decomposition goes through the stem:[M]-self-adjoint operator stem:[S=L^2], stem:[L=CM]: an ordered real Schur form separates the generalised kernel of stem:[S]; on its stem:[M]-orthogonal complement the eigenvalues of stem:[S] are grouped (real pairs and complex quadruples) and each real group is split into stem:[M]-orthogonal stem:[L]-invariant planes stem:[\operatorname{span}\{v, Lv\}]. The blades then commute and their exponentials multiply to stem:[\exp(L)]. Such a decomposition always exists for definite and Lorentzian signatures. It does not exist for a bivector of a split signature whose generator has a complex eigenvalue quadruple: then the returned blades still sum to the bivector but do not commute, and a `NumericalAccuracyWarning` is issued. Degenerate metrics use the power-iteration path and the same warning. `exp()` and `exp_as_matrix()` do not use the blades and are exact in every case.
 
 .Further members
 [cols="2,3"]
@@ -3624,6 +3654,10 @@ cga-geometric-space-validations: 0 unexpected failures
 |`canonical-cga-accuracy`, `witt-cga-accuracy` |`CanonicalCGaAccuracyEvaluator`, `WittCGaAccuracyEvaluator`.
 
 |`cga-comparison` |`CGaImplementationComparisonEvaluator` (canonical against Witt; the two "Stress:" tests measure precision loss on purpose and do not count as failures).
+
+|`api-coverage` |No C# counterpart. About 9,200 checks (at stem:[n=2..6]) of the public members that no ported C# validation runs, each against an independent NumPy/SciPy reference or a closed form: space predicates, factories and signatures across families, conversions and coordinate maps, type closure, principal-angle extremes, alignment, complements, the four converters, `GrassmannBivector`, `AffineSubspace`, `PGaGeometricSpace` (against Euclidean rigid motions), and every CGA `+decode_*+`, `+normalize_*+` and `+is_same_*+` member (`nuga.validations.api_coverage`).
+
+|`large-dimensions` |No C# counterpart. The core pipeline (inner products, projections, outer products, intersections, complements, exp and log, decomposition, similitudes, optimal isometries) for eight metric configurations at stem:[n=2,3,4,5,8,16,\ldots,256] within `--min`/`--max`, with `--trials` trials each (`nuga.validations.large_dimensions`). `python -m nuga.validations large-dimensions --max 256 --trials 1` takes a few minutes.
 |===
 
 The known deviations from C# are documented in the sources themselves (for example the docstrings of `nuga.spaces.sylvester.SylvesterQuadraticSpace.diagonal` and of `nuga.converters.symmetric_to_diagonal`, and the `CSHARP_UPDATES.md` comments in `nuga.geometry.pga`); the validation command above is the way to run the checks. The oracle suites need mpmath (imported by `nuga.validations.dd`).

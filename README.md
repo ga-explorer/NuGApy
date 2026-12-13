@@ -187,6 +187,11 @@ Suite names: `pseudo-euclidean`, `witt-robustness`, `rotor-tracer`,
 geometry `cga-geometric-space-validations`, `canonical-cga-validations`,
 `canonical-cga-accuracy`, `witt-cga-accuracy` and `cga-comparison`.
 
+Post-review suites (no C# counterpart): `api-coverage` (the public members the
+C# validations do not run, against independent NumPy/SciPy references) and
+`large-dimensions` (the core pipeline of every metric family up to n = 256, for
+example `python -m nuga.validations large-dimensions --max 256 --trials 1`).
+
 </details>
 
 ## Running the tutorial notebook
