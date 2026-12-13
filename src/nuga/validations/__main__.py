@@ -20,6 +20,14 @@ Geometry suites (``--min``/``--max`` are Euclidean dimensions unless noted):
   clamped to [4, 14] as in C#);
 * ``canonical-cga-accuracy`` and ``witt-cga-accuracy``: the CGA accuracy benchmarks;
 * ``cga-comparison``: CGaImplementationComparisonEvaluator (canonical vs Witt tables, cross agreement).
+
+Suites added after the 0.5.0 review (no C# counterpart):
+
+* ``api-coverage``: the public members no ported C# validation exercises, against independent
+  NumPy/SciPy references (see :mod:`nuga.validations.api_coverage`);
+* ``large-dimensions``: the core pipeline of every metric family for the dimensions 2, 3, 4, 5, 8, 16, …,
+  256 that lie in ``[--min, --max]``, ``--trials`` random trials each (see
+  :mod:`nuga.validations.large_dimensions`).
 """
 
 from __future__ import annotations
@@ -149,7 +157,22 @@ def _run_cga_comparison(a) -> int:
     return bad
 
 
+def _run_api_coverage(a) -> int:
+    from .api_coverage import run
+    return len(run(a.min_dimensions, a.max_dimensions, a.seed).failures)
+
+
+def _run_large_dimensions(a) -> int:
+    from .large_dimensions import run
+    failures = run(a.min_dimensions, a.max_dimensions, trials=a.trials, seed=a.seed)
+    for f in failures:
+        print("FAIL", *f)
+    return len(failures)
+
+
 SUITES = {
+    "api-coverage": _run_api_coverage,
+    "large-dimensions": _run_large_dimensions,
     "cga-geometric-space-validations": _run_cga_geometric_space_validations,
     "canonical-cga-validations": _run_canonical_cga_validations,
     "canonical-cga-accuracy": None,
