@@ -759,7 +759,9 @@ class QuadraticSubspaceSuite:
                 if k == 0:
                     return RS.error(RS.blade(c), RS.pseudoscalar(N).scale(s), abs(s))
                 if k == N:
-                    return RS.error(RS.blade(c), RS.ReferenceBlade(0, np.array([s])), abs(s))
+                    # orientation rule det[Q | C] > 0: the scalar complement is sign(det Q)·s
+                    sign = 1.0 if RS.determinant(a.basis_matrix) > 0.0 else -1.0
+                    return RS.error(RS.blade(c), RS.ReferenceBlade(0, np.array([sign * s])), abs(s))
                 q = a.basis_matrix
                 mq = M @ q
                 sv = np.linalg.svd(mq, compute_uv=False)

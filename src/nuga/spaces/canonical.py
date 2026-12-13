@@ -162,6 +162,12 @@ class CanonicalQuadraticSpace(QuadraticSpace):
     # ---------------------------------------------------------------------------- construction
     def __init__(self, metric_matrix_diagonal, tolerances: NumericalLinearAlgebraTolerances) -> None:
         eta = np.array(metric_matrix_diagonal, dtype=np.float64).ravel()
+        # The canonical family stores a signature, not a general diagonal metric: every algorithm
+        # (M⁺ = M, the reflection kernels, the null tests) assumes η_i ∈ {−1, 0, +1}. Other diagonals
+        # belong to SylvesterQuadraticSpace.diagonal, which keeps |d_i| as a scaling vector.
+        if not np.all((eta == 1.0) | (eta == -1.0) | (eta == 0.0)):
+            raise ValueError("A canonical metric diagonal must contain only -1, 0 and +1; "
+                             "use SylvesterQuadraticSpace.diagonal for a general diagonal metric.")
         super().__init__(eta.shape[0], tolerances)
         eta.setflags(write=False)
         self._eta = eta
@@ -229,6 +235,8 @@ class CanonicalQuadraticSpace(QuadraticSpace):
     is_euclidean = property(lambda self: self._is_euclidean)
     is_galilean = property(lambda self: self._is_galilean)
     is_minkowski = property(lambda self: self._is_minkowski)
+    signature = property(lambda self: (int(np.sum(self._eta > 0.0)), int(np.sum(self._eta < 0.0)),
+                                       int(np.sum(self._eta == 0.0))))
     is_diagonal = property(lambda self: True)
     is_pseudo_euclidean = property(lambda self: self._is_pseudo_euclidean)
     is_canonical = property(lambda self: True)

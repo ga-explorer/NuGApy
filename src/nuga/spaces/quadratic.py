@@ -107,7 +107,12 @@ class QuadraticSpace(QuadraticSpaceBase, BladeFactoryMixin, EigenspaceMixin):
 
     # ------------------------------------------------------------------------- similitudes
     def similitude_from_bivector_matrix(self, bivector):
-        """Alias of :meth:`similitude_from_bivector_isometry_generator_matrix` (Grassmann naming)."""
+        """Alias of :meth:`similitude_from_bivector_isometry_generator_matrix` (Grassmann naming).
+
+        The argument is the isometry generator ``L = C·M`` (metric skew-symmetric), not the coefficient
+        matrix ``C``. The two coincide only for the identity metric; for a coefficient matrix use
+        :meth:`similitude_from_bivector_coefficients_matrix`.
+        """
         return self.similitude_from_bivector_isometry_generator_matrix(bivector)
 
     def similitude_from_similarity_matrix(self, matrix):
@@ -125,9 +130,14 @@ class QuadraticSpace(QuadraticSpaceBase, BladeFactoryMixin, EigenspaceMixin):
     def similitude_from_bivector(self, bivector, scaling_factor: float = 1.0):
         """exp of a grade-2 blade (``s·exp(L)``), or of a bivector object (coefficients matrix)."""
         if hasattr(bivector, "coefficients_matrix") and not hasattr(bivector, "subspace_dimensions"):
-            # A1: pass the caller's scaling factor through instead of a hardcoded 1.0.
-            return self.similitude_from_bivector_coefficients_matrix(bivector.coefficients_matrix,
-                                                                     scaling_factor)
+            # A1: honour the caller's scaling factor. The coefficient-matrix factories take no
+            # scaling factor, so it is applied to the resulting similitude.
+            if not math.isfinite(scaling_factor):
+                raise ValueError("Scaling factor must be finite.")
+            if not self.is_same_metric(bivector.base_space):
+                raise ValueError("Bivector must belong to the same metric space.")
+            similitude = self.similitude_from_bivector_coefficients_matrix(bivector.coefficients_matrix)
+            return similitude if scaling_factor == 1.0 else similitude.with_scaling_factor(scaling_factor)
         if bivector.subspace_dimensions != 2:
             raise RuntimeError("Bivector must have exactly grade 2.")
         if not math.isfinite(scaling_factor):

@@ -10,6 +10,7 @@ dimension and tolerances (``base_grassmann_space``).
 from __future__ import annotations
 
 import math
+import warnings
 from abc import ABC, abstractmethod
 from enum import Enum
 
@@ -18,7 +19,7 @@ import scipy.linalg as sla
 
 from ..kernels import linalg as la
 from ..kernels import utils as U
-from ..tolerances import NumericalLinearAlgebraTolerances
+from ..tolerances import NumericalAccuracyWarning, NumericalLinearAlgebraTolerances
 from .grassmann import GrassmannSpace
 
 
@@ -160,6 +161,37 @@ class QuadraticSpaceBase(ABC):
     def is_non_diagonal(self) -> bool:
         return not self.is_diagonal
 
+    # ------------------------------------------------------------- metric-invariant classification
+    @property
+    def signature(self) -> tuple[int, int, int]:
+        """``(p, q, r)``: the numbers of positive, negative and zero eigenvalues of the metric.
+
+        Unlike ``is_minkowski`` / ``is_galilean``, which describe the standard coordinate layout of each
+        family (C# semantics), the signature depends only on the metric, so it agrees across the
+        Euclidean, canonical, Sylvester and Witt representations of the same metric. Concrete classes
+        override this with an exact count; the default reads the spectrum of ``M``.
+        """
+        m = np.asarray(self.metric_matrix, dtype=np.float64)
+        if m.size == 0:
+            return (0, 0, 0)
+        evals = np.linalg.eigvalsh(0.5 * (m + m.T))
+        cutoff = self.tolerances.rank * max(1.0, float(np.max(np.abs(evals))))
+        p = int(np.sum(evals > cutoff))
+        q = int(np.sum(evals < -cutoff))
+        return (p, q, self.dimensions - p - q)
+
+    @property
+    def has_minkowski_signature(self) -> bool:
+        """True for signature ``(n − 1, 1, 0)`` with ``n ≥ 2``, in any coordinate layout."""
+        p, q, r = self.signature
+        return q == 1 and r == 0 and p >= 1
+
+    @property
+    def has_galilean_signature(self) -> bool:
+        """True for signature ``(n − 1, 0, 1)`` with ``n ≥ 2``, in any coordinate layout."""
+        p, q, r = self.signature
+        return q == 0 and r == 1 and p >= 1
+
     # ------------------------------------------------------------- optimal frame isometry (Newton)
     def _get_optimal_frame_isometry_via_newton_core(self, frame_a, frame_b, euclidean_fallback, proper_rotation: bool) -> np.ndarray:
         a = U.as_matrix(frame_a)
@@ -172,7 +204,7 @@ class QuadraticSpaceBase(ABC):
 
         metric = self.metric_matrix
         if self.is_degenerate:
-            return euclidean_fallback(a, b)
+            return self._optimal_frame_isometry_degenerate(a, b, proper_rotation)
 
         try:
             reciprocal_a = self.get_reciprocal_frame(a)
@@ -197,10 +229,64 @@ class QuadraticSpaceBase(ABC):
 
         polar = self._nearest_metric_isometry_by_newton(x)
         if polar is None:
-            return euclidean_fallback(a, b)
+            fallback = euclidean_fallback(a, b)
+            if not self.is_metric_isometry(fallback):
+                warnings.warn("The metric-polar Newton iteration did not converge; returning the Euclidean "
+                              "optimal map, which is not a metric isometry of this space.",
+                              NumericalAccuracyWarning, stacklevel=3)
+            return fallback
         if proper_rotation and self.is_definite and not np.linalg.det(polar) > 0.0:
             return self._nearest_definite_rotation(x)
         return polar
+
+    def _optimal_frame_isometry_degenerate(self, a, b, proper_rotation: bool) -> np.ndarray:
+        """Optimal frame isometry for a degenerate metric.
+
+        In coordinates ``y = T·x`` that diagonalise the metric as ``diag(η_N, 0)`` (``T`` built from the
+        spectral decomposition ``M = V·diag(d)·Vᵀ``), every metric isometry has the block form
+        ``[[A, 0], [X, Y]]`` with ``A`` an isometry of the non-degenerate part and ``Y`` invertible: the
+        radical is mapped into itself and is otherwise unconstrained. ``A`` comes from the canonical
+        space of the non-degenerate part (Newton polar iteration), and ``[X, Y]`` is the minimum-norm
+        correction of ``[0, I]`` that maps the radical coordinates of A onto those of B, so the map is
+        exact whenever an exact isometry exists. (Before, the Euclidean Procrustes map was returned,
+        which is not a metric isometry.)
+        """
+        from .canonical import CanonicalQuadraticSpace
+
+        n = self.dimensions
+        metric = np.asarray(self.metric_matrix, dtype=np.float64)
+        evals, vecs = np.linalg.eigh(0.5 * (metric + metric.T))
+        cutoff = self.tolerances.rank * max(1.0, float(np.max(np.abs(evals))))
+        nondeg = np.abs(evals) > cutoff
+        vn, vr = vecs[:, nondeg], vecs[:, ~nondeg]
+        sqrt_d = np.sqrt(np.abs(evals[nondeg]))
+        t = np.vstack([sqrt_d[:, None] * vn.T, vr.T])
+        t_inv = np.hstack([vn / sqrt_d[None, :], vr])
+        nn = int(np.sum(nondeg))
+        ya, yb = t @ a, t @ b
+        if nn > 0:
+            sub = CanonicalQuadraticSpace.canonical(np.sign(evals[nondeg]), self.tolerances.set_dimensions(nn))
+            if proper_rotation:
+                block = sub.get_optimal_frame_rotation_matrix(ya[:nn], yb[:nn])
+            else:
+                block = sub.get_optimal_frame_isometry_matrix(ya[:nn], yb[:nn])
+        else:
+            block = np.zeros((0, 0))
+        r = n - nn
+        rows = np.hstack([np.zeros((r, nn)), np.eye(r)])
+        correction = (yb[nn:] - ya[nn:]) @ np.linalg.pinv(ya, rcond=self.tolerances.rank)
+        candidate = rows + correction
+        y_block = candidate[:, nn:]
+        y_ok = r == 0 or (np.linalg.cond(y_block) < 1.0 / self.tolerances.rank
+                          and (not proper_rotation or np.linalg.det(y_block) > 0.0))
+        if not y_ok:
+            # keep Y = I and fit X alone (always invertible and proper)
+            x_part = (yb[nn:] - ya[nn:]) @ np.linalg.pinv(ya[:nn], rcond=self.tolerances.rank) if nn else np.zeros((r, 0))
+            candidate = np.hstack([x_part, np.eye(r)])
+        q_y = np.zeros((n, n))
+        q_y[:nn, :nn] = block
+        q_y[nn:, :] = candidate
+        return t_inv @ q_y @ t
 
     def _try_metric_complement_completion(self, frame_a, frame_b, euclidean_map):
         flip_normal = None
@@ -303,10 +389,13 @@ class QuadraticSpaceBase(ABC):
             if difference <= self.tolerances.convergence * max(1.0, float(np.linalg.norm(nxt))):
                 return nxt
             if difference >= previous_difference and iteration > 5:
-                return None
+                # Stagnation. For an ill-conditioned isometry the iteration stalls at the rounding
+                # floor ~ε·κ(Q)·‖Q‖, above the fixed convergence tolerance, although Q is already an
+                # isometry to working precision. Accept it then, by the library's own isometry test.
+                return nxt if self.is_metric_isometry(nxt) else None
             previous_difference = difference
             q = nxt
-        return None
+        return q if self.is_metric_isometry(q) else None
 
     # ------------------------------------------------------------------------------ Gram tests
     def get_metric_gram_matrix(self, basis_matrix) -> np.ndarray:
@@ -326,7 +415,7 @@ class QuadraticSpaceBase(ABC):
         norms = U.column_norms(a)
         tol = self.metric_check_tolerance
         mu = self.metric_entry_scale
-        g = U.lane_reduce(a.T[:, None, :] * ma.T[None, :, :])
+        g = U.lane_dot_matrix(a, ma)
         expected = sign * self.get_metric_matrix()
         bound = tol * np.maximum(np.abs(expected), mu * np.outer(norms, norms))
         lower = np.tril(np.ones((n, n), dtype=bool))
@@ -339,7 +428,7 @@ class QuadraticSpaceBase(ABC):
         norms = U.column_norms(b)
         tol = self.metric_check_tolerance
         mu = self.metric_entry_scale
-        g = U.lane_reduce(b.T[:, None, :] * mb.T[None, :, :]) if k else np.zeros((0, 0))
+        g = U.lane_dot_matrix(b, mb) if k else np.zeros((0, 0))
         for i in range(k):
             scale = mu * norms[i] * norms[i]
             gi = g[i, i]
@@ -586,7 +675,7 @@ class QuadraticSpaceBase(ABC):
         k = b.shape[1]
         norms = U.column_norms(b)
         tol = self.metric_check_tolerance
-        g = U.lane_reduce(b.T[:, None, :] * b.T[None, :, :]) if k else np.zeros((0, 0))
+        g = U.lane_dot_matrix(b, b) if k else np.zeros((0, 0))
         for i in range(k):
             scale = norms[i] * norms[i]
             gi = g[i, i]
@@ -618,7 +707,7 @@ class QuadraticSpaceBase(ABC):
         n = self.dimensions
         norms = U.column_norms(a)
         tol = self.metric_check_tolerance
-        g = U.lane_reduce(a.T[:, None, :] * a.T[None, :, :])
+        g = U.lane_dot_matrix(a, a)
         expected = sign * np.eye(n)
         bound = tol * np.maximum(np.abs(expected), np.outer(norms, norms))
         lower = np.tril(np.ones((n, n), dtype=bool))
@@ -656,7 +745,7 @@ class QuadraticSpaceBase(ABC):
         a = self._square_matrix(matrix)
         n = self.dimensions
         ma = self.get_metric_weighted_column_vectors(a)
-        gram = U.lane_reduce(a.T[:, None, :] * ma.T[None, :, :])
+        gram = U.lane_dot_matrix(a, ma)
         gram = np.tril(gram) + np.tril(gram, -1).T
         m = self.metric_matrix
         num_terms, den_terms = [], []
@@ -676,7 +765,7 @@ class QuadraticSpaceBase(ABC):
     def get_euclidean_similarity_map_ratio(self, matrix) -> tuple[float, float]:
         a = self._square_matrix(matrix)
         n = self.dimensions
-        gram = U.lane_reduce(a.T[:, None, :] * a.T[None, :, :])
+        gram = U.lane_dot_matrix(a, a)
         gram = np.tril(gram) + np.tril(gram, -1).T
         numerator = U.neumaier_sum(np.diag(gram))
         denominator = U.neumaier_sum([1.0] * n)

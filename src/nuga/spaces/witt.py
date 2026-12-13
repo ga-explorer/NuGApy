@@ -49,6 +49,31 @@ class WittQuadraticSpace(QuadraticSpace):
     def witt(cls, positive_dimensions: int, negative_dimensions: int, tolerances=None) -> "WittQuadraticSpace":
         return cls(positive_dimensions, negative_dimensions, _tol(positive_dimensions + negative_dimensions, tolerances))
 
+    # Factories with the names used by the canonical and Sylvester families (same signatures).
+    @classmethod
+    def anti_euclidean(cls, dimensions: int, tolerances=None) -> "WittQuadraticSpace":
+        return cls(0, dimensions, _tol(dimensions, tolerances))
+
+    @classmethod
+    def lorentzian(cls, dimensions: int, tolerances=None) -> "WittQuadraticSpace":
+        """Signature ``(1, n − 1)``, the metric of ``CanonicalQuadraticSpace.lorentzian(n)``."""
+        return cls(1, dimensions - 1, _tol(dimensions, tolerances))
+
+    @classmethod
+    def semi_euclidean(cls, p: int, q: int, tolerances=None) -> "WittQuadraticSpace":
+        if p < 1 or q < 1:
+            raise ValueError("p and q must be at least 1 (use euclidean/anti_euclidean "
+                             "for a definite metric).")
+        return cls(p, q, _tol(p + q, tolerances))
+
+    @classmethod
+    def from_signature(cls, p: int, q: int, r: int = 0, tolerances=None) -> "WittQuadraticSpace":
+        """Signature ``(p, q)``; Witt spaces are non-degenerate, so ``r`` must be 0."""
+        if r != 0:
+            raise ValueError("A Witt space is non-degenerate (r must be 0); use the canonical or "
+                             "Sylvester family for a degenerate metric.")
+        return cls(p, q, _tol(p + q, tolerances))
+
     # ------------------------------------------------------------------------------ construction
     def __init__(self, positive_dimensions: int, negative_dimensions: int, tolerances=None) -> None:
         if negative_dimensions < 0:
@@ -115,6 +140,7 @@ class WittQuadraticSpace(QuadraticSpace):
     is_euclidean = property(lambda self: self._q == 0)
     is_galilean = property(lambda self: False)
     is_minkowski = property(lambda self: self._r == 0 and self._p == 0 and self.dimensions == 1)
+    signature = property(lambda self: (self._p, self._q, 0))
     is_diagonal = property(lambda self: self._r == 0)
     is_canonical = property(lambda self: self._r == 0)
     is_pseudo_euclidean = property(lambda self: True)
@@ -163,6 +189,21 @@ class WittQuadraticSpace(QuadraticSpace):
         if c.shape[0] != self.dimensions:
             raise ValueError("Row count must match the space dimensions.")
         return self._canonical_to_witt(c)
+
+    # names shared with the Sylvester family (the canonical space is the "base" space of both)
+    base_metric_space = property(lambda self: self.canonical_space)
+
+    def map_vector_to_base_space(self, v) -> np.ndarray:
+        return self.map_vector_to_canonical(v)
+
+    def map_vector_from_base_space(self, v) -> np.ndarray:
+        return self.map_vector_from_canonical(v)
+
+    def map_column_vectors_to_base_space(self, columns) -> np.ndarray:
+        return self.map_column_vectors_to_canonical(columns)
+
+    def map_column_vectors_from_base_space(self, columns) -> np.ndarray:
+        return self.map_column_vectors_from_canonical(columns)
 
     def map_vector_to_canonical(self, v) -> np.ndarray:
         return self._witt_to_canonical(U.as_vector(v, self.dimensions))

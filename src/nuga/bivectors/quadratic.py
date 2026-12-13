@@ -300,7 +300,13 @@ class QuadraticBivector:
         return self._space.similitude_from_bivector_coefficients_matrix(self._c)
 
     def exp_as_matrix(self) -> np.ndarray:
-        return self._space.exp_of_isometry_generator_core(self.generator_matrix)
+        rotor = self._space.exp_of_isometry_generator_core(self.generator_matrix)
+        if not np.all(np.isfinite(rotor)):
+            # cosh/sinh of a hyperbolic angle above ~710 overflow; NaN entries (inf − inf) used to be
+            # returned silently.
+            raise OverflowError("The bivector exponential overflows double precision "
+                                "(a hyperbolic angle is too large).")
+        return rotor
 
     def get_cayley_transform_rotor(self) -> np.ndarray:
         l = self.generator_matrix

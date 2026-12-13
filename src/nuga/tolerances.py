@@ -78,3 +78,9 @@ class NumericalLinearAlgebraTolerances:
 
 
 Tolerances = NumericalLinearAlgebraTolerances
+
+
+class NumericalAccuracyWarning(RuntimeWarning):
+    """Issued when a routine returns a result that does not meet its documented contract to working
+    precision, for example a Euclidean fallback where a metric isometry was asked for, or a bivector
+    decomposition whose blades do not commute. The result is still returned so callers can decide."""

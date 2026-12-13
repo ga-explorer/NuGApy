@@ -10,10 +10,13 @@ the Euclidean planes are used.
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
+import scipy.linalg as sla
 
 from ..kernels import linalg as la
+from ..tolerances import NumericalAccuracyWarning
 from .quadratic import QuadraticBivector
 
 _REL = 1e-9
@@ -155,20 +158,35 @@ def _null_block_planes(c0: np.ndarray, eta: np.ndarray, c_norm: float):
 
 
 def _verify_invariant_commuting(l: np.ndarray, planes, eta: np.ndarray, l_norm: float) -> bool:
-    generators = []
+    """Each plane is L-invariant, and the plane generators ``G_i`` commute with zero trace products.
+
+    ``G_i = A_i·B_iᵀ`` has rank 2 (``A_i = [u1, u2]``, ``B_i = w·M·[u2, −u1]``), so the commutator
+    ``G_i G_j − G_j G_i = [A_i, A_j]·diag(K, −K')·[B_j, B_i]ᵀ`` is evaluated through thin QR factors
+    in O(n) per pair instead of forming n × n products (O(n³) per pair, O(n⁵) in all).
+    """
+    factors = []
     for u1, u2, w in planes:
         basis = np.column_stack([u1, u2])
         lq = l @ basis
         if float(np.linalg.norm(lq - basis @ (basis.T @ lq))) > 1e-8 * l_norm:
             return False
-        generators.append(_scale_columns(np.outer(u1, u2) - np.outer(u2, u1), eta) * w)
+        b = w * np.column_stack([eta * u2, -(eta * u1)])
+        factors.append((basis, b))
     scale = l_norm * l_norm
-    for i in range(len(generators)):
-        for j in range(i + 1, len(generators)):
-            product = generators[i] @ generators[j]
-            if float(np.linalg.norm(product - generators[j] @ generators[i])) > 1e-8 * scale:
+    for i in range(len(factors)):
+        a_i, b_i = factors[i]
+        for j in range(i + 1, len(factors)):
+            a_j, b_j = factors[j]
+            k_ij = b_i.T @ a_j                      # G_i G_j = A_i K_ij B_jᵀ
+            k_ji = b_j.T @ a_i                      # G_j G_i = A_j K_ji B_iᵀ
+            if abs(float(np.trace(k_ij @ k_ji))) > 1e-8 * scale:
                 return False
-            if abs(float(np.trace(product))) > 1e-8 * scale:
+            _, ra = np.linalg.qr(np.hstack([a_i, a_j]))
+            _, rb = np.linalg.qr(np.hstack([b_j, b_i]))
+            middle = np.zeros((4, 4))
+            middle[:2, :2] = k_ij
+            middle[2:, 2:] = -k_ji
+            if float(np.linalg.norm(ra @ middle @ rb.T)) > 1e-8 * scale:
                 return False
     return True
 
@@ -190,14 +208,19 @@ def _try_decompose_metric_commuting(c: np.ndarray, eta: np.ndarray, c_norm: floa
     l = _scale_columns(c, eta)
     s = l @ l
     s_scale = max(float(np.max(np.linalg.svd(s, compute_uv=False))) if n else 0.0, _EPS)
+    # Powers of S/σ₁(S) (σ₁(S)ᵏ overflowed or underflowed for large k), and only until the rank
+    # sequence first repeats: the original loop always formed n + 1 powers (O(n⁴)) but used only the
+    # first repetition.
+    s_unit = s / s_scale
     powers = [identity]
     ranks = []
     power = identity
     for k in range(1, n + 2):
-        power = power @ s
+        power = power @ s_unit
         powers.append(power)
-        threshold = nilpotency_rel * s_scale ** k
-        ranks.append(int(np.sum(np.linalg.svd(power, compute_uv=False) > threshold)))
+        ranks.append(int(np.sum(np.linalg.svd(power, compute_uv=False) > nilpotency_rel)))
+        if len(ranks) >= 2 and ranks[-1] == ranks[-2]:
+            break
     idx = 0
     while idx < len(ranks) - 1 and ranks[idx] != ranks[idx + 1]:
         idx += 1
@@ -249,6 +272,161 @@ def _try_decompose_metric_commuting(c: np.ndarray, eta: np.ndarray, c_norm: floa
     return planes if _verify_invariant_commuting(l, planes, eta, l_norm) else None
 
 
+def _orthonormal_columns(a: np.ndarray, rel: float = 1e-10) -> np.ndarray:
+    """Orthonormal basis of the column span of ``a`` (rank cut at ``rel`` relative to σ₁)."""
+    if a.shape[1] == 0:
+        return np.zeros((a.shape[0], 0))
+    u, sv, _ = np.linalg.svd(a, full_matrices=False)
+    if sv.size == 0 or not sv[0] > 0.0:
+        return np.zeros((a.shape[0], 0))
+    return u[:, sv > rel * sv[0]]
+
+
+def _metric_orthogonal_complement_in(w: np.ndarray, b: np.ndarray, eta: np.ndarray) -> np.ndarray:
+    """Vectors of span(W) that are M-orthogonal to span(B), as orthonormal columns."""
+    cross = b.T @ (eta[:, None] * w)                       # Bᵀ·M·W
+    if cross.size == 0:
+        return w
+    _, sv, vt = np.linalg.svd(cross)
+    rank = int(np.sum(sv > 1e-10 * max(sv[0], _EPS))) if sv.size else 0
+    return _orthonormal_columns(w @ vt[rank:].T)
+
+
+def _metric_projected_block(c: np.ndarray, b: np.ndarray, eta: np.ndarray) -> np.ndarray:
+    """``Π·C·Πᵀ`` with ``Π = B·(BᵀMB)⁻¹·BᵀM`` the M-orthogonal projector onto span(B)."""
+    mb = eta[:, None] * b
+    gram = b.T @ mb
+    proj = b @ np.linalg.solve(gram, mb.T)
+    return proj @ c @ proj.T
+
+
+def _try_decompose_spectral(c: np.ndarray, eta: np.ndarray, c_norm: float):
+    """Invariant decomposition for a NON-DEGENERATE diagonal metric, in O(n³).
+
+    ``L = C·M`` is M-skew, so ``S = L²`` is M-self-adjoint and commutes with ``L``. Generalized
+    eigenspaces of ``S`` for distinct eigenvalues are M-orthogonal and L-invariant, so ``C`` splits
+    into their M-orthogonal components. Inside an eigenspace with a real eigenvalue ``μ ≠ 0`` every
+    eigenvector ``v`` with ``⟨v, v⟩ ≠ 0`` spans a non-degenerate invariant plane ``(v, L·v)``
+    (Gram ``diag(⟨v,v⟩, −μ⟨v,v⟩)``); its M-orthogonal complement in the eigenspace is again
+    invariant, which splits repeated (isoclinic) eigenvalues. A complex pair of eigenvalues (only in
+    signatures with p, q ≥ 2) has no real commuting simple decomposition; its 4-dimensional block is
+    split into Euclidean planes, and the final verification then reports the result as inexact.
+
+    Returns the plane list ``(u1, u2, w)`` reconstructing ``C``, or ``None`` when the spectral
+    splitting fails numerically. Replaces the powers-of-S rank detection of
+    ``_try_decompose_metric_commuting`` (O(n⁴), unstable for n ≳ 32) on non-degenerate metrics.
+    """
+    n = c.shape[0]
+    l = _scale_columns(c, eta)
+    s = l @ l
+    s_scale = float(np.linalg.norm(s, 2)) if n else 0.0
+    planes: list = []
+    if not s_scale > 0.0:                                   # L² = 0: a single nilpotent block
+        kernel = np.eye(n)
+        rest = np.zeros((n, 0))
+    else:
+        tau0 = 1e-7 * s_scale                               # Jordan blocks of S at 0 perturb like √ε
+
+        def small(re, im):
+            return np.hypot(re, im) <= tau0
+
+        t, z, k0 = sla.schur(s, output="real", sort=small)
+        kernel = z[:, :k0]
+        rest = _metric_orthogonal_complement_in(np.eye(n), kernel, eta) if k0 else np.eye(n)
+        if kernel.shape[1] + rest.shape[1] != n:
+            return None
+    # ---- non-nilpotent part: eigenspaces of S restricted to `rest`
+    if rest.shape[1]:
+        a = rest.T @ s @ rest                               # S restricted (rest is S-invariant)
+        evals, evecs = np.linalg.eig(a)
+        tol = 1e-8 * s_scale
+        is_real = np.abs(evals.imag) <= tol
+        groups: list[tuple[bool, list[int]]] = []
+        # Real eigenvalues of S come in pairs (v and L·v share μ). Rounding can split a pair by more
+        # than any fixed tolerance when S is far from normal, so pair the sorted values first and then
+        # merge pairs with equal centres (repeated, isoclinic eigenvalues).
+        real_idx = sorted(np.flatnonzero(is_real), key=lambda j: evals[j].real)
+        if len(real_idx) % 2:
+            return None
+        pairs = [real_idx[i:i + 2] for i in range(0, len(real_idx), 2)]
+        for pair in pairs:
+            centre = 0.5 * (evals[pair[0]].real + evals[pair[1]].real)
+            if groups and groups[-1][0]:
+                last = groups[-1][1]
+                last_centre = float(np.mean([evals[j].real for j in last]))
+                if abs(centre - last_centre) <= max(tol, 1e-8 * abs(centre)):
+                    last.extend(pair)
+                    continue
+            groups.append((True, list(pair)))
+        used = np.zeros(evals.shape[0], dtype=bool)
+        for idx in np.flatnonzero(~is_real):
+            if used[idx]:
+                continue
+            conj = np.conj(evals[idx])
+            members = [j for j in np.flatnonzero(~is_real) if not used[j]
+                       and min(abs(evals[j] - evals[idx]), abs(evals[j] - conj)) <= max(tol, 1e-8 * abs(evals[idx]))]
+            used[members] = True
+            groups.append((False, members))
+        for real_group, members in groups:
+            if real_group:
+                space = _orthonormal_columns(rest @ np.real(evecs[:, members]))
+                if space.shape[1] != len(members):
+                    # nearly parallel eigenvectors: L maps the eigenspace into itself, so L·v often
+                    # supplies the missing direction
+                    widened = _orthonormal_columns(np.hstack([space, l @ space]))
+                    if widened.shape[1] == len(members):
+                        residual = s @ widened - widened @ (widened.T @ s @ widened)
+                        if float(np.linalg.norm(residual)) <= 1e-8 * s_scale:
+                            space = widened
+                if space.shape[1] != len(members):
+                    # nearly parallel eigenvectors (S far from normal): take the invariant subspace of
+                    # the group from an ordered real Schur form instead, which is always well defined
+                    lo = min(evals[j].real for j in members)
+                    hi = max(evals[j].real for j in members)
+                    slack = max(tol, 1e-8 * max(abs(lo), abs(hi)))
+
+                    def in_group(re, im, lo=lo, hi=hi, slack=slack):
+                        return (np.abs(im) <= tol) & (re >= lo - slack) & (re <= hi + slack)
+
+                    _, zg, kg = sla.schur(a, output="real", sort=in_group)
+                    if kg != len(members):
+                        return None
+                    space = rest @ zg[:, :kg]
+                while space.shape[1] >= 2:
+                    gram = space.T @ (eta[:, None] * space)
+                    gvals, gvecs = np.linalg.eigh(0.5 * (gram + gram.T))
+                    pick = int(np.argmax(np.abs(gvals)))
+                    if not abs(gvals[pick]) > 1e-10:
+                        return None
+                    v = space @ gvecs[:, pick]
+                    plane = np.column_stack([v, l @ v])
+                    pg = plane.T @ (eta[:, None] * plane)
+                    if not abs(np.linalg.det(pg)) > 1e-12 * float(np.linalg.norm(pg)) ** 2:
+                        return None
+                    block = _metric_projected_block(c, plane, eta)
+                    if not _try_add_rank_two_plane(block, c_norm, planes):
+                        return None
+                    space = _metric_orthogonal_complement_in(space, plane, eta)
+                if space.shape[1] == 1:                     # odd eigenspace: splitting failed
+                    return None
+            else:
+                vecs = rest @ evecs[:, members]
+                block_basis = _orthonormal_columns(np.hstack([vecs.real, vecs.imag]))
+                block = _metric_projected_block(c, block_basis, eta)
+                planes.extend(la.skew_planes(block))       # no real commuting split exists here
+    # ---- nilpotent part
+    if kernel.shape[1]:
+        block = _metric_projected_block(c, kernel, eta)
+        if not _try_add_rank_two_plane(block, c_norm, planes):
+            planes.extend(la.skew_planes(block))
+    residual = np.array(c)
+    for u1, u2, w in planes:
+        residual = residual - (np.outer(u1, u2) - np.outer(u2, u1)) * w
+    if float(np.linalg.norm(residual)) > 1e-9 * c_norm:
+        return None
+    return planes
+
+
 class CanonicalBivector(QuadraticBivector):
     def _invalidate_caches(self) -> None:
         super()._invalidate_caches()
@@ -266,9 +444,21 @@ class CanonicalBivector(QuadraticBivector):
         if use_euclidean_form:
             raw = la.skew_planes(c)
         else:
-            raw = _try_decompose_metric_commuting(c, space.metric_matrix_diagonal, c_norm)
+            eta = np.asarray(space.metric_matrix_diagonal, dtype=np.float64)
+            raw = None
+            if not space.is_degenerate:
+                raw = _try_decompose_spectral(c, eta, c_norm)
+            if raw is None:
+                raw = _try_decompose_metric_commuting(c, eta, c_norm)
             if raw is None:
                 raw = la.skew_planes(c)
+            l = _scale_columns(c, eta)
+            if not _verify_invariant_commuting(l, raw, eta, max(float(np.linalg.norm(l)), _EPS)):
+                warnings.warn(
+                    "This bivector has no decomposition into mutually commuting real blades in this metric "
+                    "(or it could not be computed): the returned blades sum to the bivector but do not commute, "
+                    "so the product of their exponentials differs from its exponential.",
+                    NumericalAccuracyWarning, stacklevel=4)
         return _canonicalize_planes(raw, c_norm)
 
     @property

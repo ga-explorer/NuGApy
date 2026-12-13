@@ -63,6 +63,7 @@ class EuclideanQuadraticSpace(QuadraticSpace):
     is_euclidean = property(lambda self: True)
     is_galilean = property(lambda self: False)
     is_minkowski = property(lambda self: False)
+    signature = property(lambda self: (self.dimensions, 0, 0))
     is_diagonal = property(lambda self: True)
     is_pseudo_euclidean = property(lambda self: True)
     is_canonical = property(lambda self: True)

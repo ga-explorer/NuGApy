@@ -16,13 +16,10 @@ import pytest
 from nuga.validations.__main__ import EVALUATORS, evaluators_for
 
 INHERITED = (
-    "Complement: M-orthogonal",                     # k = n: test expects w, library returns w·sign(det)
     "BchCombinator convergence order",              # n = 2 (commuting) or residuals at round-off
     "Kernel Determinism",                           # compensated DiagonalDot2 / M = I shortcut vs plain lane dot
     "Representation Consistency vs Sylvester",      # same root cause: DiagonalDot2 vs SymmetricMultiply+Dot
     "Cross-Representation: Grassmann vs",           # Grassmann θ/4 normals vs PlaneExponential normals
-    "Optimal Frame Rotation",                       # Newton polar stalls (κ = 1e3) -> Euclidean fallback
-    "Optimal Subspace Rotation",                    # start map outside the metric-polar domain -> fallback
     "Metric principal angles",                      # κ(G)·ε above the 1e-8 floor on κ = 1e3 spaces
     "Commuting frame bivectors",                    # degenerate metric: radical remainder adds a blade
 )

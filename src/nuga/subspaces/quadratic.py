@@ -492,9 +492,10 @@ class QuadraticSubspace(GrassmannSubspace):
         if k == 0:
             return self._space.pseudoscalar(new_scale)
         if k == n:
-            # A22/A27: the orientation lives in the basis, not the weight. Returning
-            # s * det_sign(basis) broke every suite expecting the plain weight.
-            return self._space.scalar(new_scale)
+            # Same orientation rule as k < n (det[B | C] > 0): the complement of a full-grade blade
+            # is the scalar sign(det B)·s, as in hodge_dual. (A22/A27 had dropped the sign.)
+            sign = _determinant_sign(self._basis, z)
+            return self._space.scalar(new_scale * (-1.0 if sign < 0 else 1.0))
         if self._space.is_euclidean:
             _, comp = self.get_hodge_dual_data()
             exact = True

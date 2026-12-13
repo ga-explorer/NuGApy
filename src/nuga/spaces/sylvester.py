@@ -86,6 +86,15 @@ class SylvesterQuadraticSpace(QuadraticSpace):
     def galilean(cls, dimensions: int, tolerances=None):
         return cls._wrap(CanonicalQuadraticSpace.galilean(dimensions), tolerances)
 
+    # Factories with the names used by the canonical and Witt families.
+    @classmethod
+    def anti_euclidean(cls, dimensions: int, tolerances=None):
+        return cls._wrap(CanonicalQuadraticSpace.anti_euclidean(dimensions), tolerances)
+
+    @classmethod
+    def from_signature(cls, p: int, q: int, r: int = 0, tolerances=None):
+        return cls._wrap(CanonicalQuadraticSpace.from_signature(p, q, r), tolerances)
+
     @classmethod
     def diagonal(cls, metric_matrix_diagonal, tolerances=None):
         """Diagonal space with M = diag(d). Deviation from C#: ``Diagonal(d)`` there wraps
@@ -299,6 +308,26 @@ class SylvesterQuadraticSpace(QuadraticSpace):
         return bool(np.all(np.abs(off) <= tol))
 
     # ------------------------------------------------------------------------------ maps
+    # names shared with the Witt family (the canonical space is the "base" space of both)
+    canonical_space = property(lambda self: self._base)
+    signature = property(lambda self: self._base.signature)
+
+    def to_canonical_space(self) -> CanonicalQuadraticSpace:
+        """The canonical (signature) space of this metric, i.e. :attr:`base_metric_space`."""
+        return self._base
+
+    def map_vector_to_canonical(self, v) -> np.ndarray:
+        return self.map_vector_to_base_space(v)
+
+    def map_vector_from_canonical(self, v) -> np.ndarray:
+        return self.map_vector_from_base_space(v)
+
+    def map_column_vectors_to_canonical(self, columns) -> np.ndarray:
+        return self.map_column_vectors_to_base_space(columns)
+
+    def map_column_vectors_from_canonical(self, columns) -> np.ndarray:
+        return self.map_column_vectors_from_base_space(columns)
+
     def map_vector_to_base_space(self, v) -> np.ndarray:
         return self._to_base @ U.as_vector(v)
 

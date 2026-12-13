@@ -289,8 +289,9 @@ class _CGaGeometricSpaceCore:
     def ipns_flat_from_normal(self, signed_distance: float, normal, weight: float = 1.0) -> CanonicalSubspace:
         """C# ``IpnsFlat(double signedDistance, EuclideanSubspace normal, double weight)``.
 
-        A19: the distance offsets EVERY normal hyperplane of the attitude, not only
-        the first column (the C# text and the Witt layout both offset all columns).
+        Only the first normal hyperplane is offset: the flat is ``{x : x·n_1 = δ, x·n_j = 0 (j > 1)}``,
+        so ``δ`` is its signed distance from the origin along ``n_1`` (API and Math Guide). An earlier
+        edit (A19) offset every hyperplane, which put the centre at ``δ·Σ n_j``.
         """
         dim = self._dim
         n_euclid = dim - 2
@@ -299,8 +300,8 @@ class _CGaGeometricSpaceCore:
             return self._space.scalar(weight * normal.weight)
         m = np.zeros((dim, k))
         m[:n_euclid, :] = normal.basis_matrix[:n_euclid, :]
-        m[dim - 2, :] = signed_distance        # A19: was `m[dim - 2, 0]`
-        m[dim - 1, :] = signed_distance        # A19: was `m[dim - 1, 0]`
+        m[dim - 2, 0] = signed_distance
+        m[dim - 1, 0] = signed_distance
         return self._space.subspace(m, normal.weight * weight, assume_orthonormal=False)
 
     def ipns_tangent(self, point, attitude, weight: float = 1.0) -> CanonicalSubspace:
@@ -1430,14 +1431,22 @@ class _CGaGeometricSpaceCore:
         return self.euclidean_subspace(self.decode_opns_round_vga_attitude(b))
 
     def decode_opns_blade_cga_attitude(self, b):
+        """Dispatches to the per-kind decoder, as :meth:`decode_ipns_blade_cga_attitude` does.
+
+        The C#-ported body returned the raw ``e_∞``/``e_o`` contractions instead: without the sign
+        correction of odd-grade attitudes, and with the non-Euclidean (``e_o``) part left in for rounds
+        and tangents, so it disagreed with ``decode_opns_<kind>_cga_attitude``.
+        """
         kind = self.get_opns_blade_kind(b)
-        if kind in (CGaBladeKind.ROUND, CGaBladeKind.TANGENT):
-            return self._contract_ei(b)
+        if kind == CGaBladeKind.ROUND:
+            return self.decode_opns_round_cga_attitude(b)
+        if kind == CGaBladeKind.TANGENT:
+            return self.decode_opns_tangent_cga_attitude(b)
         if kind == CGaBladeKind.FLAT:
-            return self._contract_eo(self._contract_ei(b))
+            return self.decode_opns_flat_cga_attitude(b)
         if kind == CGaBladeKind.DIRECTION:
-            return self._contract_eo(b)
-        raise ValueError()
+            return self.decode_opns_direction_cga_attitude(b)
+        raise ValueError("Invalid or undefined OPNS subspace kind.")
 
     def decode_ipns_direction_cga_attitude(self, b):
         return self.euclidean_subspace(self.decode_ipns_direction_vga_attitude(b))

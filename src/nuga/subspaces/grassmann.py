@@ -1067,7 +1067,9 @@ class GrassmannSubspace:
         if k == 0:
             return self._space.pseudoscalar(new_scale)
         if k == n:
-            return self._space.scalar(new_scale)
+            # det[B | C] > 0 orientation rule, as for k < n: the scalar carries sign(det B).
+            sign = _determinant_sign(self._basis, self.tolerances.zero)
+            return self._space.scalar(new_scale * (-1.0 if sign < 0 else 1.0))
         _, comp = self.get_hodge_dual_data()
         comp = comp.copy()
         if _determinant_sign(np.hstack([self._basis, comp]), self.tolerances.zero) < 0:

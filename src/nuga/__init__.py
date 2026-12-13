@@ -16,9 +16,9 @@ Subpackages
 ``nuga.clifford``     a small dense multivector toolkit (the first skeleton)
 """
 
-from .tolerances import NumericalLinearAlgebraTolerances, Tolerances
+from .tolerances import NumericalAccuracyWarning, NumericalLinearAlgebraTolerances, Tolerances
 
-__all__ = ["NumericalLinearAlgebraTolerances", "Tolerances"]
+__all__ = ["NumericalAccuracyWarning", "NumericalLinearAlgebraTolerances", "Tolerances"]
 __version__ = "0.5.0.dev0"
 
 

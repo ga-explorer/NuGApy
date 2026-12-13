@@ -229,7 +229,9 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
             return self._space.scalar(weight * normal.weight)
         m = np.zeros((dim, k))
         m[EUCLIDEAN_OFFSET : EUCLIDEAN_OFFSET + n, :] = normal.basis_matrix[:n, :]
-        m[NEG_EI_INDEX, :] = -signed_distance   # A19: was `m[NEG_EI_INDEX, 0]`
+        # Only the first normal hyperplane is offset: the flat is {x : x·n_1 = δ, x·n_j = 0 (j > 1)},
+        # so δ is its signed distance from the origin along n_1 (API and Math Guide; reverts A19).
+        m[NEG_EI_INDEX, 0] = -signed_distance
         return self._space.subspace(m, normal.weight * weight, assume_orthonormal=False)
 
     # ------------------------------------------------------------------ musical isomorphism
