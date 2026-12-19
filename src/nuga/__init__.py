@@ -14,6 +14,7 @@ Subpackages
 ``nuga.kernels``      shared numerical kernels (dot products, compensated sums, linear algebra)
 ``nuga.validations``  ports of the C# validation suites (``python -m nuga.validations``)
 ``nuga.clifford``     a small dense multivector toolkit (the first skeleton)
+``nuga.signals``      vector-valued signals: batched polar scale-rotations, VV convolution, planar Fourier transforms
 """
 
 from .tolerances import NumericalAccuracyWarning, NumericalLinearAlgebraTolerances, Tolerances

@@ -84,6 +84,7 @@ from nuga.converters import WittMetricConverter
 |`nuga.validations` (ports of the C# validations) |62 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |35,840
 
 |`nuga.clifford` (dense multivector toolkit) |`form.py`, `multivector.py` |646
+|`nuga.signals` (vector-valued signals, <<sec-signals>>) |`vector_signals.py` |556
 |===
 
 The package has about 15,100 lines of library code and 35,800 lines of validation code (the ports of the C# evaluators). `nuga.clifford` is a small, self-contained dense multivector toolkit (`QuadraticForm`, `Signature`, `Multivector`) from the first stage of the port; it is independent of the rest of the library and is not covered further in this guide.
@@ -3620,6 +3621,105 @@ Every versor is a similitude of the Minkowski space (`CanonicalSimilitude` or `W
 |===
 
 [[sec-validations]]
+[[sec-signals]]
+== The signals package
+
+`nuga.signals` holds batched kernels for vector-valued (VV) signals over a Euclidean space. It is used for the
+rotor-based linear-systems theory of Dalal and Sandoval (_Signals_ 6(2):28, 2025) and for related planar Fourier
+transforms. Every function takes and returns NumPy arrays: a signal is a `(T, n)` array of vectors of stem:[\mathbb R^n].
+Only Euclidean spaces are supported.
+
+=== The polar similitude
+
+For stem:[x\neq 0], let stem:[e=e_r] be the reference axis (`reference=r`, default 0). Then
+stem:[c=\hat x\cdot e], stem:[s=|\hat x-ce|], stem:[\theta=\operatorname{atan2}(s,c)] and stem:[b=(\hat x-ce)/s].
+The polar rotation is the smallest rotation taking stem:[e] to stem:[\hat x]:
+
+[stem]
+++++
+M = I + (c-1)(ee^{\mathsf T}+bb^{\mathsf T}) + s\,(be^{\mathsf T}-eb^{\mathsf T}).
+++++
+
+The polar similitude is stem:[v\mapsto |x|Mv], that is stem:[|x|X^{-1/2}vX^{1/2}] with stem:[X=e\hat x]. As a NuGA
+object it is `space.similitude(column_stack([m, e]), |x|)`, with stem:[m=\cos(\theta/2)e+\sin(\theta/2)b]. The
+last column is applied first.
+
+Each sample gets a status code:
+
+* `POLAR_REGULAR`: a unique rotation plane.
+* `POLAR_ZERO`: stem:[|x|] is at most `zero_tolerance`.
+* `POLAR_ALIGNED`: stem:[\hat x=e], so the rotation is the identity.
+* `POLAR_ANTIPODAL`: stem:[\hat x=-e], so there is no unique plane.
+
+The `antipodal` argument sets how antipodal samples are treated:
+
+* `"skip"` (the default): the sample contributes nothing and is counted.
+* `"raise"`: a `ValueError` is raised.
+* a fallback vector stem:[p]: the sample is rotated by π in stem:[e\wedge p].
+
+`s` and `b` are computed from the off-reference coordinates, after scaling by the largest coordinate. This avoids
+the cancellation in stem:[1+c] near stem:[-e], and avoids overflow and underflow.
+
+[cols="2,3"]
+|===
+|Function |Result
+
+|`polar_decomposition(x, reference=0, *, antipodal_tolerance=1e-12, zero_tolerance=0.0)` |`PolarDecomposition`: magnitudes, cosines, sines, angles, plane vectors stem:[b], status codes
+|`polar_rotation_matrices(x, ...)`, `polar_similarity_matrices(x, ...)` |`(T, n, n)` arrays stem:[M_k] and stem:[\lvert x_k\rvert M_k]
+|`polar_reflection_normals(x, ...)` |`(normals (T,2,n), scaling (T,), active (T,))`, in NuGA column order
+|`polar_similitudes(space, x, ...)` |a list of `EuclideanSimilitude` objects (`None` where undefined)
+|`scale_rotate_batch(x, v, ...)` |stem:[\lvert x_k\rvert R_{x_k}(v_k)] for all stem:[k] in one call (`v` may be one vector)
+|`map_vectors_by_reflections_batch(normals, scaling, v)` |the general batched similitude map: one reflection list per sample
+|===
+
+=== VV convolution
+
+`vv_convolve(x, h, dt=1.0, reference=0, *, method="auto", antipodal="skip")` evaluates Dalal's convolution (4.29f)
+
+[stem]
+++++
+y_k=\Delta t\sum_j |x_j|\,R_{x_j}\bigl(h_{k-j}\bigr)
+++++
+
+on the grid of `x`. `h` is the impulse response stem:[T\{e\,\delta\}], sampled from stem:[t=0]. The result is a
+`VVConvolution` holding `y`, `zero_count`, `antipodal_count` and the `method` used.
+
+The direct method costs stem:[O(TLn)]. The FFT method writes the sum as the matrix-sequence convolution
+stem:[\sum_j S_jh_{k-j}] with stem:[S_j=|x_j|M_j]. That is stem:[n^2] real scalar convolutions, costing
+stem:[O(n^2(T+L)\log(T+L))]. `method="auto"` uses FFTs when stem:[\min(T,L)>32] and stem:[TL>4096].
+
+`matrix_sequence_convolve(s, h, dt, method)` runs the same convolution for any similitude sequence: TOP-wise
+composites, user-chosen rotors, or the similarity matrices of NuGA similitudes. `vv_convolve_at(x, h, dt, indices)`
+evaluates single output samples.
+
+=== Planes and Fourier transforms
+
+A plane is an orthonormal pair stem:[(u,w)], read as stem:[z=x\cdot u+i\,x\cdot w]. Planes are passed as a
+`(P, 2, n)` array. A zero stem:[w] marks a line: the odd axis left over by the canonical planes when stem:[n] is odd.
+Every transform uses stem:[X(\omega)=\sum_k z(t_k)e^{-i\omega t_k}\Delta t], with stem:[t_k=t_0+k\Delta t].
+
+[cols="2,3"]
+|===
+|Function |Result
+
+|`canonical_planes(n)` |the canonical TOPs stem:[e_{2k-1}e_{2k}] of D25 (4.19)
+|`invariant_planes(bivector)` |the invariant planes and rates of a bivector (from `decompose_to_blades`)
+|`planar_components(x, planes=None)` |complex `(P, T)` components
+|`planar_spectra(x, dt, t0, omegas, planes=None)` |planar spectra (D25 (5.19)) at any frequencies
+|`planar_spectra_dft(x, dt, t0=0.0, planes=None)` |`(omegas, spectra)` on the DFT grid, by FFT
+|`planar_inverse_dft(spectra, dt, t0=0.0, planes=None, n=None)` |the exact inverse when the planes span stem:[\mathbb R^n]
+|`sandwich_fourier_transform(x, dt, t0, plane, omegas)` |D25 (5.1), stem:[\sum_k e^{\mathbf j\omega t_k/2}x_ke^{-\mathbf j\omega t_k/2}\Delta t], as vectors
+|===
+
+The sandwich rotates the in-plane part by stem:[-\omega t]. This follows the convention that
+stem:[e^{-\mathbf j\theta/2}ve^{\mathbf j\theta/2}] turns stem:[u] toward stem:[w], which is the sense of
+`space.rotation(plane, θ)`. The sandwich therefore equals stem:[u\,\mathrm{Re}\,Z+w\,\mathrm{Im}\,Z] plus the sum of
+the out-of-plane part.
+
+The same functions exist in NuGA-Rust (module `nuga::signals`, with JavaScript bindings `signals*` and the
+TypeScript namespace `Signals`) and in NuGA.NET (`NuGA.NET.QuadraticSpaces.Signals.VectorSignals`).
+
+
 == Validation suites
 
 `nuga.validations` holds the Python ports of the C# accuracy evaluators and validation classes. Each suite runs the same benchmarks as its C# counterpart (same reference formulas, error definitions, and contracts); the random streams come from NumPy, so individual numbers differ from the C# output, but the pass criterion is the same. Run a suite from the command line:
