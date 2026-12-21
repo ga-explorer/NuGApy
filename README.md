@@ -107,6 +107,157 @@ spaces:
   and the full conformal versor set: translations, rotations, scalings,
   inversions, reflections, and loxodromic maps.
 
+## Comparison with related multiplicative implementations
+
+NuGApy's core idea is a development of Chapter 5 of Daniel Fontijne's 2007 PhD
+thesis, *Efficient Implementation of Geometric Algebra*
+([pure.uva.nl](https://pure.uva.nl/ws/files/4375498/52687_fontijne.pdf)):
+represent blades and versors by their factors — a scalar plus an `n × k`
+matrix — so that storage is `O(n²)` and products cost `O(n³)`, with standard
+linear algebra (QR, SVD, eigendecomposition) as the engine. Besides NuGApy,
+only two other roughly similar implementations exist:
+[TbGAL](https://github.com/Prograf-UFF/TbGAL) and
+[GeometricAlgebra.jl](https://github.com/velexi-research/GeometricAlgebra.jl).
+This section compares all four.
+
+### At a glance
+
+| | Fontijne Ch. 5 | TbGAL | GeometricAlgebra.jl | NuGApy |
+|---|---|---|---|---|
+| Origin | 2007 PhD thesis, ch. 5 | 2020, *Adv. Appl. Cliff. Algebras* ([DOI](https://doi.org/10.1007/s00006-020-1053-1)) | 2022, Velexi Research (v0.1.1) | 2026, v0.5.0.dev0 |
+| Language | Java (Colt, a LAPACK port) | C++17 templates + optional Python front-end (Eigen) | Julia | Python (NumPy + SciPy) |
+| License | research prototype | GPL-3.0 | Apache-2.0 | MIT |
+| Metrics | products and duals in general metric `M`; versor simplification only in `R^{n,0}`, `R^{0,n}`, `R^{n−1,1}`, `R^{1,n−1}` | non-degenerate diagonal `(p, q)`; predefined Euclidean, projective, spacetime and conformal models | Euclidean only (no metric parameter exists in the package) | any symmetric `M`, possibly singular — five families, degenerate metrics included |
+| Blades | scalar + orthonormal factor matrix | `FactoredMultivector`, outer-product factored | orthonormal basis + signed volume | orthonormal frame + weight |
+| Versors | scalar + factor matrix + simplification admin | `FactoredMultivector`, geometric-product factored | none | similitude: scale + reflection-normal matrix |
+| Geometry layer | conformal model (one layout) | Euclidean, projective, spacetime, conformal models | none | affine subspaces, PGA (degenerate Galilean), CGA (canonical and Witt layouts) |
+| Numerics | LAPACK; error analysis left as future work | Eigen; one global tolerance | Julia `LinearAlgebra` | compensated, error-free kernels (`math.fma`); per-algorithm tolerances and costs |
+| High dimensions | tipping point over additive at ≈ 10-D | targets `n > 256` | no claim made | core pipeline validated to `n = 256` |
+
+### The foundation: Fontijne, Chapter 5 (2007)
+
+Chapter 5, *Implementation of Geometric Algebra on a Multiplicative Basis*,
+established the multiplicative method. A blade is a scalar magnitude plus an
+`n × k` matrix whose columns form an orthonormal factorization (in a Euclidean
+metric); a versor is a scalar plus a matrix of unit factors, carrying extra
+administration (`O`, `W`, `M_F`) for simplification. On this basis the chapter
+gave algorithms for the outer product, the join (via SVD) and the meet, the
+Euclidean and general-metric duals, the metric products (the left contraction
+through its adjoint relation with the outer product), blade-preserving
+addition, inverses, and outermorphisms; for the blade→versor conversion (the
+eigendecomposition of the metric Gram matrix `Fᵀ M F`); for factor-by-factor
+versor application through reflections; and — its hardest piece — the versor
+simplification algorithm implementing the geometric product, of proven cost
+`O(n³)` for diagonal metrics and `O(n⁴)` in general. The chapter proved the
+`O(n²)` storage and `O(n³)` time bounds that make the method scale, located
+the tipping point over additive implementations at around 10-D, and shipped as
+the Java prototype *Gallant*.
+
+The chapter also left open problems, stated plainly in its closing sections.
+Versor simplification works only in `R^{n,0}`, `R^{0,n}`, `R^{n−1,1}` and
+`R^{1,n−1}`; it fails in metrics such as `R^{4,2}`, where a versor can need
+more than `n` factors (the chapter's Eq. 5.19 example). Exponentials are
+limited to 2-blades with a scalar square, because arbitrary bivectors would
+require versor addition, "nor do we expect that there is an efficient
+algorithm for doing so". And the simplification algorithm was never given an
+error analysis.
+
+NuGApy keeps the chapter's representation and cost discipline — blades are
+orthonormal frames with weights, every algorithm carries its tolerance and its
+leading cost — but rebuilds the transformation machinery around the isometry
+group and its Lie algebra instead of versor factorization. A bivector is
+stored as its exactly skew-symmetric coefficient matrix `C` and acts through
+the isometry generator `L = C·M`; its exponential is the matrix exponential
+(with structured kernels for the diagonal and Witt metrics, and an overflow
+guard), and the principal logarithm is the inverse map. This route works in
+every metric family, degenerate ones included, and closes the two gaps the
+chapter could not: arbitrary bivectors are exponentiated, and their
+logarithms recovered, without versor addition or simplification. Similitude
+composition remains simple factor concatenation, with on-demand normalization
+and, in the identity component, the exp/log round trip as the reduced form.
+The numerics the chapter left unanalyzed are compensated and error-free, and
+are validated against double-double oracles.
+
+### The closest sibling: TbGAL (2020)
+
+TbGAL (Eduardo Vera Sousa and Leandro A. F. Fernandes,
+*Advances in Applied Clifford Algebras* 30(2):75, 2020,
+[DOI](https://doi.org/10.1007/s00006-020-1053-1)) is the closest sibling: a
+C++17 template library with an optional Boost.Python front-end that unifies
+blades and versors in one `FactoredMultivector` type — a scalar plus a factor
+matrix, tagged by the factoring product (outer for blades, geometric for
+versors). It is the one implementation that carries the chapter's hardest
+piece forward: its geometric product performs Fontijne-style versor
+simplification on the fly, maintaining the `M_F = Fᵀ M F` administration and
+the reciprocal frame, and its blade→versor conversion uses the same
+eigendecomposition of the metric Gram matrix (the chapter's Eq. 5.14
+machinery). It targets `n > 256` with worst-case `1 + n²` coefficients per
+blade or versor and `O(n³)` operations, is described in a published paper,
+and is benchmarked in the related ga-benchmark project.
+
+Relative to NuGApy its limits are: non-degenerate diagonal metrics only —
+arbitrary `(p, q)` signatures plus predefined models, of which its
+"projective" model is `R^{d+1}` with a *non-null* extra axis rather than the
+degenerate Galilean metric of PGA; no degenerate or general symmetric `M`; no
+meet or join in its documented operation set; no bivector exponentials or
+logarithms; general blade addition throws `NotSupportedError` (only scalar
+cases are handled); and the numerics are standard Eigen routines under one
+global tolerance. Development stopped in 2022.
+
+### The Julia package: GeometricAlgebra.jl (2022)
+
+GeometricAlgebra.jl (Velexi Research, v0.1.1, May 2022) is the only other
+multiplicative-representation package and, by its own account, the only
+multiplicative, numerically focused one in the Julia ecosystem. A `Blade` is
+an orthonormal basis plus a signed volume — Chapter 5's blade representation,
+restricted to the Euclidean metric: no metric parameter appears anywhere in
+the package, so all contractions, duals and projections are Euclidean. It
+provides the wedge product, the left contraction, duals with respect to a
+containing blade or the pseudoscalar, project/reject, inverses, and a
+geometric product of blades whose result is an additive blade-list
+`Multivector`; several multivector-level operations (the multivector ×
+multivector product, the general blade sum) remained unimplemented at v0.1.1.
+There are no versors, no transformations beyond project/reject, no
+exponentials or logarithms, and no meet or join. Development stopped in
+November 2022.
+
+### Capability matrix
+
+| Capability | Fontijne Ch. 5 (Gallant) | TbGAL | GeometricAlgebra.jl | NuGApy |
+|---|---|---|---|---|
+| Arbitrary symmetric metric `M` | products and duals in any `M`; simplification limited to four signatures | no — diagonal `(p, q)` only | no — Euclidean only | yes — any symmetric `M`, possibly singular |
+| Degenerate metrics | no (simplification fails for ≥ 2-dimensional null subspaces) | no | no | yes — canonical zeros, singular Sylvester, Galilean PGA |
+| Outer product | yes | yes | yes | yes, plus slerp and Karcher mean |
+| Metric products (contractions) | left contraction via dual of outer product; others derived | `lcont`, `rcont`, `hip`, `sp`, `dot` | left contraction (Euclidean) | metric contractions per family |
+| Dual | Euclidean and general-metric duals | `dual` / `undual` | w.r.t. a containing blade or the pseudoscalar (Euclidean) | dual / undual, plus Hodge data |
+| Join and meet | join by SVD; meet via the join relation | not in the documented operation set | not provided | join and meet, plus containment, distances, angles |
+| Blade addition | blade-preserving: same grade, meet of grade `k` or `k−1`; otherwise a blade list | scalar cases only; general case raises `NotSupportedError` | grade-1 pairs and pseudoscalars; general blade sum unimplemented at v0.1.1 | blade-preserving: same grade, parallel frames |
+| Versor representation | factor matrix + `O`, `W`, `M_F` admin | geometric-product factored | none | similitude: scale + reflection normals |
+| Versor composition (geometric product) | simplification, four signatures only | simplification updates, diagonal metrics | — (no versors) | factor concatenation + on-demand normalization; exp/log round trip in the identity component |
+| Versor application (sandwich) | factor-by-factor reflections | even/odd versors, rotors | — | `map_subspace` / `map_vector` / `map_bivector` / `map_similitude` |
+| Bivector exponential | 2-blades with scalar square only | not provided | not provided | arbitrary bivectors, any family — matrix exponential of `L = C·M` (structured kernels, overflow guard) |
+| Bivector / rotor logarithm | not provided (future work) | not provided | not provided | principal logarithm; Cayley transform |
+| Bivector eigenstructure | — | — | — | invariant and commuting subspaces, blade decomposition (all five families) |
+| Cross-metric infrastructure | — | predefined model spaces | — | Witt/Sylvester/bilinear converters; bit-for-bit cross-representation validation |
+| Numerical kernels | LAPACK via Colt; no error analysis | Eigen; one global tolerance | Julia `LinearAlgebra` | compensated, error-free (`math.fma`); per-algorithm tolerances |
+| Validation | benchmarks vs the additive MV implementation | unit tests (Google Test, GATL) | CI + Codecov | pytest + the full `nuga.validations` suite (ported C# evaluators, double-double oracles) |
+| Storage / time | `O(n²)`; `O(n³)` ops (geometric product `O(n⁴)` general, `O(n³)` diagonal) | `1 + n²` coefficients worst case; `O(n³)` ops | `O(n²)`; `O(n³)` products | `O(n²)`; `O(n³)` kernels; per-algorithm costs in the Math Guide |
+| Documentation | thesis chapter | README + AACA paper | Documenter docs | ≈50-page Math Guide + ≈82-page API Guide + tutorial notebook |
+
+### Where NuGApy stands
+
+Within this family, NuGApy is the only implementation that runs over
+arbitrary symmetric, possibly degenerate metrics; the only one that
+exponentiates arbitrary bivectors and recovers their principal logarithms;
+and the only one whose numerics are compensated, error-free, and validated
+against double-double oracles. Its limits, in the family's own terms: the
+general dense multivector exists only as an early skeleton (`nuga.clifford`),
+so the algebra's boundary is blade-preserving operations — the same boundary
+Chapter 5 argued for when it wrote that "only 'blade-preserving' addition
+should be allowed"; similitude composition concatenates factors rather than
+simplifying them, relying on on-demand normalization and the exp/log round
+trip for a reduced form in the identity component.
+
 ## Installation
 
 NuGApy requires **Python 3.13 or later** (the error-free kernels use
