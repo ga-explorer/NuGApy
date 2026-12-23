@@ -533,10 +533,20 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
             raise ValueError(f"Point dimension must be {n}.")
         return self._conformal_vector(p, 0.0)
 
-    def _center_from_cga_center(self, cga_center) -> np.ndarray:
-        """``EuclideanCoordinates(cgaCenter.ToVector()).Divide(cgaCenter.ToVector()[EoIndex])``."""
-        v = np.asarray(cga_center.to_vector(), dtype=float)
-        return self._euclidean_coordinates(v) / v[EO_INDEX]
+    _null_squared_norms = (1.0, 1.0)
+
+    def _from_null_coordinates(self, euclidean, weights, infinities) -> np.ndarray:
+        """Columns ``w·e_o + v + s·e_∞`` in the coordinates ``[e_o, -e_∞, v]``."""
+        n = self._dim - 2
+        m = np.zeros((self._dim, len(weights)))
+        m[EO_INDEX, :] = weights
+        m[NEG_EI_INDEX, :] = -infinities
+        m[EUCLIDEAN_OFFSET : EUCLIDEAN_OFFSET + n, :] = euclidean
+        return m
+
+    def _to_null_coordinates(self, basis) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        n = self._dim - 2
+        return basis[EUCLIDEAN_OFFSET : EUCLIDEAN_OFFSET + n, :], basis[EO_INDEX, :], -basis[NEG_EI_INDEX, :]
 
     def _euclidean_norm_of_vector(self, b) -> float:
         s = np.asarray(b.to_vector(), dtype=float)

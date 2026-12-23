@@ -669,6 +669,9 @@ class GrassmannSpace(BladeFactoryMixin, EigenspaceMixin):
 
     def get_reciprocal_frame(self, frame) -> np.ndarray:
         f = U.as_matrix(frame, self._dimensions)
+        x = la.reciprocal_frame(f, self._tolerances.rank)
+        if x is not None:
+            return x
         return f @ la.symmetric_pseudo_inverse(self.get_metric_gram_matrix(f), self._tolerances.rank)
 
     def check_column_grassmann_gram(self, basis, pseudo: bool) -> bool:

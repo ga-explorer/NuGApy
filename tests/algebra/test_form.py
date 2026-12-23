@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from nuga.clifford import QuadraticForm, Signature
-from nuga._clifford_tolerances import Tolerances
+from nuga.algebra import QuadraticForm, Signature
+from nuga.algebra import Tolerances
 from .conftest import random_symmetric_metric
 
 

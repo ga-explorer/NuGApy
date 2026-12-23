@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from nuga.clifford import QuadraticForm
+from nuga.algebra import QuadraticForm
 
 
 def random_symmetric_metric(rng: np.random.Generator, n: int) -> np.ndarray:

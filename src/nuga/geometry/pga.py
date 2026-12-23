@@ -9,7 +9,8 @@ import numpy as np
 from ..similitudes.canonical import CanonicalSimilitude
 from ..spaces.canonical import CanonicalQuadraticSpace
 from ..spaces.euclidean import EuclideanQuadraticSpace
-from ._vectors import DualQuaternion, angle as _angle, quaternion_rotation_matrix, vec
+from ._vectors import (DualQuaternion, angle as _angle, quaternion as as_quaternion, quaternion_rotation_matrix,
+                       rotation_translation, vec)
 
 
 def _axis_frame_3d(axis_direction, zero_tol: float):
@@ -351,14 +352,13 @@ class PGaGeometricSpace:
     def euclidean_rotation_from_quaternion_3d(self, quaternion) -> CanonicalSimilitude:
         if self._dim - 1 != 3:
             raise RuntimeError("This method is only valid for 3D Euclidean spaces.")
-        q = vec(quaternion, 4)
+        q = as_quaternion(quaternion)
         if float(np.linalg.norm(q)) < self.tolerances.zero:
             raise ValueError("Quaternion cannot be zero.")
         return self.euclidean_rotation(quaternion_rotation_matrix(q))
 
     def motor_from_dual_quaternion_3d(self, dual_quaternion: DualQuaternion) -> CanonicalSimilitude:
-        r = dual_quaternion.get_rotation()
-        t = dual_quaternion.get_translation()
+        r, t = rotation_translation(dual_quaternion)
         return self.translation(t).compose(self.euclidean_rotation_from_quaternion_3d(r))
 
     def point_reflection(self, euclidean_point) -> CanonicalSimilitude:

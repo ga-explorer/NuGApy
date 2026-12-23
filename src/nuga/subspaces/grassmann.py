@@ -11,8 +11,10 @@ import math
 from typing import TYPE_CHECKING, Iterable, Sequence
 
 import numpy as np
+import scipy.linalg as sla
 
 from ..kernels import linalg as la
+from ..kernels.determinants import DeterminantData, scaled_product
 from ..kernels import utils as U
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -25,16 +27,6 @@ if TYPE_CHECKING:  # pragma: no cover
 
 def _identity_of_order(k: int) -> np.ndarray:
     return np.eye(k) if k else np.zeros((0, 0))
-
-
-def _product_via_log(values: Sequence[float]) -> float:
-    """Product of positive values, falling back to logs on overflow/underflow."""
-    p = 1.0
-    for v in values:
-        p *= v
-    if math.isfinite(p) and p != 0.0:
-        return p
-    return U.cs_exp(sum(math.log(v) for v in values))
 
 
 def _determinant_sign(m: np.ndarray, zero_tolerance: float) -> int:
@@ -53,22 +45,51 @@ def _from_svd(u: np.ndarray, s: np.ndarray, vt: np.ndarray, weight: float, tol, 
         return np.zeros((n, 0)), 0.0
     basis = u[:, :rank].copy()
     orientation = _determinant_sign(vt[:rank, :rank], tol.zero)
-    return basis, weight * _product_via_log(significant) * orientation
+    return basis, DeterminantData.from_product([weight * orientation, *significant]).value
+
+
+def _positive_qr(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Thin QR with a non-negative diagonal of R."""
+    q, r = np.linalg.qr(a, mode="reduced")
+    signs = np.where(np.diag(r) < 0.0, -1.0, 1.0)
+    return q * signs, r * signs[:, None]
 
 
 def _orthonormalize_by_qr(a: np.ndarray, weight: float, tol):
-    n, k = a.shape
-    q, r = np.linalg.qr(a, mode="reduced")
-    signs = np.where(np.diag(r) < 0.0, -1.0, 1.0)
-    q = q * signs
-    r = r * signs[:, None]
-    diag = np.diag(r)
-    max_diag = float(np.max(diag)) if k else 0.0
-    threshold = max(max_diag * tol.rank, tol.rank)
-    if np.all(diag > threshold):
-        return q, weight * _product_via_log(diag.tolist())
+    """Orthonormal frame and weight of the wedge of the columns of ``a``.
+
+    The columns are scaled to lengths in [1/2, 1) by powers of two before the rank test, so columns of
+    very different lengths do not look dependent. The scaling is exact, and the lengths go back into
+    the weight. Only a frame that is still nearly dependent goes through the slower SVD.
+    """
+    n = a.shape[0]
+    norms = [U.safe_norm(a[:, j]) for j in range(a.shape[1])]
+    if all(x > tol.zero for x in norms):
+        exponents = np.array([math.frexp(x)[1] for x in norms])
+        q, r = _positive_qr(np.ldexp(a, -exponents))
+        diag = np.diag(r)
+        if np.all(diag > tol.rank):
+            volume = DeterminantData.from_product(diag.tolist())
+            volume = volume.times(DeterminantData(weight, int(np.sum(exponents))))
+            return q, volume.value
+    q, r = _positive_qr(a)
     ur, sr, vtr = np.linalg.svd(r)
     return _from_svd(q @ ur, sr, vtr, weight, tol, n)
+
+
+def _orthonormalize_image(mapped: np.ndarray, weight: float, floor: float):
+    """``(Q, weight')`` of the image of an orthonormal frame under a linear map, or ``None``.
+
+    The lengths of the mapped columns are results of the map, not a choice of the caller, so they are
+    compared with ``floor`` (rank tolerance times the size of the map) and not with each other.
+    """
+    if mapped.shape[1] > mapped.shape[0]:
+        return None
+    q, r = _positive_qr(mapped)
+    diag = np.diag(r)
+    if not np.all(diag > floor):
+        return None
+    return q, DeterminantData.from_product([weight, *diag.tolist()]).value
 
 
 def _orthonormalize_by_svd(a: np.ndarray, weight: float, tol):
@@ -97,34 +118,25 @@ def _initialize_basis(basis: np.ndarray, weight: float, assume_orthonormal: bool
     return float(w), b
 
 
-def weighted_determinant(w1: float, w2: float, det_sign: int, det_log_abs: float) -> float:
-    if w1 == 0.0 or w2 == 0.0 or det_sign == 0:
-        return 0.0
-    direct = w1 * w2 * det_sign * U.cs_exp(det_log_abs) if det_log_abs < 700 else math.inf
-    if math.isfinite(direct) and direct != 0.0:
-        return direct
-    total_sign = math.copysign(1.0, w1) * math.copysign(1.0, w2) * det_sign
-    return total_sign * U.cs_exp(math.log(abs(w1)) + math.log(abs(w2)) + det_log_abs)
+def weighted_determinant(w1: float, w2: float, det: DeterminantData) -> float:
+    """``w1 · w2 · det`` without overflow or underflow in between (C# ``WeightedDeterminant``)."""
+    return det.times(w1).times(w2).value
 
 
-def determinant_data(m: np.ndarray, zero_tolerance: float = 0.0) -> tuple[int, float, float]:
-    """``(sign, log|det|, det)`` of a square matrix (empty matrix: det = 1)."""
+def determinant_data(m: np.ndarray, zero_tolerance: float = 0.0) -> DeterminantData:
+    """Determinant of a square matrix (empty matrix: det = 1)."""
     if m.size == 0:
-        return 1, 0.0, 1.0
+        return DeterminantData(1.0)
     # A2: use zero_tolerance: a numerically singular matrix (rank test against the
     # tolerance-scaled largest diagonal) reports sign 0 instead of rounding noise.
     if zero_tolerance > 0.0:
         scale = float(np.max(np.abs(np.diag(m)))) if m.shape[0] else 0.0
         if not scale > 0.0:
-            return 1, 0.0, 1.0
+            return DeterminantData(1.0)
         _, s, _ = np.linalg.svd(m)
         if s.size and s[0] > 0.0 and s[-1] <= zero_tolerance * max(scale, 1.0) * s[0]:
-            return 0, -math.inf, 0.0
-    sign, log_abs = np.linalg.slogdet(m)
-    sign = int(sign)
-    if sign == 0 or not math.isfinite(log_abs):
-        return 0, -math.inf, 0.0
-    return sign, float(log_abs), sign * U.cs_exp(log_abs) if log_abs < 700 else sign * math.inf
+            return DeterminantData(0.0)
+    return DeterminantData.from_square_matrix(m)
 
 
 def robust_invert(m: np.ndarray, tol) -> np.ndarray:
@@ -308,8 +320,22 @@ class GrassmannSubspace:
         rel = float(self._relative_orientation_sign(other))
         return self.with_weight(self._weight + sgn * other._weight * rel)
 
-    def _from_linear_image(self, mapped_basis: np.ndarray, weight: float) -> "GrassmannSubspace":
+    def _from_linear_image(self, mapped_basis: np.ndarray, weight: float, map_norm: float) -> "GrassmannSubspace":
+        """Blade of the image of an orthonormal basis under a linear map of size ``map_norm``.
+
+        The image is the zero blade if the map loses a dimension: a column that adds no more than
+        ``rank · map_norm`` to the span of the columns before it is rounding noise.
+        """
         k = mapped_basis.shape[1]
+        if k == 0:
+            return self._space.subspace(mapped_basis, weight, assume_orthonormal=False)
+        if not np.all(np.isfinite(mapped_basis)):
+            raise ValueError("Basis vectors must be finite.")
+        image = _orthonormalize_image(mapped_basis, weight, self.tolerances.rank * map_norm)
+        if image is None:
+            return self._space.scalar_zero()
+        if math.isfinite(image[1]):
+            return self._new(image[0], image[1])
         result = self._space.subspace(mapped_basis, weight, assume_orthonormal=False)
         return result if result.subspace_dimensions == k else self._space.scalar_zero()
 
@@ -795,8 +821,8 @@ class GrassmannSubspace:
         if self is other:
             value = self._weight * self._weight
         else:
-            sign, log_abs, _ = determinant_data(self.get_cross_gram_matrix(other), self.tolerances.zero)
-            value = weighted_determinant(self._weight, other._weight, sign, log_abs)
+            det = determinant_data(self.get_cross_gram_matrix(other), self.tolerances.zero)
+            value = weighted_determinant(self._weight, other._weight, det)
         return -value if U.reverse_is_negative_of_grade(k) else value
 
     def symmetric_inner_product(self, other: "GrassmannSubspace") -> "GrassmannSubspace":
@@ -817,7 +843,7 @@ class GrassmannSubspace:
         significant = [float(x) for x in s if x > threshold]
         if len(significant) < ga:
             return self._space.scalar_zero()
-        magnitude = _product_via_log(significant)
+        magnitude = scaled_product(significant)
         local = vt[ga:gb, :].T
         vectors = subspace._basis @ local
         z = self.tolerances.zero
@@ -838,7 +864,7 @@ class GrassmannSubspace:
         significant = [float(x) for x in s if x > threshold]
         if len(significant) < gb:
             return self._space.scalar_zero()
-        magnitude = _product_via_log(significant)
+        magnitude = scaled_product(significant)
         local = u[:, gb:ga]
         vectors = self._basis @ local
         z = self.tolerances.zero
@@ -860,7 +886,7 @@ class GrassmannSubspace:
         n = self.space_dimensions
         if m.shape != (n, n):
             raise ValueError("Map matrix must be square and match the space dimensions.")
-        return self._from_linear_image(m @ self._basis, self._weight)
+        return self._from_linear_image(m @ self._basis, self._weight, float(np.linalg.norm(m)))
 
     def map_using_cga_musical_isomorphism(self) -> "GrassmannSubspace":
         return self
@@ -885,7 +911,7 @@ class GrassmannSubspace:
             return self._space.scalar_zero()
         b = self._basis.copy()
         b[:k, :] = 0.0
-        return self._from_linear_image(b, self._weight)
+        return self._from_linear_image(b, self._weight, 1.0)
 
     def zero_out_last_rows(self, k: int) -> "GrassmannSubspace":
         n, m = self.space_dimensions, self.subspace_dimensions
@@ -895,7 +921,7 @@ class GrassmannSubspace:
             return self._space.scalar_zero()
         b = self._basis.copy()
         b[n - k :, :] = 0.0
-        return self._from_linear_image(b, self._weight)
+        return self._from_linear_image(b, self._weight, 1.0)
 
     # -------------------------------------------------------------- projections
 
@@ -939,11 +965,12 @@ class GrassmannSubspace:
         return self._basis @ self.get_metric_cross_vector(v)
 
     def project_subspace(self, projected: "GrassmannSubspace") -> "GrassmannSubspace":
-        return self._from_linear_image(self.project_column_vectors(projected._basis), projected._weight)
+        p = self.project_column_vectors(projected._basis)
+        return self._from_linear_image(p, projected._weight, max(1.0, float(np.linalg.norm(p))))
 
     def reject_subspace(self, rejected: "GrassmannSubspace") -> "GrassmannSubspace":
         r = rejected._basis - self.project_column_vectors(rejected._basis)
-        return self._from_linear_image(r, rejected._weight)
+        return self._from_linear_image(r, rejected._weight, max(1.0, float(np.linalg.norm(r))))
 
     def reject_vector(self, vector) -> np.ndarray:
         v = U.as_vector(vector)
@@ -981,7 +1008,7 @@ class GrassmannSubspace:
         return 2.0 * self.project_column_vectors(c) - c
 
     def reflect_subspace(self, reflected: "GrassmannSubspace") -> "GrassmannSubspace":
-        return self._from_linear_image(self.reflect_column_vectors(reflected._basis), reflected._weight)
+        return self._from_linear_image(self.reflect_column_vectors(reflected._basis), reflected._weight, 0.0)
 
     def reflect_in_subspace(self, mirror: "GrassmannSubspace") -> "GrassmannSubspace":
         return mirror.reflect_subspace(self)
@@ -1143,8 +1170,7 @@ class GrassmannSubspace:
         if total_dim > n:
             return self._space.scalar_zero()
         combined = np.hstack([self._basis] + [o._basis for o in others])
-        result = self._space.subspace(combined, total_w, assume_orthonormal=False)
-        return self._space.scalar_zero() if result.subspace_dimensions != total_dim else result
+        return self._from_linear_image(combined, total_w, 1.0)
 
     def get_reciprocal_subspace(self) -> "GrassmannSubspace":
         if self._weight == 0.0:
@@ -1221,6 +1247,11 @@ class GrassmannSubspace:
         return self._space.vector(self._basis @ (x / xn), weight=1.0 / xn)
 
     def decompose(self, vector, subspace2: "GrassmannSubspace") -> tuple[np.ndarray, np.ndarray]:
+        """Split ``v`` into its parts in this subspace and in ``subspace2`` (oblique, not projections).
+
+        Works from one QR factorization ``[Q_A Q_B] = Z R`` of the frames. Forming the Gram matrix of the
+        combined frame instead would square its condition number when the subspaces are close.
+        """
         v = U.as_vector(vector)
         n = self.space_dimensions
         if v.shape[0] != n or subspace2.space_dimensions != n:
@@ -1233,15 +1264,19 @@ class GrassmannSubspace:
         if da == 0:
             return np.zeros(n), subspace2.project_vector(v)
         m = da + db
+        frame = np.hstack([self._basis, subspace2._basis])
         if m > n:
             raise RuntimeError("Cannot decompose vector: Subspaces intersect (not a Direct Sum).")
-        frame = np.hstack([self._basis, subspace2._basis])
-        u, s, vt = np.linalg.svd(frame, full_matrices=False)
-        if s.size < m or not s[m - 1] > self.tolerances.rank * max(1.0, s[0]):
+        s = np.linalg.svd(frame, compute_uv=False)
+        if not s[m - 1] > self.tolerances.rank * max(1.0, float(s[0])):
             raise RuntimeError("Cannot decompose vector: Subspaces intersect (not a Direct Sum).")
-        y = (u[:, :m].T @ v) / s[:m]
-        x = vt.T @ y
+        z, r = np.linalg.qr(frame, mode="reduced")
+        x = sla.solve_triangular(r, self._coordinates_in_orthonormal_frame(z, v))
         return self._basis @ x[:da], subspace2._basis @ x[da:]
+
+    def _coordinates_in_orthonormal_frame(self, z: np.ndarray, v: np.ndarray) -> np.ndarray:
+        """Coordinates of the metric-orthogonal projection of ``v`` on the span of ``z``."""
+        return z.T @ v
 
     def randomize_basis(self, rng: np.random.Generator, ignore_orientation: bool = False) -> "GrassmannSubspace":
         k = self.subspace_dimensions
@@ -1337,8 +1372,7 @@ class GrassmannSubspace:
     def get_volume_overlap(self, other: "GrassmannSubspace") -> float:
         if self.subspace_dimensions != other.subspace_dimensions:
             return 0.0
-        _, log_abs, _ = determinant_data(self._basis.T @ other._basis, self.tolerances.zero)
-        return U.cs_exp(log_abs)
+        return abs(determinant_data(self._basis.T @ other._basis, self.tolerances.zero).value)
 
     def get_frechet_variance(self, subspaces: Sequence["GrassmannSubspace"]) -> float:
         if not subspaces:
@@ -1358,7 +1392,7 @@ class GrassmannSubspace:
             return target
         ma = max(z, abs(self._weight))
         mb = max(z, abs(target._weight))
-        mag = U.cs_exp((1.0 - t) * math.log(ma) + t * math.log(mb))
+        mag = ma ** (1.0 - t) * mb**t
         if k == 0:
             sa, sb = np.sign(self._weight), np.sign(target._weight)
             sgn = sa if sa == sb else (sa if t < 0.5 else sb)
@@ -1434,8 +1468,8 @@ class GrassmannSubspace:
         if self.subspace_dimensions == 0:
             return np.zeros(self.space_dimensions)
         aug = np.column_stack([a @ self._basis, b])
-        _, _, vt = np.linalg.svd(aug)
-        last = vt[-1, :]
+        _, sv, vt = np.linalg.svd(aug)
+        last = la.refine_smallest_singular_vector(aug, sv, vt[-1, :])
         vz = last[: self.subspace_dimensions]
         vl = last[-1]
         if abs(vl) < self.tolerances.zero:
@@ -1547,8 +1581,7 @@ class GrassmannSubspace:
             elif k == 2:
                 det = sub[0, 0] * sub[1, 1] - sub[0, 1] * sub[1, 0]
             else:
-                sign, log_abs = np.linalg.slogdet(sub)
-                det = 0.0 if sign == 0 else float(sign) * U.cs_exp(log_abs)
+                det = DeterminantData.from_square_matrix(sub).value
             c = ws * det
             if abs(c) > tol:
                 out[comb] = float(c)

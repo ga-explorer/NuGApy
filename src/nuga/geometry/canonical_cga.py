@@ -16,7 +16,9 @@ from ..similitudes.canonical import CanonicalSimilitude
 from ..spaces.canonical import CanonicalQuadraticSpace
 from ..spaces.euclidean import EuclideanQuadraticSpace
 from ..subspaces.canonical import CanonicalSubspace
-from ._vectors import DualQuaternion, angle as _angle, quaternion_rotation_matrix, vec
+from . import _rounds
+from ._vectors import (DualQuaternion, angle as _angle, quaternion as as_quaternion, quaternion_rotation_matrix,
+                       rotation_translation, vec)
 from .cga_components import CanonicalCGaBladeComponents
 from .enums import CGaBladeEncoding, CGaBladeKind
 
@@ -248,9 +250,7 @@ class _CGaGeometricSpaceCore:
 
     def opns_tangent(self, center, attitude, weight: float = 1.0) -> CanonicalSubspace:
         """``p ∧ T_p[E]`` (Table 14.1: ``∞∧X ≠ 0``, ``∞⌋X ≠ 0``, ``X² = 0``)."""
-        col0, c = self._center_column(center)
-        m = np.column_stack([col0, self._translated_columns(c, attitude.basis_matrix)])
-        return self._space.subspace(m, attitude.weight * weight, assume_orthonormal=False)
+        return self.opns_round(center, attitude, 0.0, weight)
 
     def opns_real_round(self, euclidean_space_base: EuclideanQuadraticSpace, *points) -> CanonicalSubspace:
         attitude, center, radius = euclidean_space_base.get_subspace_sphere([vec(p) for p in points])
@@ -262,9 +262,28 @@ class _CGaGeometricSpaceCore:
 
     def opns_round(self, center, attitude, squared_radius: float, weight: float = 1.0) -> CanonicalSubspace:
         """``S ∧ T_c[E]`` with ``S = e_o + c + ½(|c|² + ρ²) e_∞``."""
-        col0, c = self._center_column(center, squared_radius)
-        m = np.column_stack([col0, self._translated_columns(c, attitude.basis_matrix)])
-        return self._space.subspace(m, weight * attitude.weight, assume_orthonormal=False)
+        if center is None or attitude is None:
+            raise ValueError("center/attitude")
+        c = vec(center)
+        if c.shape[0] != self._dim - 2:
+            raise ValueError(f"Center dimension must be {self._dim - 2}.")
+        euclidean, weights, infinities, factor = _rounds.create_basis(
+            c, attitude.basis_matrix, squared_radius, *self._null_squared_norms)
+        m = self._from_null_coordinates(euclidean, weights, infinities)
+        return self._space.subspace(m, factor * attitude.weight * weight, assume_orthonormal=True)
+
+    #: Euclidean squared norms of the coordinates of ``e_o`` and ``e_∞``.
+    _null_squared_norms = (0.5, 2.0)
+
+    def _from_null_coordinates(self, euclidean, weights, infinities) -> np.ndarray:
+        """Columns ``v + w·e_o + s·e_∞ = v + (s - w/2)·e₊ + (s + w/2)·e₋``."""
+        return np.vstack([euclidean, infinities - 0.5 * weights, infinities + 0.5 * weights])
+
+    def _to_null_coordinates(self, basis) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The Euclidean parts and the coefficients of ``e_o`` and ``e_∞`` of the columns."""
+        n = self._dim - 2
+        ep, em = basis[n, :], basis[n + 1, :]
+        return basis[:n, :], em - ep, 0.5 * (em + ep)
 
     # ------------------------------------------------------------------ IPNS encoders
     def ipns_direction(self, attitude, weight: float = 1.0) -> CanonicalSubspace:
@@ -939,8 +958,7 @@ class _CGaGeometricSpaceCore:
 
     def motor_from_dual_quaternion_3d(self, dual_quaternion: DualQuaternion) -> CanonicalSimilitude:
         self._check_dim(3, "This method is only valid for 3D Euclidean spaces.")
-        r = dual_quaternion.get_rotation()
-        t = dual_quaternion.get_translation()
+        r, t = rotation_translation(dual_quaternion)
         return self.translation(np.array([t[0], t[1], t[2]])).compose(self.euclidean_rotation_from_quaternion_3d(r))
 
     # PGA (CGA_0 subalgebra) versors
@@ -964,8 +982,7 @@ class _CGaGeometricSpaceCore:
 
     def pga_motor_from_dual_quaternion_3d(self, dual_quaternion: DualQuaternion) -> CanonicalSimilitude:
         self._check_dim(3, "This method is only valid for 3D Euclidean spaces.")   # A16
-        r = dual_quaternion.get_rotation()
-        t = dual_quaternion.get_translation()
+        r, t = rotation_translation(dual_quaternion)
         return self.pga_translation(t).compose(self.pga_euclidean_rotation_from_quaternion_3d(r))
 
     def pga_point_reflection(self, euclidean_point) -> CanonicalSimilitude:
@@ -1118,7 +1135,7 @@ class _CGaGeometricSpaceCore:
     def euclidean_rotation_from_quaternion_3d(self, quaternion) -> CanonicalSimilitude:
         """Axis and angle read from ``q`` (``θ = 2 atan2(|v|, w)``), then :meth:`euclidean_rotation_3d`."""
         self._check_dim(3, "This method is only valid for 3D Euclidean spaces.")
-        w, x, y, z = (float(t) for t in vec(quaternion, 4))
+        w, x, y, z = (float(t) for t in as_quaternion(quaternion))
         if not all(math.isfinite(t) for t in (w, x, y, z)):
             raise ValueError("Quaternion components must be finite.")
         v_norm = math.sqrt(x * x + y * y + z * z)
@@ -1134,10 +1151,16 @@ class _CGaGeometricSpaceCore:
         return self.euclidean_rotation_from_quaternion_3d(quaternion)
 
     # ------------------------------------------------------------------ classification
-    @staticmethod
-    def _is_null_blade(cga_blade) -> bool:
-        """``X² = 0`` through the scale-invariant rank test of the metric Gram matrix."""
-        return cga_blade.is_null()
+    def _is_null_blade(self, cga_blade) -> bool:
+        """``X² = 0`` test that separates tangents from rounds, for a blade with ``∞⌋X ≠ 0``.
+
+        True if ``|ρ²|`` is zero within rounding for the size ``N = 1 + |c|²`` of the blade:
+        ``|ρ²| <= min(zero·N², geometric·N)``. The rank of the metric Gram matrix is not enough, because its smallest
+        eigenvalue is about ``ρ²/N²``, below the rank tolerance for a round far from the origin.
+        """
+        center, squared_radius = self._decode_round(cga_blade)
+        size = 1.0 + float(center @ center)
+        return not abs(squared_radius) > size * min(self.tolerances.zero * size, self.tolerances.geometric)
 
     def is_direction(self, b) -> bool:
         return self._is_ei_wedge_zero(b) and self._is_ei_contraction_zero(b)
@@ -1303,11 +1326,6 @@ class _CGaGeometricSpaceCore:
     def _ipw(self) -> float:
         return self._space.inverse_pseudoscalar_weight()
 
-    def _center_from_cga_center(self, cga_center) -> np.ndarray:
-        """``cgaCenter.ToVector().TrimEnd(2).Divide(GetCGaVectorEoScalar())``."""
-        w = cga_center.get_cga_vector_eo_scalar()
-        return np.asarray(cga_center.to_vector(), dtype=float)[:-2] / w
-
     # ------------------------------------------------------------------ blade decoders
     def decode_opns_direction(self, b) -> CanonicalCGaBladeComponents:
         att = self.get_cga_euclidean_part(self._contract_eo(b))
@@ -1335,7 +1353,7 @@ class _CGaGeometricSpaceCore:
     def decode_opns_tangent(self, b) -> CanonicalCGaBladeComponents:
         c = self._contract_ei(b)
         att = self.get_cga_euclidean_part(c)
-        center = self._center_from_cga_center(b.ga_rcp(c.ga_inverse()))
+        center = self._decode_round(b, is_tangent=True)[0]
         return self._components.tangent_from_attitude(self, att, center)
 
     def decode_opns_hyper_sphere(self, b) -> CanonicalCGaBladeComponents:
@@ -1343,9 +1361,7 @@ class _CGaGeometricSpaceCore:
 
     def decode_opns_round(self, b) -> CanonicalCGaBladeComponents:
         c = self._contract_ei(b)
-        return self._components.round_from_attitude(
-            self, self.get_cga_euclidean_part(c), self._decode_round_center_core(b, c),
-            self._decode_round_squared_radius_core(b, c, False))
+        return self._components.round_from_attitude(self, self.get_cga_euclidean_part(c), *self._decode_round(b))
 
     def decode_opns_blade(self, b, probe_point=None) -> CanonicalCGaBladeComponents:
         kind = self.get_opns_blade_kind(b)
@@ -1386,7 +1402,7 @@ class _CGaGeometricSpaceCore:
         n = self.euclidean_space_base.dimensions
         sign = -1.0 if (n & 2) == 0 else 1.0
         normal = self.get_cga_euclidean_part(c.times(sign * self._ipw()))
-        center = self._center_from_cga_center(b.ga_rcp(c.ga_inverse()))
+        center = self._decode_round(b, is_tangent=True)[0]
         return self._components.tangent_from_normal(self, normal, center)
 
     def decode_ipns_round(self, b) -> CanonicalCGaBladeComponents:
@@ -1395,7 +1411,7 @@ class _CGaGeometricSpaceCore:
         sign = float((n & 2) - 1)
         normal = self.get_cga_euclidean_part(c.times(sign * self._ipw()))
         return self._components.round_from_normal(
-            self, normal, self._decode_round_center_core(b, c), self._decode_round_squared_radius_core(b, c, True))
+            self, normal, *self._decode_round(b, is_ipns=True))
 
     def decode_ipns_blade(self, b, probe_point=None) -> CanonicalCGaBladeComponents:
         kind = self.get_ipns_blade_kind(b)
@@ -1823,14 +1839,13 @@ class _CGaGeometricSpaceCore:
         return self._extract_euclidean_point(v, self._eo_coefficient(v))
 
     def decode_opns_tangent_center(self, b) -> np.ndarray:
-        c = self._contract_ei(b)
-        return self._center_from_cga_center(b.ga_rcp(c.ga_inverse()))
+        return self._decode_round(b, is_tangent=True)[0]
 
     def decode_opns_hyper_sphere_center(self, b) -> np.ndarray:
         return self.decode_ipns_hyper_sphere_center(b.ga_dual())
 
     def decode_opns_round_center(self, b) -> np.ndarray:
-        return self._decode_round_center_core(b, None)
+        return self._decode_round(b)[0]
 
     def decode_opns_blade_center(self, b, probe_point=None) -> np.ndarray:
         kind = self.get_opns_blade_kind(b)
@@ -1855,11 +1870,10 @@ class _CGaGeometricSpaceCore:
         return self._extract_euclidean_point(v, self._eo_coefficient(v))
 
     def decode_ipns_tangent_center(self, b) -> np.ndarray:
-        c = self._contract_ei(b)
-        return self._center_from_cga_center(b.ga_rcp(c.ga_inverse()))
+        return self._decode_round(b, is_tangent=True)[0]
 
     def decode_ipns_round_center(self, b) -> np.ndarray:
-        return self._decode_round_center_core(b, None)
+        return self._decode_round(b)[0]
 
     def decode_ipns_blade_center(self, b, probe_point=None) -> np.ndarray:
         kind = self.get_ipns_blade_kind(b)
@@ -1880,19 +1894,17 @@ class _CGaGeometricSpaceCore:
         return self.decode_ipns_hyper_sphere_center_and_squared_radius(b.ga_dual())
 
     def decode_opns_round_center_and_squared_radius(self, b):
-        c = self._contract_ei(b)
-        return CenterAndSquaredRadius(self._decode_round_center_core(b, c), self._decode_round_squared_radius_core(b, c, False))
+        return CenterAndSquaredRadius(*self._decode_round(b))
 
     def decode_ipns_round_center_and_squared_radius(self, b):
-        c = self._contract_ei(b)
-        return CenterAndSquaredRadius(self._decode_round_center_core(b, c), self._decode_round_squared_radius_core(b, c, True))
+        return CenterAndSquaredRadius(*self._decode_round(b, is_ipns=True))
 
     # ------------------------------------------------------------------ radii
     def decode_opns_hyper_sphere_squared_radius(self, b) -> float:
         return self.decode_ipns_hyper_sphere_squared_radius(b.ga_dual())
 
     def decode_opns_round_squared_radius(self, b) -> float:
-        return self._decode_round_squared_radius_core(b, self._contract_ei(b), False)
+        return self._decode_round(b)[1]
 
     def decode_opns_blade_squared_radius(self, b) -> float:
         kind = self.get_opns_blade_kind(b)
@@ -1903,7 +1915,7 @@ class _CGaGeometricSpaceCore:
         raise ValueError("Invalid or undefined OPNS subspace kind.")
 
     def decode_ipns_round_squared_radius(self, b) -> float:
-        return self._decode_round_squared_radius_core(b, self._contract_ei(b), True)
+        return self._decode_round(b, is_ipns=True)[1]
 
     def decode_ipns_blade_squared_radius(self, b) -> float:
         kind = self.get_ipns_blade_kind(b)
@@ -2017,11 +2029,11 @@ class _CGaGeometricSpaceCore:
 
     def opns_round_to_flat(self, b):
         c = self._contract_ei(b)
-        return self.opns_flat(self._decode_round_center_core(b, c), self.get_cga_euclidean_part(c))
+        return self.opns_flat(self._decode_round(b)[0], self.get_cga_euclidean_part(c))
 
     def opns_round_to_tangent(self, b):
         c = self._contract_ei(b)
-        return self.opns_tangent(self._decode_round_center_core(b, c), self.get_cga_euclidean_part(c))
+        return self.opns_tangent(self._decode_round(b)[0], self.get_cga_euclidean_part(c))
 
     def ipns_direction_to_flat(self, b, center):
         return self.ipns_flat(center, self.decode_ipns_direction(b).get_vga_attitude())
@@ -2057,11 +2069,11 @@ class _CGaGeometricSpaceCore:
 
     def ipns_round_to_flat(self, b):
         c = self._contract_ei(b)
-        return self.ipns_flat(self._decode_round_center_core(b, c), self._ipns_round_attitude_from_contraction(c))
+        return self.ipns_flat(self._decode_round(b)[0], self._ipns_round_attitude_from_contraction(c))
 
     def ipns_round_to_tangent(self, b):
         c = self._contract_ei(b)
-        return self.ipns_tangent(self._decode_round_center_core(b, c), self._ipns_round_attitude_from_contraction(c))
+        return self.ipns_tangent(self._decode_round(b)[0], self._ipns_round_attitude_from_contraction(c))
 
     # ------------------------------------------------------------------ normalization
     def _normalized(self, b, weight: float):
@@ -2178,17 +2190,6 @@ class _CGaGeometricSpaceCore:
         g = (n_dot_q - delta) / n_sq
         return np.array([q[i] - g * s[i] for i in range(n)])
 
-    @staticmethod
-    def _decode_round_squared_radius_core(b, c, is_ipns: bool) -> float:
-        """``ρ² = ±(-1)^k X² / (∞⌋X)²`` (+ OPNS, - IPNS)."""
-        c_sq = c.squared()
-        if not (abs(c_sq) > 0.0) or not math.isfinite(c_sq):
-            raise RuntimeError("Degenerate round: ∞⌋X vanishes.")
-        sign = -1.0 if b.grade % 2 == 1 else 1.0
-        if is_ipns:
-            sign = -sign
-        return sign * b.squared() / c_sq
-
     def _ipns_round_attitude_from_contraction(self, c):
         sign = float((self.euclidean_space_base.dimensions & 2) - 1)
         return self.get_cga_euclidean_part(c.times(sign * self._ipw())).ga_undual()
@@ -2264,15 +2265,13 @@ class _CGaGeometricSpaceCore:
         ok, _, _, sq_r = self._try_decode_ipns_hyper_sphere_core(np.asarray(b.to_vector(), dtype=float))
         return sq_r if ok else 0.0
 
-    def _decode_round_center_core(self, b, c=None) -> np.ndarray:
-        """Centre of a round or tangent as ``X ⌊ c⁻¹`` with ``c = -∞⌋X``."""
-        if c is None:
-            c = self._contract_ei(b)
-        cga_center = b.ga_rcp(c.ga_inverse())
-        if cga_center.subspace_dimensions != 1:
-            raise RuntimeError("Degenerate round: X ⌊ (∞⌋X)⁻¹ is not a vector.")
-        v = np.asarray(cga_center.to_vector(), dtype=float)
-        return self._extract_euclidean_point(v, self._eo_coefficient(v))
+    def _decode_round(self, b, is_ipns: bool = False, is_tangent: bool = False) -> tuple[np.ndarray, float]:
+        """Centre and squared radius of a round or tangent, both independent of the weight of the blade.
+
+        ``is_ipns`` changes only the sign of the squared radius. See :mod:`nuga.geometry._rounds`.
+        """
+        center, squared_radius = _rounds.decode(*self._to_null_coordinates(b.basis_matrix), is_tangent)
+        return center, -squared_radius if is_ipns else squared_radius
 
     def _extract_euclidean_point(self, v: np.ndarray, w: float) -> np.ndarray:
         if not self._is_origin_weight_significant(w, v):

@@ -18,17 +18,17 @@ Companion document: The NuGApy API Guide (system design and API reference).
 
 [abstract]
 .Abstract
-This document is the mathematical reference of NuGApy, a Python numerical library (imported as `nuga`) for computing with real quadratic spaces of arbitrary signature. A quadratic space of dimension stem:[n] is stem:[R^n] equipped with a symmetric, possibly singular metric matrix stem:[M]; the library realises Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, and Witt-layout metrics as special cases. The paper develops the underlying theory in full: the classification of metrics by Sylvester's law of inertia and the Witt reduction; the isometry group stem:[O(M)], its Lie algebra stem:[o(M)] of metric-skew generators, and the exponential image; blades as weighted subspace representatives, with their geometric algebra products, involutions, and duality; bivectors as skew coefficient matrices forming the Lie algebra of the isometry group; and similitudes as scaled versors, i.e. products of reflections. It then states every algorithm the library implements, with its numerical tolerances and its leading computational cost: real Schur spectral analysis with eigenvalue clustering, factorisation of isometries into reflections, closed-form and generic plane exponentials, logarithms of isometries with a degenerate radical, the exp-image test for indefinite metrics, determinant-scaled Newton iteration for optimal frame maps, metric Gram–Schmidt orthogonalisation, and the Sylvester and Witt coordinate reductions that turn each metric-specific computation into a conjugation of a canonical one. Compensated and error-free kernels are treated as first-class numerical objects. A final part builds Euclidean geometry on top of the quadratic spaces: projective geometric algebra (PGA) over the Galilean metric, conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces; it gives the encodings of points, flats, rounds, and tangents, their classification and decoding, and the versors of the conformal group. The companion NuGApy stem:[API] Guide documents the software system and its public classes.
+This document is the mathematical reference of NuGApy, a Python numerical library (imported as `nuga`) for computing with real quadratic spaces of arbitrary signature. A quadratic space of dimension stem:[n] is stem:[R^n] equipped with a symmetric, possibly singular metric matrix stem:[M]; the library realises Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, and Witt-layout metrics as special cases. The paper develops the underlying theory in full: the classification of metrics by Sylvester's law of inertia and the Witt reduction; the isometry group stem:[O(M)], its Lie algebra stem:[o(M)] of metric-skew generators, and the exponential image; blades as weighted subspace representatives, with their geometric algebra products, involutions, and duality; bivectors as skew coefficient matrices forming the Lie algebra of the isometry group; and similitudes as scaled versors, i.e. products of reflections. It then states every algorithm the library implements, with its numerical tolerances and its leading computational cost: real Schur spectral analysis with eigenvalue clustering, factorisation of isometries into reflections, closed-form and generic plane exponentials, logarithms of isometries with a degenerate radical, the exp-image test for indefinite metrics, determinant-scaled Newton iteration for optimal frame maps, metric Gram–Schmidt orthogonalisation, and the Sylvester and Witt coordinate reductions that turn each metric-specific computation into a conjugation of a canonical one. Compensated and error-free kernels are treated as first-class numerical objects. A final part builds Euclidean geometry on top of the quadratic spaces: projective geometric algebra (PGA) over the Galilean metric, conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces; it gives the encodings of points, flats, rounds, and tangents, their classification and decoding, and the versors of the conformal group. The last part covers full multivectors in any metric, symmetry classes of operators on vector-valued signals, and quaternions and dual quaternions. The companion NuGApy stem:[API] Guide documents the software system and its public classes.
 
 == Introduction: scope and notation
 
-NuGApy is a Python library for numerical geometric algebra over real quadratic spaces. It is imported as `nuga` and is a port of the C# NuGA quadratic-space subsystem and its geometry classes to NumPy and SciPy. This guide consolidates every mathematical object and every algorithm of the Python library into a single, self-contained technical report. It describes what the Python code computes; where the Python implementation differs from the C# original, this guide follows the Python code. The companion NuGApy stem:[API] Guide covers the package layout, the public class reference, and usage examples; this document deliberately omits stem:[API] detail and presents the material as mathematics, with algorithmic and computational analysis.
+NuGApy is a Python library for numerical geometric algebra over real quadratic spaces. It is imported as `nuga` and is a port of the C# library NuGA.NET to NumPy and SciPy. This guide consolidates every mathematical object and every algorithm of the Python library into a single, self-contained technical report. It describes what the Python code computes; where the Python implementation differs from the C# original, this guide follows the Python code. The companion NuGApy stem:[API] Guide covers the package layout, the public class reference, and usage examples; this document deliberately omits stem:[API] detail and presents the material as mathematics, with algorithmic and computational analysis.
 
 Throughout, stem:[V=R^n] is a real vector space with a symmetric, possibly singular metric matrix stem:[M\,\in R^{n\times n}]. The inner product, the radical, and the signature stem:[(p,q,r)] are defined in <<sec-foundations>>. Matrices act on column vectors. The Frobenius norm is stem:[\Vert \cdot \Vert_F], the machine epsilon is stem:[\varepsilon_{\mathrm{mach}}=2^{-52}], and stem:[\varepsilon_{\mathrm{zero}},\varepsilon_{\mathrm{geom}},\varepsilon_{\mathrm{eq}},\varepsilon_{\mathrm{rank}}] and stem:[\varepsilon_{\mathrm{conv}}] denote the members of the library's tolerance set (`nuga.tolerances.NumericalLinearAlgebraTolerances`: zero stem:[10^{-12}], geometric stem:[10^{-9}], equivalence stem:[10^{-10}], rank stem:[10^{-10}], and convergence stem:[10^{-13}] by default), which scale all numerical decisions.
 
-The numerical backend is NumPy and SciPy. Vectors and matrices are dense `float64` arrays; the decompositions are `numpy.linalg` (`eigh`, `svd`, `qr`, `det`) and `scipy.linalg` (`schur`, `expm`, `lu_factor`), with LAPACK's `trsen` for reordering a real Schur form. Project-internal kernels live in `nuga.kernels`: `kernels.linalg` re-implements the dense helpers the C# code took from its host library (real Schur form and reordering, skew-symmetric exponentials, the orthogonal logarithm through the real Schur form, pseudo-inverses, null spaces, Procrustes frame alignment, and Björck–Golub principal angles), `kernels.utils` holds the fixed-lane-order dot and Gram kernels, `kernels.accuracy` holds the error-free and compensated kernels, and `kernels.reflections` holds the reflection factorisation. Determinants are returned as `(sign, log_abs, value)` tuples, so their magnitude can be compared on a logarithmic scale without overflow. Angles are plain floats in radians, or `nuga.geometry.PolarAngle` in the geometry layer; 2D, 3D and 4D vectors are NumPy arrays; exact reference arithmetic in the validation code uses `fractions.Fraction`. Objects are immutable: every operation returns a new object.
+The numerical backend is NumPy and SciPy. Vectors and matrices are dense `float64` arrays; the decompositions are `numpy.linalg` (`eigh`, `svd`, `qr`, `det`) and `scipy.linalg` (`schur`, `expm`, `lu_factor`), with LAPACK's `trsen` for reordering a real Schur form. Project-internal kernels live in `nuga.kernels`: `kernels.linalg` re-implements the dense helpers the C# code took from its host library (real Schur form and reordering, skew-symmetric exponentials, pseudo-inverses, null spaces, Procrustes frame alignment, and Björck–Golub principal angles), `kernels.utils` holds the fixed-lane-order dot and Gram kernels, `kernels.accuracy` holds the error-free and compensated kernels, `kernels.reflections` holds the reflection factorisation, and `kernels.orthogonal` decomposes an orthogonal matrix into invariant planes with their angles and at most one reflection. Determinants are `kernels.determinants.DeterminantData` values: a mantissa with a separate power-of-two exponent, so products neither overflow nor lose digits. They still unpack as `(sign, log_abs, value)`. Angles are plain floats in radians, or `nuga.geometry.PolarAngle` in the geometry layer; 2D, 3D and 4D vectors are NumPy arrays; exact reference arithmetic in the validation code uses `fractions.Fraction`. Objects are immutable: every operation returns a new object.
 
-The material is organised as follows. <<sec-foundations>> develops the algebra of quadratic spaces: metric classification, isometry groups, metric-skew generators, bivectors, blades, reflections, rotations, exponentials, logarithms, frames, spectral theory, affine geometry, and the Sylvester and Witt reductions. <<sec-blades>> develops the blade layer: representation, geometric algebra products, involutions, duality, projections, principal angles, and interpolation on the Grassmannian. <<sec-bivectors>> develops the bivector layer: the Lie algebra structure, simple-blade tests, plane decomposition, and the six exponential methods, including the complete derivation of the plane exponential. <<sec-similitudes>> develops the similitude layer: versor algebra, the identity component and logarithm, the principal rotation angle, actions, and the compensated accuracy kernels. <<sec-algorithms>> states the shared numerical algorithms: spectral analysis, reflection factorisation, exponentials, the degenerate logarithm, the exp-image test, the Newton polar iteration, Gram–Schmidt, the metric decompositions, and the deterministic dot kernel. <<sec-complexity>> covers computational cost, memory, determinism, error behaviour, and random generation. <<sec-geometry>> builds Euclidean geometry on the quadratic spaces: projective geometric algebra, conformal geometric algebra in the canonical and Witt layouts, and affine subspaces. <<sec-validation>> collects the invariant identities that serve as a test suite for the mathematics.
+The material is organised as follows. <<sec-foundations>> develops the algebra of quadratic spaces: metric classification, isometry groups, metric-skew generators, bivectors, blades, reflections, rotations, exponentials, logarithms, frames, spectral theory, affine geometry, and the Sylvester and Witt reductions. <<sec-blades>> develops the blade layer: representation, geometric algebra products, involutions, duality, projections, principal angles, and interpolation on the Grassmannian. <<sec-bivectors>> develops the bivector layer: the Lie algebra structure, simple-blade tests, plane decomposition, and the six exponential methods, including the complete derivation of the plane exponential. <<sec-similitudes>> develops the similitude layer: versor algebra, the identity component and logarithm, the principal rotation angle, actions, and the compensated accuracy kernels. <<sec-algorithms>> states the shared numerical algorithms: spectral analysis, reflection factorisation, exponentials, the degenerate logarithm, the exp-image test, the Newton polar iteration, Gram–Schmidt, the metric decompositions, and the deterministic dot kernel. <<sec-complexity>> covers computational cost, memory, determinism, error behaviour, and random generation. <<sec-geometry>> builds Euclidean geometry on the quadratic spaces: projective geometric algebra, conformal geometric algebra in the canonical and Witt layouts, and affine subspaces. <<sec-multivectors>> covers full multivectors in a general metric, operators that commute with a symmetry group, and quaternions. <<sec-validation>> collects the invariant identities that serve as a test suite for the mathematics.
 
 [[sec-foundations]]
 == Foundations of numerical quadratic spaces
@@ -156,9 +156,9 @@ A frame is an stem:[n\,\times k] matrix stem:[F] whose columns are vectors. Its 
 G(F)=F^T\,M\,F,\qquad G_{ij}=\langle f_i,f_j\rangle_M.
 ++++
 
-The reciprocal frame is stem:[F^{\ast}=F(F^T\,M\,F)^{+}], where stem:[^{+}] is the Moore–Penrose pseudo-inverse, computed with a rank cut at stem:[\varepsilon_{\mathrm{rank}}]. On the span of stem:[F] it satisfies stem:[(F^{\ast})^T\,M\,F=I].
+The reciprocal frame is stem:[F^{\ast}=F(F^T\,M\,F)^{+}], where stem:[^{+}] is the Moore–Penrose pseudo-inverse, computed with a rank cut at stem:[\varepsilon_{\mathrm{rank}}]. On the span of stem:[F] it satisfies stem:[(F^{\ast})^T\,M\,F=I]. The Gram matrix stem:[F^T\,M\,F] squares the condition number of stem:[F], so a frame of full rank is factored first as stem:[F=QR], and the equal expression stem:[F^{\ast}=Q(Q^T\,M\,Q)^{-1}R^{-T}] is evaluated. The pseudo-inverse is used only when stem:[F] or stem:[Q^T\,M\,Q] is singular to the rank tolerance.
 
-The optimal frame isometry between frames stem:[A] and stem:[B] is the isometry stem:[Q\,\in O(M)] that makes stem:[Q\,A] closest to stem:[B]. The construction is stem:[X=B(A^{\ast})^T\,M], after which stem:[Q] is the metric polar factor of stem:[X]. The library computes it by a determinant-scaled Newton iteration (<<sec-newton>>). In the Euclidean case this is the orthogonal Procrustes solution, computed by stem:[SVD]. For a positive definite metric stem:[M=L\,L^T], the code maps frames into Euclidean coordinates by stem:[L], solves the Euclidean problem there, and maps back: stem:[R=L^{-1}\,R_{\mathrm{euc}}\,L], where stem:[R_{\mathrm{euc}}] is the Euclidean optimal rotation of stem:[L\,A] and stem:[L\,B].
+The optimal frame isometry between frames stem:[A] and stem:[B] is the isometry stem:[Q\,\in O(M)] that makes stem:[Q\,A] closest to stem:[B]. The construction is stem:[X=B(A^{\ast})^T\,M], after which stem:[Q] is the metric polar factor of stem:[X]. The library computes it by a determinant-scaled Newton iteration (<<sec-newton>>). In the Euclidean case this is the orthogonal Procrustes solution, computed by stem:[SVD] and refined by a Newton step on the residual stem:[B-Q\,A] when that residual is small, because the stem:[SVD] of the cross-covariance matrix loses accuracy with the square of the condition number of the frames. With weights stem:[w_i], the minimised sum is stem:[\sum_i w_i\,\Vert Q\,a_i-b_i\Vert^2]. For a positive definite metric stem:[M=L\,L^T], the code maps frames into Euclidean coordinates by stem:[L], solves the Euclidean problem there, and maps back: stem:[R=L^{-1}\,R_{\mathrm{euc}}\,L], where stem:[R_{\mathrm{euc}}] is the Euclidean optimal rotation of stem:[L\,A] and stem:[L\,B].
 
 [[sec-exp-image-intro]]
 === The exp-image of the isometry group
@@ -372,7 +372,7 @@ In a general metric the projection onto stem:[A] is
 P=Q\,G^{+}Q^T\,M,\qquad G=Q^T\,M\,Q,
 ++++
 
-where stem:[G^{+}] is the pseudo-inverse of the Gram matrix. Projection is idempotent, stem:[P^2=P], and self-adjoint with respect to stem:[M]. These two facts give the reflection formula: the reflection in stem:[A] is
+where stem:[G^{+}] is the pseudo-inverse of the Gram matrix. Projection is idempotent, stem:[P^2=P], and self-adjoint with respect to stem:[M]. In a degenerate diagonal metric, stem:[G] has an eigenvalue of order stem:[\sigma^2] when stem:[A] is at a small angle stem:[\sigma] to the radical, and stem:[G^{+}] would amplify rounding errors by stem:[1/\sigma^2]. The library then uses the stem:[SVD] of stem:[|M|^{1/2}Q], which amplifies them only by stem:[1/\sigma]. These two facts give the reflection formula: the reflection in stem:[A] is
 
 [stem]
 ++++
@@ -383,7 +383,7 @@ For a hyperplane with normal stem:[n], two explicit formulas are used: reflectio
 
 *Projecting and rejecting subspaces.* `project_subspace(b)` returns the blade with basis stem:[P_A\,Q_B] and the weight of stem:[B], the projection of stem:[B] onto stem:[A]; `reject_subspace(b)` returns the component of stem:[B] orthogonal to stem:[A].
 
-*Decomposition.* `decompose(v, b)` returns a pair stem:[(a,b)] with stem:[a\,\in A] and stem:[b\,\in B] such that stem:[a+b] is the (M-)orthogonal projection of stem:[v] onto stem:[A\,\oplus B]. In the Grassmann class the pair is the least-squares fit of stem:[v] by the stacked frame stem:[F=[Q_A\,Q_B\]], with the coefficients computed from the thin stem:[SVD] of stem:[F], so the normal-equation matrix stem:[F^T\,F] is never formed and its condition number is never squared. In the generic layer the coefficients instead solve the symmetric block system with the matrix assembled from the two Gram matrices and the cross-Gram matrix stem:[C=Q_A^T\,M\,Q_B], by eigendecomposition with the shared rank cut. Both layers decide from the combined frame stem:[[Q_A\,Q_B\]] whether stem:[A] and stem:[B] intersect: when its smallest singular value sits at rounding level (or when stem:[k_A+k_B] exceeds stem:[n]), the decomposition is not unique and the method is rejected.
+*Decomposition.* `decompose(v, b)` returns a pair stem:[(a,b)] with stem:[a\,\in A] and stem:[b\,\in B] such that stem:[a+b] is the (M-)orthogonal projection of stem:[v] onto stem:[A\,\oplus B]. The stacked frame is factored as stem:[F=[Q_A\,Q_B\]=ZR]. The coefficients stem:[x] follow from stem:[(Z^T\,M\,Z)y=Z^T\,M\,v] and stem:[R\,x=y], so the condition number of stem:[F] is never squared. For the identity metric, and when stem:[A\,\oplus B] is the whole space, stem:[y=Z^T\,v]. Both layers decide from the combined frame stem:[[Q_A\,Q_B\]] whether stem:[A] and stem:[B] intersect: when its smallest singular value sits at rounding level (or when stem:[k_A+k_B] exceeds stem:[n]), the decomposition is not unique and the method is rejected.
 
 *Maps applied to blades.* `map_using(t)` applies the linear map stem:[T] to the blade as an outermorphism: the basis becomes stem:[TQ] and the blade is re-orthonormalised with the construction of <<sec-blade-rep>>. `rotate_using(planes)` applies a sequence of rotation planes. `zero_out_first_rows(k)` and `zero_out_last_rows(k)` project onto coordinate subspaces. In all mapped cases, if the mapped basis loses rank, the result is the zero blade rather than a lower-grade blade.
 
@@ -431,7 +431,7 @@ The volume overlap is
 \text{overlap}(A,B)=|\det(Q_A^T\,Q_B)|=\prod_i\,\cos \theta_i,
 ++++
 
-computed through the logarithm of the cross-Gram determinant and then exponentiated. The Fréchet variance of a list is the mean of the squared chordal distances from this subspace to the list.
+computed from the cross-Gram determinant, which is held as a mantissa and a separate exponent until the end. The Fréchet variance of a list is the mean of the squared chordal distances from this subspace to the list.
 
 *Metric-aware angles.* The generic layer computes the normalised cross-Gram stem:[G_A^{-1/2}(Q_A^T\,M\,Q_B)G_B^{-1/2}] and takes its singular values. When both Gram matrices are definite with the same sign and the largest normalised singular value is at most stem:[1+\varepsilon_{\mathrm{eq}}] (the elliptic case), it builds an stem:[M]-orthonormal basis stem:[U] of the combined span stem:[S=\operatorname{span}(A)+\operatorname{span}(B)], truncated to the numerical rank with the fixed cut-off stem:[\sigma_1\,\cdot 10^{-13}], which turns the metric problem into a Euclidean one on stem:[S]; the angles are then computed from sines, so they stay accurate for every angle including stem:[\theta \approx 10^{-12}]. Otherwise the singular values are converted by arccos (and by arccosh for values above one, the hyperbolic case); in that branch a direction shared by the two subspaces has stem:[\sigma =1] exactly, but arccos of a value rounded near one returns noise of order stem:[\sqrt{\varepsilon}], so the number of shared directions is found separately from the rank of stem:[[Q_A,Q_B\]], and their angles are set to exactly zero.
 
@@ -499,7 +499,7 @@ For a general metric the second form uses stem:[\eta], which is why a Sylvester 
 
 *Quadratic blade invariant.* `quad_blade_norm_squared` returns stem:[2\langle B,B\rangle^2-\operatorname{tr}(L^4)]. For a Euclidean simple bivector stem:[C=w(uv^T-vu^T)] with orthonormal stem:[u,v], one has stem:[C^2=-w^2(uu^T+vv^T)], so stem:[\operatorname{tr}(C^4)=2w^4] and stem:[\langle B,B\rangle =w^2]. The invariant then vanishes, and <<sec-simple-blades>> uses this to test for simple blades.
 
-*Determinant and Pfaffian.* Determinant returns the determinant of stem:[C] as a log-sign pair, using the space's zero tolerance. Pfaffian returns stem:[\operatorname{Pf}(C)] by skew-symmetric Gaussian elimination with partial pivoting, also as a log-sign pair, and it satisfies stem:[\operatorname{Pf}(C)^2=\det C]. The elimination returns zero in odd dimensions. In the generic layer a pivot column whose largest entry is at or below the zero tolerance relative to stem:[\max |C|] is also treated as zero, so a rank-deficient bivector reports a zero Pfaffian independently of its coordinate system; the Grassmann and Euclidean classes instead apply the exact-zero pivot test (the Euclidean method hides the base-class one). For a bivector in dimension stem:[4,\operatorname{Pf}(C)] is the scalar of the wedge stem:[B\,\wedge B], so it vanishes exactly on simple bivectors in that dimension.
+*Determinant and Pfaffian.* Determinant returns the determinant of stem:[C] as a `DeterminantData` value, using the space's zero tolerance. Pfaffian returns stem:[\operatorname{Pf}(C)] by skew-symmetric Gaussian elimination with partial pivoting, also as a `DeterminantData` value, and it satisfies stem:[\operatorname{Pf}(C)^2=\det C]. The elimination returns zero in odd dimensions. In the generic layer a pivot column whose largest entry is at or below the zero tolerance relative to stem:[\max |C|] is also treated as zero, so a rank-deficient bivector reports a zero Pfaffian independently of its coordinate system; the Grassmann and Euclidean classes instead apply the exact-zero pivot test (the Euclidean method hides the base-class one). For a bivector in dimension stem:[4,\operatorname{Pf}(C)] is the scalar of the wedge stem:[B\,\wedge B], so it vanishes exactly on simple bivectors in that dimension.
 
 [[sec-lie-algebra]]
 === The Lie algebra
@@ -597,7 +597,8 @@ The routine ignores every coupling between diagonal blocks: its result reproduce
 In an indefinite metric the planes of stem:[C] are not automatically orthogonal in the metric, so the Euclidean Schur planes are not invariant planes of stem:[L=C\,M]. The canonical path therefore chooses its method as follows:
 
 * If the dimension is at most 3, or if the metric is definite (positive or negative), it uses the Euclidean planes directly: in dimension at most 3 every bivector is simple, and for a definite metric Euclidean orthogonality of the planes is metric orthogonality, so the Euclidean planes are invariant.
-* Otherwise it calls the metric-commuting decomposition. For a diagonal metric stem:[M=\operatorname{diag}(\eta)] it scales the columns of stem:[C] by stem:[\eta] to form stem:[L=C\,M] and sets stem:[S=L^2]. The numerical rank of each power stem:[S^k] is counted above stem:[64\,n\,\varepsilon \,\sigma_1(S)^k] to find the nilpotency index stem:[k], after which stem:[\ker S^k] and range stem:[S^k] split the space. Each invariant plane lies in one spectral block of stem:[S] on the range. The eigenvalues there are clustered at stem:[10^{-9}\,\sigma_1(S)], must be real to stem:[10^{-7}\,\sigma_1(S)], and the coupling between the kernel and range blocks must be at most stem:[10^{-8}\,\sigma_1(S)]. The spectral projectors of stem:[S] are not orthogonal, but they split stem:[C] into block parts that sum to stem:[C]. The null block, the kernel of stem:[S^k], is handled separately.
+* For a non-degenerate metric that is not definite, in dimension 4 and above, it uses a spectral decomposition that costs stem:[O(n^3)]. The generator stem:[L=C\,M] is metric-skew, so stem:[S=L^2] is self-adjoint in the metric and commutes with stem:[L]. A real Schur form separates the generalised kernel of stem:[S] from its range, and the generalised eigenspaces of different eigenvalues are orthogonal in the metric and invariant under stem:[L]. In an eigenspace with a real eigenvalue stem:[\mu \ne 0], every vector stem:[v] with stem:[\langle v,v\rangle \ne 0] spans an invariant plane stem:[(v,L\,v)], and the metric complement of that plane in the eigenspace is again invariant. This also splits repeated eigenvalues. A pair of complex eigenvalues, which is possible only for stem:[p,q\ge 2], has no decomposition into commuting real planes: the returned planes then sum to stem:[C] but do not commute, and a warning is issued (`NumericalAccuracyWarning`).
+* For degenerate metrics, and if the spectral decomposition fails, it calls the metric-commuting decomposition. For a diagonal metric stem:[M=\operatorname{diag}(\eta)] it scales the columns of stem:[C] by stem:[\eta] to form stem:[L=C\,M] and sets stem:[S=L^2]. The numerical rank of each power stem:[S^k] is counted above stem:[64\,n\,\varepsilon \,\sigma_1(S)^k] to find the nilpotency index stem:[k], after which stem:[\ker S^k] and range stem:[S^k] split the space. Each invariant plane lies in one spectral block of stem:[S] on the range. The eigenvalues there are clustered at stem:[10^{-9}\,\sigma_1(S)], must be real to stem:[10^{-7}\,\sigma_1(S)], and the coupling between the kernel and range blocks must be at most stem:[10^{-8}\,\sigma_1(S)]. The spectral projectors of stem:[S] are not orthogonal, but they split stem:[C] into block parts that sum to stem:[C]. The null block, the kernel of stem:[S^k], is handled separately.
 * Each spectral block stem:[proj\,C\,proj^T] must have rank 0 or 2 at stem:[10^{-9}\,\Vert C\Vert_F]; a rank-2 block contributes one plane read from its leading singular vectors, and any other rank rejects the decomposition. In the null block, a rank-2 block is again a single plane, while a mixed block is split through the Gram matrix of the coordinates of stem:[\operatorname{range}(C\,M)] in the stem:[M^{+}] metric (stem:[M^{+}] the pseudo-inverse that inverts every nonzero stem:[\eta_i] and zeroes the radical), diagonalised by Jacobi rotations; an eigenvalue of that Gram matrix at stem:[10^{-9}] of the largest in magnitude makes the recovery fail. Each plane is formed from a head vector and its partner, and it is re-orthonormalised by two Gram–Schmidt passes.
 * The remainder of stem:[C] after subtracting the recovered planes lies in stem:[\ker M]. The code requires that its norm, measured in the stem:[M]-scaled sense, be at most stem:[10^{-9}\,\Vert C\Vert_F], and then decomposes it with the Euclidean plane routine of <<sec-plane-decomposition>>, since every plane in stem:[\ker M] has a zero generator.
 * Planes whose weight is at most stem:[10^{-9}\,\Vert C\Vert_F] are dropped; the remaining planes must reproduce stem:[C] to within stem:[10^{-9}\,\Vert C\Vert_F]; and a final verification checks that each plane is invariant under stem:[L] and that the plane generators commute and have zero trace products, the invariance and commutation checks at stem:[10^{-8}] relative to stem:[\Vert L\Vert_F] and the trace check at stem:[10^{-8}] relative to stem:[\Vert L\Vert_F^2]. If any of these checks fails, the routine returns no result and the caller falls back to the Euclidean decomposition.
@@ -782,7 +783,14 @@ The first condition is the determinant condition. The second is the orthochronou
 
 *Scaled rotations.* A similitude is a scaled rotation when stem:[s] is finite and positive and stem:[R] is in the identity component; it is a rotation when stem:[s] equals one within the zero tolerance. A scaled rotation stem:[s\,R] with stem:[R\,\in SO(M)] is the case in which a bivector logarithm is defined.
 
-*Logarithm.* For a scaled rotation, the logarithm is stem:[L=\log R] with stem:[\exp(L)=R], computed from the rotor matrix. The result stem:[L] is the metric-skew generator of <<sec-coefficients>>, and it is wrapped as a bivector stem:[B] with stem:[L=C\,M]. The logarithm is undefined when stem:[s\,\le 0] or when stem:[R] lies outside the identity component. In NuGApy, the logarithm of an orthogonal matrix (definite metric) is read off its real Schur form (`kernels.linalg.log_of_orthogonal`), and the logarithm of a metric-orthogonal matrix in any other metric is SciPy's principal real `logm` followed by the projection onto metric-skew matrices.
+*Logarithm.* For a scaled rotation, the logarithm is stem:[L=\log R] with stem:[\exp(L)=R], computed from the rotor matrix. The result stem:[L] is the metric-skew generator of <<sec-coefficients>>, and it is wrapped as a bivector stem:[B] with stem:[L=C\,M]. Four methods are used, depending on the rotation:
+
+* *Near the identity,* the metric-skew part stem:[S=(R-R^{-1})/2] equals stem:[\sinh L], so stem:[L=\operatorname{asinh}(S)=S-S^3/6+3S^5/40-\cdots]. The error is relative to stem:[L], and not to stem:[R].
+* *For other orthogonal matrices,* the invariant planes stem:[(u_k,v_k)] and their angles stem:[\theta_k] give stem:[L=\sum_k\,\theta_k(v_k\,u_k^T-u_k\,v_k^T)] (`kernels.orthogonal`). A pair of eigenvalues stem:[-1] is a plane with stem:[\theta =\pi], so angles near stem:[\pi] need no special treatment.
+* *For indefinite metrics in dimension 2 or 3,* a proper isometry moves only the vectors of one plane, so stem:[L] is a multiple of stem:[S], with the factor stem:[\operatorname{acosh}(c)/\sqrt{(c^2-1)}] where stem:[2c] is the trace of stem:[R] in that plane.
+* *For all other isometries,* stem:[L] is SciPy's principal real `logm` followed by the projection onto metric-skew matrices. For large boosts its error grows with the square of the norm of stem:[R].
+
+The logarithm is undefined when stem:[s\,\le 0] or when stem:[R] lies outside the identity component.
 
 *Existence of a real logarithm.* For a definite metric, every scaled rotation has one: the exponential maps stem:[o(M)] onto stem:[SO(M)]. For any other metric, the library computes stem:[L], exponentiates it again, and compares the result with stem:[R], accepting when
 
@@ -1304,7 +1312,7 @@ Let stem:[n] be the dimension and stem:[K] the number of Taylor terms.
 
 |Real Schur of stem:[C] |stem:[O(n^3)] |Schur form.
 
-|Canonical commuting decomposition |stem:[O(n^3)] per power of stem:[S] |Powers of stem:[S=L^2] and projectors.
+|Canonical commuting decomposition |stem:[O(n^3)] for a non-degenerate metric, stem:[O(n^3)] per power of stem:[S] otherwise |Spectral decomposition of stem:[S=L^2]; powers of stem:[S] and projectors.
 
 |Closed-form exponential (matrix) |stem:[O(n^2)] per plane, stem:[O(r\,n^2)] total |Rank-two updates.
 
@@ -1387,7 +1395,7 @@ Results depend on the NumPy/SciPy LAPACK backend and the platform only through t
 
 *Orthonormality.* The stored basis is orthonormal to the rounding level of the stem:[QR] or stem:[SVD] that produced it. Operations that build a new basis, such as join, meet, mapping, and the wedge product, do this again. Repeated operations therefore accumulate rounding, and long chains should re-orthonormalise.
 
-*Weights.* The weight carries the volume, so it can overflow or underflow when many factors are multiplied. The constructor and the contraction use logarithms for the products of singular values and diagonal entries. The weight itself is an ordinary double.
+*Weights.* The weight carries the volume, so it can overflow or underflow when many factors are multiplied. The constructor and the contraction use `DeterminantData` products, which keep the exponent separately, for the singular values and diagonal entries. This cannot overflow in between, and unlike a sum of logarithms it does not lose digits when the product is large or small. The weight itself is an ordinary double.
 
 *Near-degeneracy.* The rank thresholds are relative. A blade whose smallest singular value is just above the threshold is kept, although it is numerically nearly degenerate; its determinants and inverses are then large and inaccurate, and the null-blade predicate and the Gram rank should be checked before inverses are taken.
 
@@ -1502,23 +1510,16 @@ All decoders use the contractions with stem:[-e_\infty] and stem:[-e_o], written
 
 *Attitude.* The Euclidean attitude is the Euclidean part (the first stem:[n] rows in the canonical layout, rows 2 to stem:[n+1] in the Witt layout, re-orthonormalised) of stem:[\infty\rfloor X] for rounds and tangents, of stem:[o\rfloor(\infty\rfloor X)] for flats, and of stem:[o\rfloor X] for directions, negated when the contracted blade has odd grade. `+decode_*_vga_attitude+` returns this Euclidean blade, `+decode_*_cga_attitude+` returns the conformal blade before projection, and `+decode_*_vga_normal+` and `+decode_*_cga_normal+` return their duals.
 
-*Centre of a round or tangent.* With stem:[C=\infty\rfloor X], the conformal centre is the vector
+*Centre and squared radius of a round or tangent.* The centre is recovered from the span of the blade (`geometry._rounds`). Every vector of the span is stem:[w\,e_o+v+s\,e_\infty] with a Euclidean part stem:[v]. The span has stem:[k-1] directions stem:[d_i+\delta_i\,e_\infty] without an stem:[e_o] component, and one direction stem:[P] with weight stem:[w\,\ne 0]. With stem:[p=v/w] for stem:[P], the centre stem:[c] is the point for which stem:[c\,\cdot d_i=\delta_i] and stem:[c-p\,\in \operatorname{span}(d_i)]. The squared radius is
 
 [stem]
 ++++
-X\lfloor C^{-1} ,
+\rho^2=\pm\left(\Vert c-p\Vert^2-\frac{\langle P,P\rangle_M}{w^2}\right),
 ++++
 
-a multiple of the conformal point of the centre (for a tangent, of its point of contact). The Euclidean centre is its Euclidean part divided by its stem:[e_o] coefficient. The decoder raises `RuntimeError` if the result is not a vector or if the stem:[e_o] coefficient is below stem:[64\,\varepsilon_{\mathrm{mach}}] times the largest coordinate, which means the element is a direction with no centre.
+with the plus sign for OPNS (direct) and the minus sign for IPNS (dual) rounds. In exact arithmetic the centre is the Euclidean part of stem:[X\lfloor C^{-1}] with stem:[C=\infty\rfloor X], divided by its stem:[e_o] coefficient, and stem:[\rho^2] is stem:[\pm X^2/(\infty\rfloor X)^2] up to the sign of the grade. Imaginary rounds have stem:[\rho^2<0]. `decode_opns_round_center_and_squared_radius` and its IPNS counterpart return both as the named tuple `CenterAndSquaredRadius(center, squared_radius)`. An element without an stem:[e_o] component is a direction and has no centre; the decoder then raises `RuntimeError`.
 
-*Squared radius.* For a round of grade stem:[k],
-
-[stem]
-++++
-\rho^2=\pm(-1)^k\,\frac{X^2}{(\infty\rfloor X)^2},
-++++
-
-with the plus sign for OPNS and the minus sign for IPNS. The decoder raises `RuntimeError` when stem:[(\infty\rfloor X)^2] is zero or not finite. Imaginary rounds have stem:[\rho^2<0]. `decode_opns_round_center_and_squared_radius` and its IPNS counterpart share the contraction and return the named tuple `CenterAndSquaredRadius(center, squared_radius)`.
+The accuracy far from the origin depends on the basis of the blade. When all basis vectors have an stem:[e_o] component, rounding errors stem:[\varepsilon] in their coefficients become errors of about stem:[\varepsilon\,\Vert c\Vert^2] relative to stem:[c]. The encoders therefore build a basis in which one vector carries the whole weight and is as short as possible, so this error does not appear. An attitude that is almost orthogonal to the centre still amplifies the error by up to stem:[\Vert c\Vert/4], because the basis is stored in orthonormal form.
 
 *Hyperspheres.* A dual hypersphere stem:[\sigma=w(c+e_o+\beta e_\infty)] is decoded coordinate-wise: stem:[w] is the stem:[e_o] coefficient, stem:[c=\sigma_E/w], and stem:[\rho^2=\Vert c\Vert^2-2\beta]. In canonical coordinates stem:[w=\sigma_--\sigma_{+}] and stem:[\rho^2=\Vert c\Vert^2-(\sigma_{+}+\sigma_{-})/w]. OPNS hyperspheres are decoded through their dual.
 
@@ -1600,6 +1601,77 @@ Because stem:[e_0] is null, a reflection in stem:[n+\delta e_0] is a Euclidean r
 * `create_from_points(metric, points, k)` is affine principal component analysis: the origin is the centroid and stem:[L] is spanned by the leading stem:[k] left singular vectors of the centred points (<<sec-affine>>).
 
 
+[[sec-multivectors]]
+== Full multivectors, symmetry classes, and rigid motions
+
+The previous sections represent blades by frames and versors by lists of reflection normals. This section covers three additions that need other representations: sums of blades of any grades (`nuga.algebra`), operators on vector-valued signals that commute with a symmetry group (`nuga.symmetry`), and the rotations and rigid motions of three-dimensional space (`nuga.linalg`).
+
+[[sec-mv-representation]]
+=== Multivectors in a general metric
+
+A multivector is a sum stem:[X=\sum_S x_S\,e_S] over subsets stem:[S=\{i_1<\cdots<i_k\}] of the basis indices, with stem:[e_S=e_{i_1}\wedge \cdots \wedge e_{i_k}]. Only the non-zero coefficients are stored, so the number of basis vectors is not limited. The coefficients refer to the *outer-product basis*, also when the basis vectors are not orthogonal. They are therefore the stem:[k\times k] minors of a frame for a blade, and the entries stem:[C_{ij}], stem:[i<j], for a bivector, in the coordinates of the space.
+
+*Diagonal metric.* For stem:[M=\operatorname{diag}(m_0,m_1,\ldots)] the geometric product of two basis blades is one basis blade,
+
+[stem]
+++++
+e_S\,e_T=\sigma(S,T)\Bigl(\prod_{i\in S\cap T}m_i\Bigr)e_{S\,\triangle\,T},\qquad \sigma(S,T)=(-1)^{\#\{(i,j)\in S\times T:\,i>j\}}.
+++++
+
+*General metric.* For any symmetric stem:[M], also singular, the product follows from the action of one vector,
+
+[stem]
+++++
+e_i\,X=e_i\wedge X+e_i\rfloor X,\qquad e_i\rfloor(a_1\wedge \cdots \wedge a_k)=\sum_{j=1}^k(-1)^{j-1}\langle e_i,a_j\rangle_M\;a_1\wedge \cdots \widehat{a_j}\cdots \wedge a_k,
+++++
+
+applied to the factors of a basis blade one after the other. In the Witt layout, for example, the null pair with stem:[\langle e_0,e_1\rangle=1] gives stem:[e_0\,e_1=1+e_0\wedge e_1]. No change of basis is needed, so no accuracy is lost to the condition number of a diagonalising map. The other products keep the grades stem:[a+b] (outer), stem:[b-a] (left contraction), stem:[a-b] (right contraction), stem:[0] (scalar), and stem:[|a-b|] (fat dot) of the geometric product of a grade stem:[a] and a grade stem:[b] part. A product of two multivectors with stem:[N_1] and stem:[N_2] terms costs stem:[N_1N_2] basis products.
+
+*Versors.* A versor stem:[V=n_1\,n_2\cdots n_m] of invertible vectors acts by the twisted sandwich stem:[x\mapsto V\,\hat{x}\,V^{-1}], where the hat is the grade involution. This is the product of the reflections stem:[H(n_1)\,H(n_2)\cdots H(n_m)] of <<sec-reflections>>, so a similitude and its versor describe the same map; the scale of the similitude is stored separately. With the generator stem:[L=C\,M] of a bivector stem:[B], the map stem:[x\mapsto R\,x\,\tilde{R}] with stem:[R=\exp(B/2)] equals stem:[\exp(L)].
+
+*Inverse.* If stem:[X\,\tilde{X}] is a non-zero scalar, which holds for versors and blades, then stem:[X^{-1}=\tilde{X}/(X\,\tilde{X})]. Any other multivector is inverted by solving the linear system stem:[X\,Y=1] for the stem:[2^m] coefficients of stem:[Y], where stem:[m\le 12] is the number of basis vectors in use, with one step of iterative refinement. The element is reported as singular when the smallest singular value of the system is at rounding level.
+
+*Exponential.* If stem:[X^2] is a scalar stem:[s], then stem:[\exp X=c+\tfrac{\sinh\sqrt{s}}{\sqrt{s}}X] with stem:[c=\cosh\sqrt{s}] for stem:[s>0], the corresponding circular functions of stem:[\sqrt{-s}] for stem:[s<0], and stem:[1+X] for stem:[s=0]. Otherwise the Taylor series is applied to stem:[X/2^m] with norm at most stem:[1/2], followed by stem:[m] squarings.
+
+[[sec-symmetry-classes]]
+=== Operators that commute with a symmetry group
+
+Let a compact group stem:[G] act on stem:[\mathbb R^D] by orthogonal matrices. The *operator class* stem:[\mathcal A(G)] is the algebra of all real matrices that commute with every stem:[g\in G].
+
+*Structure.* The space splits into irreducible pieces. If the piece stem:[i] occurs stem:[m_i] times and has the division algebra stem:[\mathbb D_i\in\{\mathbb R,\mathbb C,\mathbb H\}], then
+
+[stem]
+++++
+\mathcal A(G)\cong \bigoplus_i M_{m_i}(\mathbb D_i),\qquad \dim\mathcal A(G)=\sum_i m_i^2\,\dim_{\mathbb R}\mathbb D_i .
+++++
+
+So an operator of the class is given by one small matrix over stem:[\mathbb D_i] for each type of piece: its transfer object.
+
+*Projection.* The group average is the orthogonal projection (in the Frobenius inner product) on the class, and it gives a relative distance:
+
+[stem]
+++++
+\mathcal P_G(A)=\int_G g\,A\,g^{-1}\,dg,\qquad \rho_G(A)=\frac{\Vert A-\mathcal P_G(A)\Vert_F}{\Vert A\Vert_F}\in[0,1].
+++++
+
+*Transforms.* The transform of a class is the change to the irreducible pieces. For cyclic shifts of stem:[n] channels these are the balanced sets stem:[(s_k)_i=e^{j2\pi ik/n}/\sqrt n] (symmetrical components), and an operator of the class is a circulant with stem:[Z\,s_k=\lambda_k\,s_k]. If the operator also commutes with time shifts, it is a convolution stem:[y(t)=\sum_s h(s)\,x(t-s)] whose transfer matrices stem:[\hat H(m)] are circulant, and the transform is the two-dimensional DFT over channels and time.
+
+*The DFT as a rotation.* The unitary DFT stem:[F] of length stem:[N] is stem:[\exp(jK)] with stem:[K=\tfrac{\pi}{4}(I+R-2H)], where stem:[H] is the Hartley matrix and stem:[R] the index reversal. On stem:[(\operatorname{Re}x,\operatorname{Im}x)] it is therefore the rotation generated by a bivector, and its powers stem:[F^t=\exp(jtK)] are a one-parameter group from the identity to the DFT.
+
+*Polarization.* A complex vector stem:[z=a+jb\in\mathbb C^n] describes the ellipse stem:[\operatorname{Re}(z\,e^{j\theta})] in the plane of stem:[a] and stem:[b]. With an orthonormal basis stem:[(p,q)] of that plane and stem:[e_\pm=(p\pm jq)/\sqrt2] it splits as stem:[z=\alpha\,e_{+}+\beta\,e_{-}], two circles with opposite senses. The semi-axes are stem:[(|\alpha|\pm|\beta|)/\sqrt2] in magnitude. The code computes the minor axis as the area stem:[\Vert a\wedge b\Vert] divided by the major axis, because the difference loses all digits for a nearly linear ellipse.
+
+*Passivity.* An operator is passive when stem:[\tfrac12(A+A^T)\succeq0]. With the margin stem:[\mu=\lambda_{\min}] of the symmetric part of stem:[\mathcal P_G(A)], which can be read from the small transfer matrices, stem:[A] is strictly passive whenever stem:[\Vert A-\mathcal P_G(A)\Vert_2<\mu].
+
+[[sec-quaternions]]
+=== Quaternions and dual quaternions
+
+*Quaternions.* The unit quaternion stem:[q=w+x\,i+y\,j+z\,k] with stem:[w=\cos(\theta/2)] and stem:[(x,y,z)=-\sin(\theta/2)\,n] stands for the right-handed rotation by stem:[\theta] about stem:[n]. It has the components of the rotor stem:[\cos(\theta/2)-\sin(\theta/2)\,I_3\,n] of the Euclidean algebra, so it acts by the same sandwich. stem:[q] and stem:[-q] give the same rotation. Interpolation at constant speed is stem:[q(t)=\cos(t\omega)\,q_0+\sin(t\omega)\,\hat p], where stem:[\hat p] is the unit vector along the part stem:[p] of stem:[q_1-q_0] orthogonal to stem:[q_0], and stem:[\omega=\operatorname{atan2}(\Vert p\Vert,q_0\cdot q_1)]. This stays accurate for small angles.
+
+*Dual quaternions.* A dual quaternion stem:[Q=q_r+\varepsilon\,q_d] has two quaternion parts and stem:[\varepsilon^2=0]. A rigid motion has stem:[|q_r|=1] and stem:[q_r\cdot q_d=0]. By Chasles' theorem every rigid motion is a screw: a rotation by stem:[\theta] about a line together with a translation stem:[h\,\theta] along it, with the pitch stem:[h]. The logarithm of stem:[Q] holds the axis, the angle and the translation, and stem:[Q^t=\exp(t\log Q)] is the screw motion at constant speed. The interpolation from stem:[Q_0] to stem:[Q_1] is stem:[Q_0\,(Q_0^{-1}\,Q_1)^t].
+
+*Factored maps.* An orthogonal matrix of stem:[\mathbb R^n] is a product of rotations in at most stem:[n/2] orthogonal planes and at most one reflection, and also a product of at most stem:[n] reflections (Cartan–Dieudonné). Both factorisations come from the invariant planes of the matrix (`kernels.orthogonal`): each plane gives two reflections. The number of reflections is the rank of stem:[I-R], which is the smallest possible number.
+
+
 [[sec-validation]]
 == Validation: invariants that serve as tests
 
@@ -1661,7 +1733,7 @@ The following identities hold for the mathematics above. Each one can be checked
 
 |Reflection of a bivector preserves its norm |equality |The reflection is an isometry.
 
-|stem:[\operatorname{Pf}(C)^2=\det C] (dimension 4) |equality in log-sign form |Pfaffian identity.
+|stem:[\operatorname{Pf}(C)^2=\det C] (dimension 4) |equality as `DeterminantData` |Pfaffian identity.
 
 |Simple blade: stem:[C^3=-(1/2)\Vert C\Vert_F^2\,C] |stem:[\approx 0] residual |Rank-2 identity of <<sec-simple-blades>>.
 
@@ -1802,9 +1874,15 @@ A seeded test harness draws random isometries and generators for each metric fam
 
 |Cayley transform |stem:[R=(I+L)^{-1}(I-L)].
 
+|Multivector |A sum of terms of any grades.
+
+|stem:[\mathcal A(G)] |The operators that commute with the group stem:[G] (its commutant).
+
+|stem:[\rho_G(A)] |Relative distance of stem:[A] from stem:[\mathcal A(G)].
+
 |Arnoldi approximation |Krylov approximation of stem:[\exp(tL)v].
 |===
 
 == Conclusion
 
-This guide has consolidated the complete mathematical specification of NuGApy, the Python quadratic-space and geometry library: the classification of metrics by signature and layout; the group-theoretic structure of isometries, their Lie algebra of metric-skew generators, and the similitudes generated by versors; the blade representation of weighted subspaces with its full geometric algebra of products, involutions, and duals; the bivector layer with its Lie theory, plane decompositions, and six exponential methods; the compensated numerical kernels that make the results deterministic across platforms; the leading computational costs of every operation; and the projective, conformal, and affine geometry built on these spaces. Together with the invariant catalogue of <<sec-validation>>, this material is intended to serve directly as the source technical report on the library.
+This guide has consolidated the complete mathematical specification of NuGApy, the Python quadratic-space and geometry library: the classification of metrics by signature and layout; the group-theoretic structure of isometries, their Lie algebra of metric-skew generators, and the similitudes generated by versors; the blade representation of weighted subspaces with its full geometric algebra of products, involutions, and duals; the bivector layer with its Lie theory, plane decompositions, and six exponential methods; the compensated numerical kernels that make the results deterministic across platforms; the leading computational costs of every operation; the projective, conformal, and affine geometry built on these spaces; and full multivectors, symmetry classes, and quaternions. Together with the invariant catalogue of <<sec-validation>>, this material is intended to serve directly as the source technical report on the library.

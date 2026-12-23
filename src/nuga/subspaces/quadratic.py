@@ -18,37 +18,17 @@ import numpy as np
 
 from ..kernels import linalg as la
 from ..kernels import utils as U
-from .grassmann import GrassmannSubspace, _determinant_sign
+from ..kernels.determinants import DeterminantData
+from .grassmann import GrassmannSubspace, _determinant_sign, weighted_determinant
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..spaces.quadratic import QuadraticSpace
 
 
-def _determinant_data(m: np.ndarray, zero_tolerance: float) -> tuple[int, float]:
-    """``(sign, log|det|)`` by pivoted elimination with a pivot tolerance (``GetSquareMatrixDeterminantData``)."""
-    if m.size == 0:
-        return 1, 0.0
-    sign, log_abs = U.determinant_sign_in_place(np.array(m, dtype=np.float64), zero_tolerance)
-    return (0, -math.inf) if sign == 0 else (int(sign), float(log_abs))
-
-
-def weighted_determinant(w1: float, w2: float, det: tuple[int, float]) -> float:
-    """``w1 · w2 · det`` without spurious overflow/underflow (C# ``WeightedDeterminant``)."""
-    sign, log_abs = det
-    if w1 == 0.0 or w2 == 0.0 or sign == 0:
-        return 0.0
-    value = sign * U.cs_exp(log_abs) if log_abs < 709.78 else sign * math.inf
-    direct = w1 * w2 * value
-    if math.isfinite(direct) and direct != 0.0:
-        return direct
-    total = math.copysign(1.0, w1) * math.copysign(1.0, w2) * sign
-    return total * U.cs_exp(math.log(abs(w1)) + math.log(abs(w2)) + log_abs)
-
-
 class QuadraticSubspace(GrassmannSubspace):
     """A weighted subspace (blade) of a quadratic space with a general symmetric metric M."""
 
-    __slots__ = ("_mq", "_gram", "_gram_det", "_gram_vectors", "_gram_values", "_gram_threshold", "_gram_pinv", "_gram_isqrt")
+    __slots__ = ("_mq", "_gram", "_gram_det", "_gram_vectors", "_gram_values", "_gram_threshold", "_gram_pinv", "_gram_isqrt", "_metric_reciprocal")
 
     def __init__(self, space: "QuadraticSpace", basis_vectors, weight: float = 1.0, assume_orthonormal: bool = False) -> None:
         if space is None:
@@ -58,6 +38,7 @@ class QuadraticSubspace(GrassmannSubspace):
         self._gram = None
         self._gram_det = None
         self._gram_vectors = None
+        self._metric_reciprocal = None
         self._gram_values = None
         self._gram_threshold = 0.0
         self._gram_pinv = None
@@ -124,12 +105,18 @@ class QuadraticSubspace(GrassmannSubspace):
 
     @property
     def metric_gram_matrix_determinant(self) -> tuple[int, float]:
-        """``(sign, log|det G|)`` of the metric Gram matrix (cached)."""
+        """``(sign, log|det G|)`` of the metric Gram matrix."""
+        det = self.gram_determinant_data
+        return det.sign, det.log_abs
+
+    @property
+    def gram_determinant_data(self) -> DeterminantData:
+        """``det G`` of the metric Gram matrix as a mantissa and an exponent (cached)."""
         if self._gram_det is None:
             if self.subspace_dimensions == 0 or self._space.is_euclidean:
-                self._gram_det = (1, 0.0)
+                self._gram_det = DeterminantData(1.0)
             else:
-                self._gram_det = _determinant_data(self.metric_gram_matrix, self.tolerances.zero)
+                self._gram_det = DeterminantData.from_square_matrix(self.metric_gram_matrix, self.tolerances.zero)
         return self._gram_det
 
     def _ensure_gram_spectrum(self) -> None:
@@ -235,7 +222,7 @@ class QuadraticSubspace(GrassmannSubspace):
     def hermitian_norm_squared(self) -> float:
         if self.subspace_dimensions == 0:
             return self._weight * self._weight
-        return abs(weighted_determinant(self._weight, self._weight, self.metric_gram_matrix_determinant))
+        return abs(weighted_determinant(self._weight, self._weight, self.gram_determinant_data))
 
     def hermitian_norm(self) -> float:
         return math.sqrt(abs(self.hermitian_norm_squared()))
@@ -243,21 +230,14 @@ class QuadraticSubspace(GrassmannSubspace):
     def magnitude_squared(self) -> float:
         if self.subspace_dimensions == 0:
             return self._weight * self._weight
-        return weighted_determinant(self._weight, self._weight, self.metric_gram_matrix_determinant)
+        return weighted_determinant(self._weight, self._weight, self.gram_determinant_data)
 
     def magnitude(self) -> float:
         return math.sqrt(abs(self.magnitude_squared()))
 
     def metric_volume(self) -> float:
-        sign, log_abs = self.metric_gram_matrix_determinant
-        if sign == 0:
-            return 0.0
-        lv = 0.5 * log_abs
-        if lv > 709.78:
-            return math.inf
-        if lv < -708.39:
-            return 0.0
-        return U.cs_exp(lv)
+        """``sqrt(|det G|)``."""
+        return self.gram_determinant_data.sqrt_of_abs()
 
     def pseudoscalar_scaling_factor(self) -> float:
         o = self.pseudoscalar_orientation()
@@ -277,11 +257,10 @@ class QuadraticSubspace(GrassmannSubspace):
     def get_volume_contraction_factor(self, new_subspace: "QuadraticSubspace") -> float:
         if self.is_zero() or new_subspace.is_zero():
             return 0.0
-        so, lo = self.metric_gram_matrix_determinant
-        sn, ln = new_subspace.metric_gram_matrix_determinant
-        if so == 0 or sn == 0:
+        old, new = self.gram_determinant_data, new_subspace.gram_determinant_data
+        if old.sign == 0 or new.sign == 0:
             return 0.0
-        return U.cs_exp(0.5 * (ln - lo))
+        return new.divide(old).sqrt_of_abs()
 
     def get_effective_volume_contraction_factor(self, new_subspace: "QuadraticSubspace") -> float:
         v = self.get_volume_contraction_factor(new_subspace)
@@ -380,9 +359,9 @@ class QuadraticSubspace(GrassmannSubspace):
         if k == 0:
             return self._weight * other._weight
         det = (
-            self.metric_gram_matrix_determinant
+            self.gram_determinant_data
             if self is other
-            else _determinant_data(self.get_cross_gram_matrix(other), self.tolerances.zero)
+            else DeterminantData.from_square_matrix(self.get_cross_gram_matrix(other), self.tolerances.zero)
         )
         value = weighted_determinant(self._weight, other._weight, det)
         return -value if U.reverse_is_negative_of_grade(k) else value
@@ -401,7 +380,7 @@ class QuadraticSubspace(GrassmannSubspace):
         em = self._basis[ne + 1, :]
         b[ne, :] = 1.25 * ep - 0.75 * em
         b[ne + 1, :] = 0.75 * ep - 1.25 * em
-        return self._from_linear_image(b, self._weight)
+        return self._from_linear_image(b, self._weight, 0.0)
 
     # -------------------------------------------------------------- projections
 
@@ -435,10 +414,7 @@ class QuadraticSubspace(GrassmannSubspace):
             return np.zeros_like(c)
         if k == n:
             return c.copy()
-        coeff = self.get_metric_cross_matrix(c)
-        if not self._space.is_euclidean:
-            coeff = self.metric_gram_pseudo_inverse @ coeff
-        return self._basis @ coeff
+        return self._basis @ self._projection_coordinates(c)
 
     def project_vector(self, vector) -> np.ndarray:
         v = U.as_vector(vector)
@@ -449,9 +425,47 @@ class QuadraticSubspace(GrassmannSubspace):
             return np.zeros(n)
         if k == n:
             return v.copy()
-        y = self.get_metric_cross_vector(v)
-        x = y if self._space.is_euclidean else self.metric_gram_pseudo_inverse @ y
-        return self._basis @ x
+        return self._basis @ self._projection_coordinates(v)
+
+    # On a degenerate metric the Gram matrix QᵀMQ has squared the condition number of the non-null part of
+    # the basis. The reciprocal basis R below is computed from √|M|·Q directly, so G⁺·QᵀMv = Rᵀv keeps the
+    # accuracy that the pseudo-inverse of G loses.
+
+    @property
+    def metric_reciprocal_basis(self) -> np.ndarray | None:
+        """``R = M Q G⁺`` for a degenerate diagonal metric, else ``None`` (then use the Gram matrix)."""
+        if self._metric_reciprocal is None:
+            self._metric_reciprocal = (self._compute_metric_reciprocal_basis(),)
+        return self._metric_reciprocal[0]
+
+    def _compute_metric_reciprocal_basis(self) -> np.ndarray | None:
+        if self.subspace_dimensions == 0 or not self._space.is_degenerate:
+            return None
+        m = self._space.metric_matrix
+        d = np.diag(m)
+        if np.count_nonzero(m - np.diag(d)):
+            return None
+        root = np.sqrt(np.abs(d))
+        u, s, vt = np.linalg.svd(root[:, None] * self._basis, full_matrices=False)
+        rank = self.tolerances.rank
+        r = int(np.sum(s * s > rank * max(self._metric_entry_scale, float(s[0]) ** 2)))
+        if r == 0:
+            return np.zeros_like(self._basis)
+        u, s, vt = u[:, :r], s[:r], vt[:r, :]
+        # G = V s (UᵀSU) s Vᵀ with S = sign(M): the middle factor carries the signature.
+        su = np.sign(d)[:, None] * u
+        lam, w = np.linalg.eigh(U.symmetrize(u.T @ su))
+        if np.min(np.abs(lam)) <= rank:
+            return None
+        return root[:, None] * (su @ ((w / lam) @ (w.T @ (vt / s[:, None]))))
+
+    def _projection_coordinates(self, x: np.ndarray) -> np.ndarray:
+        """``G⁺ QᵀM x`` for a vector or for the columns of a matrix."""
+        reciprocal = self.metric_reciprocal_basis
+        if reciprocal is not None:
+            return reciprocal.T @ x
+        y = self.get_metric_cross_vector(x) if x.ndim == 1 else self.get_metric_cross_matrix(x)
+        return y if self._space.is_euclidean else self.metric_gram_pseudo_inverse @ y
 
     def get_projection_matrix(self) -> np.ndarray:
         n, k = self.space_dimensions, self.subspace_dimensions
@@ -459,6 +473,8 @@ class QuadraticSubspace(GrassmannSubspace):
             return np.zeros((n, n))
         if k == n:
             return np.eye(n)
+        if self.metric_reciprocal_basis is not None:
+            return self._basis @ self.metric_reciprocal_basis.T
         left = self._basis if self._space.is_euclidean else self._basis @ self.metric_gram_pseudo_inverse
         return left @ self.metric_weighted_basis.T
 
@@ -476,7 +492,9 @@ class QuadraticSubspace(GrassmannSubspace):
         overlaps = self.get_metric_cross_vector(nv)
         scale = factor / mn2
         b = self._basis - np.outer(nv, scale * overlaps)
-        return self._from_linear_image(b, self._weight)
+        # A reflection (factor 2) keeps every dimension; a projection can lose one.
+        size = 0.0 if factor == 2.0 else max(1.0, float(np.linalg.norm(b)))
+        return self._from_linear_image(b, self._weight, size)
 
     def reflect_in_hyper_plane(self, normal) -> "QuadraticSubspace":
         return self.subtract_normal_component(normal, 2.0, "Reflection undefined for a null vector normal.")
@@ -516,7 +534,7 @@ class QuadraticSubspace(GrassmannSubspace):
             return self._space.scalar(1.0 / self._weight)
         if self.is_null():
             raise RuntimeError("Cannot compute the reciprocal of a null (degenerate) subspace.")
-        denom = weighted_determinant(self._weight, 1.0, self.metric_gram_matrix_determinant)
+        denom = weighted_determinant(self._weight, 1.0, self.gram_determinant_data)
         rev = -1.0 if U.reverse_is_negative_of_grade(k) else 1.0
         return self._new(self._basis, rev / denom)
 
@@ -533,15 +551,13 @@ class QuadraticSubspace(GrassmannSubspace):
     def factor_out_projection_of_vector(self, v) -> "QuadraticSubspace":
         if self.subspace_dimensions == 0:
             raise RuntimeError("Cannot factor a vector out of a scalar subspace.")
-        y = self.get_metric_cross_vector(v)
-        x = y if self._space.is_euclidean else self.metric_gram_pseudo_inverse @ y
-        return self._factor_out_local_vector(x)
+        return self._factor_out_local_vector(self._projection_coordinates(U.as_vector(v, self.space_dimensions)))
 
     def inverse_projection_of_vector(self, vector) -> "QuadraticSubspace":
         if self.subspace_dimensions == 0:
             raise RuntimeError("Left contraction with a scalar subspace yields zero, which has no inverse.")
         y = self.get_metric_cross_vector(vector)
-        x = y if self._space.is_euclidean else self.metric_gram_pseudo_inverse @ y
+        x = self._projection_coordinates(U.as_vector(vector))
         proj_sq = float(np.dot(x, y))
         if not abs(proj_sq) > self.tolerances.zero * self._metric_entry_scale * float(np.dot(x, x)):
             raise RuntimeError("The projection of the vector onto the subspace is null or zero. Its inverse is undefined.")
@@ -552,32 +568,12 @@ class QuadraticSubspace(GrassmannSubspace):
         dn = U.safe_norm(d)
         return self._space.vector(d / dn, weight=dn / proj_sq)
 
-    def decompose(self, vector, subspace2: "QuadraticSubspace") -> tuple[np.ndarray, np.ndarray]:
-        v = U.as_vector(vector)
-        n = self.space_dimensions
-        if v.shape[0] != n or subspace2.space_dimensions != n:
-            raise ValueError("Dimension mismatch.")
-        da, db = self.subspace_dimensions, subspace2.subspace_dimensions
-        if da > 0 and db > 0:
-            s = np.linalg.svd(np.hstack([self._basis, subspace2._basis]), compute_uv=False)
-            max_s = float(s[0]) if s.size else 0.0
-            if s.size < da + db or s[da + db - 1] <= self.tolerances.rank * max(1.0, max_s):
-                raise RuntimeError("Cannot decompose vector: Subspaces intersect (not a Direct Sum).")
-        if da + db == 0:
-            return np.zeros(n), np.zeros(n)
-        m = da + db
-        system = np.zeros((m, m))
-        if da > 0:
-            system[:da, :da] = self.metric_gram_matrix
-        if db > 0:
-            system[da:, da:] = subspace2.metric_gram_matrix
-        if da > 0 and db > 0:
-            cross = self.get_cross_gram_matrix(subspace2)
-            system[:da, da:] = cross
-            system[da:, :da] = cross.T
-        rhs = np.concatenate([self.get_metric_cross_vector(v), subspace2.get_metric_cross_vector(v)])
-        sol = self._solve_symmetric(system, rhs)
-        return self._basis @ sol[:da], subspace2._basis @ sol[da:]
+    def _coordinates_in_orthonormal_frame(self, z: np.ndarray, v: np.ndarray) -> np.ndarray:
+        # A frame that fills the space needs no metric: the coordinates are exact.
+        if self._space.is_euclidean or z.shape[1] == z.shape[0]:
+            return z.T @ v
+        mz = self._space.get_metric_weighted_column_vectors(z)
+        return self._solve_symmetric(U.symmetrize(z.T @ mz), mz.T @ v)
 
     # ---------------------------------------------------------------- distances
 

@@ -86,7 +86,7 @@ class QuadraticSpaceBase(ABC):
     @property
     @abstractmethod
     def metric_matrix_determinant(self):
-        """``(sign, log_abs, value)`` of det M (C# ``DeterminantData``)."""
+        """det M as a :class:`DeterminantData`; it unpacks as ``(sign, log_abs, value)``."""
 
     @property
     def metric_entry_scale(self) -> float:
@@ -558,7 +558,7 @@ class QuadraticSpaceBase(ABC):
     def norm_squared(self, v) -> float: ...
 
     def inverse_pseudoscalar_weight(self) -> float:
-        sign, log_abs, value = self.metric_matrix_determinant
+        value = self.metric_matrix_determinant.value
         det_inverse = 1.0 / value if value != 0.0 else math.inf
         return -det_inverse if U.reverse_is_negative_of_grade(self.dimensions) else det_inverse
 
@@ -604,7 +604,17 @@ class QuadraticSpaceBase(ABC):
 
     def get_reciprocal_frame(self, frame) -> np.ndarray:
         f = U.as_matrix(frame)
+        x = la.reciprocal_frame(f, self.tolerances.rank, None if self.is_euclidean else self._inverse_gram_product)
+        if x is not None:
+            return x
         return f @ la.symmetric_pseudo_inverse(self.get_metric_gram_matrix(f), self.tolerances.rank)
+
+    def _inverse_gram_product(self, q: np.ndarray) -> np.ndarray | None:
+        """``Q (QᵀMQ)⁻¹`` for orthonormal Q, or ``None`` if the Gram matrix is singular to tolerance."""
+        lam, v = np.linalg.eigh(U.symmetrize(self.get_metric_gram_matrix(q)))
+        if not np.min(np.abs(lam)) > self.tolerances.rank * max(self.metric_entry_scale, float(np.max(np.abs(lam)))):
+            return None
+        return ((q @ v) / lam) @ v.T
 
     # ------------------------------------------------------------------------------ frame maps
     def get_optimal_subspace_rotation_matrix(self, frame_a, frame_b, weights=None) -> np.ndarray:

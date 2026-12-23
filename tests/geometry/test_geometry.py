@@ -213,3 +213,23 @@ def test_pga_motor_bivector_round_trip():
         pga.bivector_from_motor(screw)
     half = pga.motor_interpolate(pga.translation(np.zeros(3)), screw, 0.5)
     np.testing.assert_allclose((half * half).get_isometry_matrix(), screw.get_isometry_matrix(), atol=1e-9)
+
+
+def test_versors_from_quaternion_objects():
+    from nuga.geometry import DualQuaternion as MotionPair
+    from nuga.linalg import DualQuaternion, Quaternion
+
+    turn = Quaternion.from_axis_angle([1.0, 2.0, 2.0], 0.7)
+    motion = DualQuaternion.motion([1.0, -2.0, 0.5], turn)
+    pair = MotionPair.from_rotation_translation(turn, [1.0, -2.0, 0.5])
+    x = np.array([0.3, -1.1, 2.0])
+    pga = PGaGeometricSpace.create(3)
+    np.testing.assert_allclose(pga.euclidean_rotation_from_quaternion_3d(turn).get_similarity_matrix()[:3, :3], turn.to_matrix(),
+                               atol=1e-14)
+    for space in (CanonicalCGaGeometricSpace.create(3), WittCGaGeometricSpace.create(3)):
+        for versor in (space.motor_from_dual_quaternion_3d(motion), space.motor_from_dual_quaternion_3d(pair),
+                       space.pga_motor_from_dual_quaternion_3d(motion)):
+            y = space.decode_ipns_hyper_sphere_center(versor.map_subspace(space.point(x)))
+            np.testing.assert_allclose(y, motion.transform_points(x), atol=1e-13)
+    np.testing.assert_allclose(pga.motor_from_dual_quaternion_3d(motion).get_similarity_matrix(),
+                               pga.motor_from_dual_quaternion_3d(pair).get_similarity_matrix(), atol=1e-14)

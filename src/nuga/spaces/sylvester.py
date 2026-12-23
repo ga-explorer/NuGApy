@@ -17,6 +17,7 @@ import math
 
 import numpy as np
 
+from ..kernels.determinants import DeterminantData
 from ..kernels import linalg as la
 from ..kernels import utils as U
 from ..tolerances import NumericalLinearAlgebraTolerances
@@ -233,12 +234,8 @@ class SylvesterQuadraticSpace(QuadraticSpace):
 
     @property
     def metric_matrix_determinant(self):
-        """Base determinant times Πs (``DeterminantData.Times(GetProductViaLog)``)."""
-        sign, log_abs, _ = self._base.metric_matrix_determinant
-        if sign == 0:
-            return (0, -math.inf, 0.0)
-        log_abs = log_abs + float(np.sum(np.log(self._s)))
-        return (sign, log_abs, sign * U.cs_exp(log_abs))
+        """Base determinant times Πs (a :class:`DeterminantData`)."""
+        return self._base.metric_matrix_determinant.times(DeterminantData.from_product(self._s))
 
     @property
     def is_unit_scaling(self) -> bool:

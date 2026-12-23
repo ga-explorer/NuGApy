@@ -1,7 +1,7 @@
 """NuGApy: numerical geometric algebra over real quadratic spaces (imported as ``nuga``).
 
-Python port of the C# NuGA ``QuadraticSpaces`` library (GeometricAlgebraFulcrumLib),
-including its ``Geometry`` folder. See docs/NuGApy_Math_Guide.adoc and docs/NuGApy_API_Guide.adoc.
+Python port of the C# library NuGA.NET: its ``QuadraticSpaces``, ``GeometricAlgebra`` and ``SymmetryOperators``
+folders, and the parts of ``LinearAlgebra`` that NumPy and SciPy do not cover. See docs/NuGApy_Math_Guide.adoc and docs/NuGApy_API_Guide.adoc.
 
 Subpackages
 -----------
@@ -13,20 +13,25 @@ Subpackages
 ``nuga.geometry``     PGA, CGA (canonical and Witt layouts) and affine subspaces
 ``nuga.kernels``      shared numerical kernels (dot products, compensated sums, linear algebra)
 ``nuga.validations``  ports of the C# validation suites (``python -m nuga.validations``)
-``nuga.clifford``     a small dense multivector toolkit (the first skeleton)
+``nuga.algebra``      full multivectors: sparse geometric algebra of any metric, outermorphisms, versors, frames, CGA
+``nuga.symmetry``     symmetry operators of vector signals: Clarke/Park, Fourier modes, polarization, time-frequency
+``nuga.linalg``       planar rotations, reflections, directional scalings, quaternions and dual quaternions
 ``nuga.signals``      vector-valued signals: batched polar scale-rotations, VV convolution, planar Fourier transforms
+
+``nuga.clifford`` is the former name of ``nuga.algebra`` and only forwards to it, with a deprecation warning.
 """
 
 from .tolerances import NumericalAccuracyWarning, NumericalLinearAlgebraTolerances, Tolerances
 
 __all__ = ["NumericalAccuracyWarning", "NumericalLinearAlgebraTolerances", "Tolerances"]
-__version__ = "0.5.0.dev0"
+__version__ = "0.6.0"
 
 
 def __getattr__(name):  # lazy re-exports, so importing nuga stays cheap
     from importlib import import_module
 
-    table = {}
+    table = {"GeometricAlgebra": ".algebra", "Multivector": ".algebra", "Quaternion": ".linalg",
+             "DualQuaternion": ".linalg", "QuadraticSpaceBasisSpecs": ".spaces.basis_specs"}
     for family, space in (("grassmann", "GrassmannSpace"), ("euclidean", "EuclideanQuadraticSpace"),
                           ("canonical", "CanonicalQuadraticSpace"), ("sylvester", "SylvesterQuadraticSpace"),
                           ("witt", "WittQuadraticSpace")):

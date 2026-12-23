@@ -3,7 +3,8 @@
 The C# overloads accept ``LinFloat64Vector2D/3D/4D``, ``LinFloat64PolarAngle``,
 ``LinFloat64Quaternion`` and ``LinFloat64DualQuaternion``. In Python a vector is any
 array-like, an angle is a float in radians (or a :class:`PolarAngle`), a quaternion is
-``(w, x, y, z)`` and a dual quaternion is :class:`DualQuaternion`.
+``(w, x, y, z)`` or a :class:`nuga.linalg.Quaternion`, and a dual quaternion is the small
+record :class:`DualQuaternion` or a :class:`nuga.linalg.DualQuaternion`.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+
+from ..linalg.quaternions import Quaternion
 
 
 def vec(v, n: int | None = None) -> np.ndarray:
@@ -53,8 +56,21 @@ def angle(a) -> PolarAngle:
 
 
 def quaternion(q) -> np.ndarray:
-    """``(w, x, y, z)`` as an array (``Scalar, ScalarI, ScalarJ, ScalarK``)."""
+    """``(w, x, y, z)`` as an array, for the rotation ``x -> q x q̃`` (vector part ``+sin(θ/2)·axis``).
+
+    A :class:`nuga.linalg.Quaternion` rotates by ``q̃ x q``, so its conjugate is taken.
+    """
+    if isinstance(q, Quaternion):
+        return q.conjugate().to_array()
     return vec(q, 4)
+
+
+def rotation_translation(motion) -> tuple[np.ndarray, np.ndarray]:
+    """Rotation quaternion (see :func:`quaternion`) and translation of a :class:`DualQuaternion` of this module or of
+    ``nuga.linalg``."""
+    if hasattr(motion, "get_rotation"):
+        return motion.get_rotation(), motion.get_translation()
+    return quaternion(motion.rotation()), motion.translation_vector()
 
 
 def quaternion_multiply(a, b) -> np.ndarray:

@@ -1,8 +1,7 @@
 import numpy as np
 import pytest
 
-from nuga.clifford import Multivector, QuadraticForm
-from nuga.clifford.multivector import MAX_DIMENSION
+from nuga.algebra import Multivector, QuadraticForm
 
 
 def random_mv(space, rng):
@@ -193,6 +192,32 @@ def test_mixing_spaces_is_an_error():
         a * b
 
 
-def test_dimension_cap():
+def test_no_dimension_cap():
+    s = QuadraticForm.minkowski(100)
+    v = Multivector.vector(s, np.arange(100.0))
+    assert (v * v).scalar_part == pytest.approx(s.norm_squared(np.arange(100.0)))
     with pytest.raises(ValueError):
-        Multivector.zero(QuadraticForm.euclidean(MAX_DIMENSION + 1))
+        v.coefficients
+
+
+def test_old_module_name_still_works():
+    with pytest.warns(DeprecationWarning):
+        import importlib
+
+        import nuga.clifford
+
+        importlib.reload(nuga.clifford)
+    assert nuga.clifford.Multivector is Multivector
+
+
+def test_old_clifford_submodules_still_import():
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        from nuga.clifford.form import QuadraticForm as OldForm
+        from nuga.clifford.multivector import Multivector as OldMultivector
+        from nuga.clifford.multivector import vectors
+    a, b = vectors(OldForm.euclidean(2), [[1.0, 2.0], [3.0, 4.0]])
+    assert isinstance(a, OldMultivector)
+    assert (a ^ b).isclose(-2.0 * (OldMultivector.basis_blade(OldForm.euclidean(2), [0, 1])))

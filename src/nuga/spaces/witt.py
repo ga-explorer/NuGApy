@@ -17,6 +17,7 @@ import math
 
 import numpy as np
 
+from ..kernels.determinants import DeterminantData
 from ..kernels import linalg as la
 from ..kernels import utils as U
 from ..tolerances import NumericalLinearAlgebraTolerances
@@ -132,7 +133,7 @@ class WittQuadraticSpace(QuadraticSpace):
 
     @property
     def metric_matrix_determinant(self):
-        return (1, 0.0, 1.0) if self._q % 2 == 0 else (-1, 0.0, -1.0)
+        return DeterminantData(1.0 if self._q % 2 == 0 else -1.0)
 
     is_positive_definite = property(lambda self: self._q == 0)
     is_negative_definite = property(lambda self: self._p == 0)

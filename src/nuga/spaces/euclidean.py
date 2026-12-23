@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from ..kernels.determinants import DeterminantData
 from ..kernels import utils as U
 from ..tolerances import NumericalLinearAlgebraTolerances
 from . import grassmann as _g
@@ -54,7 +55,7 @@ class EuclideanQuadraticSpace(QuadraticSpace):
 
     @property
     def metric_matrix_determinant(self):
-        return (1, 0.0, 1.0)
+        return DeterminantData(1.0)
 
     is_degenerate = property(lambda self: False)
     is_positive_definite = property(lambda self: True)

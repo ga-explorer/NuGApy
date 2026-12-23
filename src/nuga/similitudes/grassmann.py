@@ -217,8 +217,8 @@ class GrassmannSimilitude:
         if k > 0 and self._scale == 0.0:
             return self._space.scalar_zero()
         mapped = self.map_column_vectors(b)
-        result = self._space.subspace(mapped, subspace.weight, assume_orthonormal=False)
-        return result if result.subspace_dimensions == k else self._space.scalar_zero()
+        # The map is invertible, so no column length may count as zero.
+        return subspace._from_linear_image(mapped, subspace.weight, 0.0)
 
     def map_bivector(self, bivector: "GrassmannBivector") -> "GrassmannBivector":
         if not self._space.is_same_metric(bivector.base_space):

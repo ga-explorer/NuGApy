@@ -14,6 +14,7 @@ import numpy as np
 import scipy.linalg as sla
 from scipy.linalg import lapack
 
+from .orthogonal import log_of_orthogonal as _log_of_orthogonal
 from .utils import MACHINE_EPSILON
 
 
@@ -130,38 +131,9 @@ def exp_of_skew_symmetric(a: np.ndarray, tolerance: float = 0.0) -> np.ndarray:
 
 
 def log_of_orthogonal(r: np.ndarray, tolerance: float = 0.0) -> np.ndarray:
-    """Principal logarithm of a rotation matrix (an element of SO(n)) as a skew matrix.
-
-    Uses the real Schur form of the (normal) matrix, so every block is a plane rotation.
-    Eigenvalues -1 come in pairs for a proper rotation and are paired into angle-pi planes.
-    """
-    r = np.asarray(r, dtype=np.float64)
-    n = r.shape[0]
-    if n == 0:
-        return np.zeros((0, 0))
-    t, q = real_schur(r)
-    log_t = np.zeros((n, n))
-    minus_one: list[int] = []
-    i = 0
-    while i < n:
-        if i + 1 < n and t[i + 1, i] != 0.0:
-            c = 0.5 * (t[i, i] + t[i + 1, i + 1])
-            s = 0.5 * (t[i + 1, i] - t[i, i + 1])
-            theta = math.atan2(s, c)
-            log_t[i + 1, i] = theta
-            log_t[i, i + 1] = -theta
-            i += 2
-        else:
-            if t[i, i] < 0.0:
-                minus_one.append(i)
-            i += 1
-    if len(minus_one) % 2:
-        raise ValueError("Matrix has an odd number of -1 eigenvalues: not in SO(n), no real logarithm.")
-    for a, b in zip(minus_one[0::2], minus_one[1::2]):
-        log_t[b, a] = math.pi
-        log_t[a, b] = -math.pi
-    out = q @ log_t @ q.T
-    return enforce_skew_symmetry(out)
+    """Principal logarithm of a rotation matrix as a skew matrix, from its invariant planes
+    (see :mod:`nuga.kernels.orthogonal`). ``tolerance`` is accepted for compatibility and not used."""
+    return _log_of_orthogonal(r)
 
 
 # ----------------------------------------------------------- inverses/null spaces
@@ -204,19 +176,85 @@ def orthonormal_frame(a: np.ndarray, rank_tolerance: float | None = None) -> np.
 # ------------------------------------------------------------- Procrustes frames
 
 
+def _refine_frame_isometry(isometry: np.ndarray, frame_a: np.ndarray, frame_b: np.ndarray) -> np.ndarray:
+    """Newton refinement of a Procrustes solution for frames with small residuals.
+
+    The SVD of the cross-covariance ``B Aᵀ`` loses accuracy in proportion to the square of the condition
+    number of the frame. A Newton step uses only the residual ``E = B - R A`` and removes that error: with
+    ``A = P Σ Kᵀ`` the correction is ``exp(Ω) R``, where in the basis ``R P`` the skew matrix Ω has the entries
+    ``(F_ij σ_j - σ_i F_ji) / (σ_i² + σ_j²)`` with ``F = (R P)ᵀ E K``. Frames with large residuals are
+    returned unchanged.
+    """
+    n = frame_a.shape[0]
+    if frame_a.shape[1] == 0:
+        return isometry
+    p, s, kt = np.linalg.svd(frame_a)
+    rank = int(np.sum(s > 1e-12 * s[0])) if s.size else 0
+    if rank == 0:
+        return isometry
+    sigma = np.zeros(n)
+    sigma[:rank] = s[:rank]
+    k = kt[:rank].T
+    total = sigma[:, None] ** 2 + sigma[None, :] ** 2
+    result = isometry
+    for _ in range(2):
+        basis = result @ p
+        f = np.zeros((n, n))
+        f[:, :rank] = basis.T @ ((frame_b - result @ frame_a) @ k)
+        # Valid only while the residual is small against the length of the frame in each direction.
+        if not np.all(np.linalg.norm(f[:, :rank], axis=0) <= 1e-3 * sigma[:rank]):
+            return result
+        x = f * sigma[None, :]
+        omega = np.divide(x - x.T, total, out=np.zeros((n, n)), where=total > 0.0)
+        if not np.all(np.isfinite(omega)):
+            return result
+        updated = (basis + basis @ (omega + 0.5 * omega @ omega)) @ p.T
+        # One step back to the nearest orthogonal matrix.
+        result = updated + 0.5 * updated @ (np.eye(n) - updated.T @ updated)
+        if float(np.max(np.abs(omega))) <= 1e-9:
+            break
+    return result
+
+
+def refine_smallest_singular_vector(a: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """One step of inverse iteration, ``v ← (AᵀA)⁻¹ v``, for the last right singular vector of ``a``.
+
+    The SVD finds this vector with an absolute error, which can hide its small components if the columns
+    of A have very different lengths. The triangular solves with ``A = QR`` keep them.
+    """
+    k = a.shape[1]
+    if a.shape[0] < k:
+        return v
+    r = np.linalg.qr(a, mode="r")
+    if np.any(np.diag(r) == 0.0):
+        return v
+    with np.errstate(all="ignore"):
+        x = sla.solve_triangular(r, sla.solve_triangular(r, v, trans="T", check_finite=False), check_finite=False)
+        norm = float(np.linalg.norm(x))
+        if not norm > 0.0 or not math.isfinite(norm):
+            m = float(np.max(np.abs(x)))
+            if not m > 0.0 or not math.isfinite(m):
+                return v
+            x = x / m
+            norm = float(np.linalg.norm(x))
+    return x / norm
+
+
 def optimal_euclidean_frame_isometry(frame_a: np.ndarray, frame_b: np.ndarray) -> np.ndarray:
     """Orthogonal ``R`` minimising ``||R A - B||_F`` (orthogonal Procrustes)."""
     u, _, vt = np.linalg.svd(frame_b @ frame_a.T)
-    return u @ vt
+    return _refine_frame_isometry(u @ vt, frame_a, frame_b)
 
 
 def optimal_euclidean_frame_rotation(frame_a: np.ndarray, frame_b: np.ndarray) -> np.ndarray:
     """Rotation ``R`` in SO(n) minimising ``||R A - B||_F`` (Kabsch)."""
     u, _, vt = np.linalg.svd(frame_b @ frame_a.T)
-    d = np.ones(u.shape[0])
-    if np.linalg.det(u @ vt) < 0.0:
-        d[-1] = -1.0
-    return (u * d) @ vt
+    r = u @ vt
+    if np.linalg.det(r) < 0.0:
+        # Not the unconstrained minimum, so the refinement does not apply to it.
+        u[:, -1] *= -1.0
+        return u @ vt
+    return _refine_frame_isometry(r, frame_a, frame_b)
 
 
 def align_orthonormal_frame(source: np.ndarray, target: np.ndarray, zero_tolerance: float) -> tuple[np.ndarray, np.ndarray]:
@@ -233,6 +271,31 @@ def align_orthonormal_frame(source: np.ndarray, target: np.ndarray, zero_toleran
         return source.copy(), np.eye(n)
     s = optimal_euclidean_frame_isometry(source, target)
     return s @ source, s
+
+
+def reciprocal_frame(frame: np.ndarray, rank_tolerance: float, inverse_gram_product=None) -> np.ndarray | None:
+    """``X`` with ``Xᵀ M F = I`` in span(F), or ``None`` when the frame is not independent enough.
+
+    ``F = Q R`` gives ``X = L R⁻ᵀ`` with ``L = Q (QᵀMQ)⁻¹``, which ``inverse_gram_product`` computes (``L = Q``
+    for M = I). The Gram matrix of F itself would square its condition number.
+    """
+    n, k = frame.shape
+    if k > n:
+        return None
+    if k == 0:
+        return frame.copy()
+    norms = np.linalg.norm(frame, axis=0)
+    if not np.all(norms > 0.0) or not np.all(np.isfinite(norms)):
+        return None
+    exponents = np.frexp(norms)[1]
+    q, r = np.linalg.qr(np.ldexp(frame, -exponents), mode="reduced")
+    if not np.all(np.abs(np.diag(r)) > rank_tolerance):
+        return None
+    left = q if inverse_gram_product is None else inverse_gram_product(q)
+    if left is None:
+        return None
+    # X Rᵀ = L, so R Xᵀ = Lᵀ.
+    return np.ldexp(sla.solve_triangular(r, left.T).T, -exponents)
 
 
 # ---------------------------------------------------------------- random helpers
@@ -400,14 +463,14 @@ def optimal_euclidean_subspace_rotation(qa: np.ndarray, qb: np.ndarray, weights=
 
 def optimal_euclidean_frame_rotation_weighted(fa: np.ndarray, fb: np.ndarray, weights=None) -> np.ndarray:
     if weights is not None:
-        w = np.asarray(weights, dtype=float)
+        w = np.sqrt(np.asarray(weights, dtype=float))  # minimises Σ w_i |R a_i - b_i|²
         return optimal_euclidean_frame_rotation(fa * w, fb * w)
     return optimal_euclidean_frame_rotation(fa, fb)
 
 
 def optimal_euclidean_frame_isometry_weighted(fa: np.ndarray, fb: np.ndarray, weights=None) -> np.ndarray:
     if weights is not None:
-        w = np.asarray(weights, dtype=float)
+        w = np.sqrt(np.asarray(weights, dtype=float))  # minimises Σ w_i |R a_i - b_i|²
         return optimal_euclidean_frame_isometry(fa * w, fb * w)
     return optimal_euclidean_frame_isometry(fa, fb)
 

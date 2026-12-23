@@ -1,9 +1,65 @@
-# Porting notes (C# QuadraticSpaces -> nuga)
+# Porting notes (C# NuGA.NET -> nuga)
 
 Status, decisions and open points for the port. Order requested by Ahmad:
 Grassmann -> Euclidean -> Canonical -> Sylvester -> Witt, each with spaces, subspaces, bivectors
 and similitudes, validated by Python ports of the C# accuracy evaluators in
 `QuadraticSpaces/Validations`. The C# folder itself is never modified.
+
+## Synchronisation with NuGA.NET (0.6.0)
+
+This section describes the step from 0.5.0 to 0.6.0. NuGApy was compared member by member with NuGA.NET of
+23 December 2026, and features were copied in both directions. The older sections below describe the first port; where
+they differ from this section, this section is right.
+
+### From C# to Python
+
+- **Accuracy of the quadratic spaces.** `kernels.determinants.DeterminantData` (mantissa plus exponent) replaces sums of
+  logarithms. Reciprocal frames, projections near the radical, `decompose`, frame isometries and `align_bases` no longer
+  square the condition number. Logarithms of rotations come from the invariant planes (`kernels.orthogonal`), and those
+  of small isometries and boosts have closed forms. Rounds and tangents far from the origin keep their centre and radius
+  (`geometry._rounds`). `tests/test_accuracy.py` holds one test for each fix.
+- **Weights of frame alignment.** The Euclidean members now minimise `Σ wᵢ |R aᵢ - bᵢ|²`, as in C#. Version 0.5.0 used
+  `wᵢ²`, so weighted results change.
+- **`nuga.algebra`** (C# `GeometricAlgebra`) replaces `nuga.clifford`, which was an independent dense toolkit. The old
+  module is now an alias that issues a `DeprecationWarning`. All old names still exist.
+- **`nuga.symmetry`** (C# `SymmetryOperators`).
+- **`nuga.linalg`** (from C# `LinearAlgebra`): quaternions, dual quaternions, planar rotations, hyperplane reflections,
+  directional scalings, and sequences of them. NumPy and SciPy already cover the vectors, matrices and SVD.
+- **`nuga.spaces.basis_specs`** (C# `QuadraticSpaceBasisSpecs`): labels of display bases, text and LaTeX.
+
+### From Python to C#
+
+Full multivectors in a metric that is not diagonal, and the conversions between them and subspaces, bivectors and
+similitudes; `Signature` and uniform signature factories; public coordinate maps of the Witt space; frame isometries of
+degenerate metrics; the `O(n³)` spectral decomposition of a bivector into commuting blades; the accuracy warning; and
+argument checks. `REVIEW_NOTES.md` of NuGA.NET has the list.
+
+### Differences that remain on purpose
+
+- The complement of a blade of full grade: C# returns a scalar with the weight that the caller gives, Python multiplies
+  it by the sign of the determinant of the basis.
+- `a.then(b)` applies `a` first. It is C# `b.Concatenate(a)`.
+- `nuga.linalg.Quaternion` uses the C# convention with the vector part `-sin(θ/2)·n`. The geometry classes read a plain
+  `(w, x, y, z)` array with `+sin(θ/2)·n`, as before, and convert `Quaternion` objects.
+- All signals have shape `(T, N)`, time first. The C# folders `TimeFrequency` and `Nonlinear` use `N × T`. The C# classes
+  `PeriodicVectorSignal` and `PhasorVector` are plain arrays here.
+- One `Multivector` class covers all grades. C# has separate classes for scalars, vectors, bivectors, higher grades and
+  graded or uniform multivectors.
+
+### Not ported
+
+- `GeometricAlgebra`: `Combinations`, the legacy `Structures`, `GuidedBinaryTraversal`, `Ega2Multivector` and the
+  experimental helpers of `Bivector4DGeodesicRotation`. They serve the C# code generators or repeat other members.
+- `SymmetryOperators`: the console walkthroughs and the factories of the paper examples. The numbers of the paper are
+  checked in `tests/symmetry`.
+- `LinearAlgebra`: vector, matrix and tuple types, sparse maps and `SafeSvd`.
+
+### How the two libraries are compared
+
+`tests/cross_language/reference-values.json` holds inputs and the results of NuGA.NET for the five space families,
+conformal rounds, multivectors, quaternions, dual quaternions and symmetry operators. The same file is in the test
+project of NuGA.NET. Python must agree to 1e-10, C# to 1e-11. To renew it, run the C# test `ReferenceValueTests` with the
+environment variable `NUGA_WRITE_REFERENCE=1` and copy the file.
 
 ## Done
 
@@ -111,7 +167,7 @@ well; none is a porting error. They are listed here and allow-listed (by title p
 - Matrices are float64 ndarrays; objects are immutable (C# `*InPlace` methods return new objects,
   except the internal Witt kernels, which mutate the array passed in, as in C#).
 - `out double sigma` returns become tuples, e.g. `is_similarity_map(m) -> (bool, sigma)`.
-- Determinants are `(sign, log_abs, value)` tuples (C# `DeterminantData`).
+- Determinants are `DeterminantData` objects that unpack as `(sign, log_abs, value)`.
 - Exceptions: `InvalidOperationException` -> `RuntimeError`; `ArgumentException` /
   `ArgumentOutOfRangeException` -> `ValueError`; `NotSupportedException` -> `NotImplementedError`;
   `IndexOutOfRangeException` -> `IndexError`.
@@ -444,9 +500,9 @@ kernels (n = 2..64, all metric kinds) found no difference.
   equivalence 1e-10, convergence 1e-13, rank 1e-10, metric check max(geometric, 64 n eps).
 - GAFL helpers re-implemented, not ported: AlignOrthonormalFrame (Procrustes inside the span),
   GetOptimalEuclideanSubspaceRotationMatrix (direct rotation through principal planes),
-  EuclideanPrincipalAngles (Björck–Golub cos/sin), LogOfOrthogonal (real Schur), ExpViaPade
+  EuclideanPrincipalAngles (Björck–Golub cos/sin), LogOfOrthogonal (now ported, see `kernels.orthogonal`), ExpViaPade
   (scipy expm), the Witt skew projection above.
-- XGa multivector conversions (ToVGa*, ToXGa*) are not ported. The LinFloat64Vector2D/3D/4D overloads of
+- XGa multivector conversions (ToVGa*, ToXGa*): see `nuga.algebra.from_subspace` and its relatives. The LinFloat64Vector2D/3D/4D overloads of
   the geometry classes take plain arrays.
 - GAFL `GetMathNetRealVector(n, scale)` is taken to draw each entry uniformly from [−scale, scale]
   (`cga_common.CgaRandom`); the geometry evaluators normalize such vectors themselves where it matters.

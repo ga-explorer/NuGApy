@@ -13,8 +13,9 @@ NuGApy is a Python library for numerical geometric algebra over real quadratic
 spaces — Euclidean and anti-Euclidean, but also Lorentzian, Galilean, and fully
 degenerate metrics. On top of the quadratic spaces it builds projective
 geometric algebra (PGA), conformal geometric algebra (CGA) in two coordinate
-layouts, and affine subspaces. It is a faithful port of the C# NuGA
-`QuadraticSpaces` library ([GeometricAlgebraFulcrumLib](https://github.com/ga-explorer/GeometricAlgebraFulcrumLib))
+layouts, and affine subspaces. It also has full multivectors in any metric,
+operators that commute with a symmetry group, and quaternions and dual
+quaternions. It is a faithful port of the C# library NuGA.NET ([GeometricAlgebraFulcrumLib](https://github.com/ga-explorer/GeometricAlgebraFulcrumLib))
 to NumPy and SciPy, and every class family is validated by Python ports of the
 original C# accuracy evaluators.
 
@@ -32,10 +33,16 @@ original C# accuracy evaluators.
 - **Two coordinate layouts for CGA.** Conformal geometry works both in the
   canonical layout (`e_1..e_n, e_+, e_-`) and the Witt layout
   (`e_o, -e_inf, e_1..e_n`), with validated conversions between them.
+- **Factored and full representations.** Blades and versors are stored in factored
+  form, which scales to hundreds of dimensions. When you need sums of different
+  grades, `nuga.algebra` has sparse multivectors in the same metric and the same
+  coordinates, and converts both ways.
 - **Validated, not just tested.** The `python -m nuga.validations` runner
   ports the complete C# validation suites: every space, blade, bivector, and
   similitude family, the converters, and all five geometry validators.
-- **Documented in depth.** A 50-page mathematical reference and an 82-page API
+- **Checked against C#.** `tests/cross_language` compares the results with reference
+  values that NuGA.NET computed, to a relative error of 1e-10.
+- **Documented in depth.** A 52-page mathematical reference and a 114-page API
   guide ship with the library (AsciiDoc, HTML and PDF), plus an executable
   tutorial notebook.
 
@@ -106,6 +113,41 @@ spaces:
   classification and decoding, blade conversions, containment and distances,
   and the full conformal versor set: translations, rotations, scalings,
   inversions, reflections, and loxodromic maps.
+
+## Full multivectors, symmetry operators, and rigid motions
+
+```python
+import numpy as np
+from nuga import GeometricAlgebra, Quaternion, DualQuaternion, WittQuadraticSpace, symmetry
+from nuga.algebra import Rotor, from_subspace
+from nuga.symmetry.groups import cyclic_channel_shift
+
+ga = GeometricAlgebra.euclidean(3)
+a, b = ga.vector(1, 2, 0), ga.vector(0, 1, 3)
+a * b                                            # 2 + e01 + 3 e02 + 6 e12
+(1 + ga.pseudoscalar()).inverse()                # 0.5 - 0.5 e012
+Rotor.from_bivector(0.3 * (a ^ b))(a)            # exp(B/2) a exp(-B/2)
+
+witt = WittQuadraticSpace.from_signature(2, 1)   # a metric that is not diagonal
+alg = GeometricAlgebra.from_space(witt)
+alg.vector_term(0) * alg.vector_term(1)          # 1 + e01
+from_subspace(witt.random_subspace(2, np.random.default_rng(1)), alg)
+
+z = np.array([[2.0, 0.5, 0.4], [0.4, 2.0, 0.5], [0.5, 0.4, 2.2]])
+symmetry.rho(z, cyclic_channel_shift(3))         # distance from the balanced (circulant) operators
+
+end = DualQuaternion.motion([0, 0, 2.0], Quaternion.from_axis_angle([0, 0, 1], np.pi / 2))
+DualQuaternion.identity().sclerp(end, 0.5).transform_points([1.0, 0, 0])   # half of the screw motion
+```
+
+| Package | Contents | C# counterpart |
+|---|---|---|
+| `nuga.algebra` | sparse multivectors in any metric, products, rotors, versors, outermorphisms, frames, conversions to and from the space families | `NuGA.NET.GeometricAlgebra` |
+| `nuga.symmetry` | operator classes, group averages, sequence and Fourier transforms, polarization, steered convolutions, passivity | `NuGA.NET.SymmetryOperators` |
+| `nuga.linalg` | quaternions, dual quaternions, maps stored by planes and directions | `NuGA.NET.LinearAlgebra` |
+
+`nuga.algebra` replaces the module `nuga.clifford` of version 0.5.0. The old
+imports still work and issue a `DeprecationWarning`.
 
 ## Comparison with related multiplicative implementations
 
@@ -242,7 +284,7 @@ November 2022.
 | Numerical kernels | LAPACK via Colt; no error analysis | Eigen; one global tolerance | Julia `LinearAlgebra` | compensated, error-free (`math.fma`); per-algorithm tolerances |
 | Validation | benchmarks vs the additive MV implementation | unit tests (Google Test, GATL) | CI + Codecov | pytest + the full `nuga.validations` suite (ported C# evaluators, double-double oracles) |
 | Storage / time | `O(n²)`; `O(n³)` ops (geometric product `O(n⁴)` general, `O(n³)` diagonal) | `1 + n²` coefficients worst case; `O(n³)` ops | `O(n²)`; `O(n³)` products | `O(n²)`; `O(n³)` kernels; per-algorithm costs in the Math Guide |
-| Documentation | thesis chapter | README + AACA paper | Documenter docs | ≈50-page Math Guide + ≈82-page API Guide + tutorial notebook |
+| Documentation | thesis chapter | README + AACA paper | Documenter docs | ≈52-page Math Guide + ≈114-page API Guide + tutorial notebook |
 
 ### Where NuGApy stands
 
@@ -251,10 +293,10 @@ arbitrary symmetric, possibly degenerate metrics; the only one that
 exponentiates arbitrary bivectors and recovers their principal logarithms;
 and the only one whose numerics are compensated, error-free, and validated
 against double-double oracles. Its limits, in the family's own terms: the
-general dense multivector exists only as an early skeleton (`nuga.clifford`),
-so the algebra's boundary is blade-preserving operations — the same boundary
+factored classes keep to blade-preserving operations, the boundary that
 Chapter 5 argued for when it wrote that "only 'blade-preserving' addition
-should be allowed"; similitude composition concatenates factors rather than
+should be allowed". Sums of different grades need `nuga.algebra`, whose cost
+grows with the number of stored terms, up to `2ⁿ`. Similitude composition concatenates factors rather than
 simplifying them, relying on on-demand normalization and the exp/log round
 trip for a reduced form in the identity component.
 
@@ -385,8 +427,8 @@ An interactive tutorial is included at [`NuGApy_Complete_Tutorial.ipynb`](NuGApy
 
 | Document | Contents |
 |---|---|
-| [NuGApy Math Guide](docs/NuGApy_Math_Guide.pdf) ([HTML](docs/NuGApy_Math_Guide.html), [AsciiDoc](docs/NuGApy_Math_Guide.adoc)) | The complete mathematical reference: metric classification by Sylvester and Witt reduction, the isometry group and its Lie algebra, blades and their geometric algebra, bivectors, similitudes, and every algorithm with its tolerances and costs (≈50 pages) |
-| [NuGApy API Guide](docs/NuGApy_API_Guide.pdf) ([HTML](docs/NuGApy_API_Guide.html), [AsciiDoc](docs/NuGApy_API_Guide.adoc)) | The software reference: package layout, class hierarchy, conventions, the public API of every class family, and verified usage examples (≈82 pages) |
+| [NuGApy Math Guide](docs/NuGApy_Math_Guide.pdf) ([HTML](docs/NuGApy_Math_Guide.html), [AsciiDoc](docs/NuGApy_Math_Guide.adoc)) | The complete mathematical reference: metric classification by Sylvester and Witt reduction, the isometry group and its Lie algebra, blades and their geometric algebra, bivectors, similitudes, and every algorithm with its tolerances and costs (≈52 pages) |
+| [NuGApy API Guide](docs/NuGApy_API_Guide.pdf) ([HTML](docs/NuGApy_API_Guide.html), [AsciiDoc](docs/NuGApy_API_Guide.adoc)) | The software reference: package layout, class hierarchy, conventions, the public API of every class family, and verified usage examples (≈114 pages) |
 | [Complete Tutorial](NuGApy_Complete_Tutorial.ipynb) ([HTML rendering](NuGApy_Complete_Tutorial.html)) | An executable end-to-end tutorial notebook |
 | [Porting notes](PORTING_NOTES.md) | Conventions, assumptions, and deviations from the C# original |
 
@@ -401,11 +443,15 @@ NuGApy/
 │  ├─ similitudes/    scaled versors — products of reflections
 │  ├─ converters/     Witt / Sylvester / bilinear coordinate converters
 │  ├─ geometry/       PGA, CGA (canonical and Witt layouts), affine subspaces
+│  ├─ algebra/        sparse full multivectors, rotors, versors, frames, conversions
+│  ├─ symmetry/       operators that commute with a symmetry group, and their transforms
+│  ├─ linalg/         quaternions, dual quaternions, maps stored by planes and directions
+│  ├─ signals/        batched kernels for vector-valued signals
 │  ├─ kernels/        shared compensated and error-free numerical kernels
 │  ├─ validations/    ports of the C# validation suites (python -m nuga.validations)
-│  ├─ clifford/       a small dense multivector toolkit (early skeleton)
+│  ├─ clifford/       old import path of nuga.algebra (deprecated)
 │  └─ tolerances.py   NumericalLinearAlgebraTolerances
-├─ tests/             unit tests run by pytest
+├─ tests/             unit tests run by pytest, with C# reference values in cross_language/
 ├─ validation-runs/   recorded validation output
 ├─ docs/              the Math Guide and the API Guide (AsciiDoc, HTML, PDF)
 └─ NuGApy_Complete_Tutorial.ipynb
@@ -413,7 +459,10 @@ NuGApy/
 
 ## Status and C# heritage
 
-NuGApy is version **0.5.0.dev0**. All five space families and the geometry
+NuGApy is version **0.6.0**. It has the features of NuGA.NET as of December
+2026; the section "Synchronisation with NuGA.NET (0.6.0)" of
+[PORTING_NOTES.md](PORTING_NOTES.md) lists what was added and the few parts that
+were left out. All five space families and the geometry
 layer are ported, and each is validated by Python ports of the matching C#
 accuracy evaluators. The per-family evaluators also compare the representations
 of one metric bit for bit (Euclidean vs Canonical vs Sylvester vs Witt), and
@@ -435,7 +484,7 @@ and NuGApy follows the Python implementation wherever it differs.
 If you use NuGApy in academic or scientific work, please cite the Zenodo
 archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)):
 
-> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.5.0.dev0). Zenodo. https://doi.org/10.5281/zenodo.25012349
+> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.6.0). Zenodo. https://doi.org/10.5281/zenodo.25012349
 
 ```bibtex
 @software{nugapy_25012349,
@@ -443,7 +492,7 @@ archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenod
   title        = {NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature},
   year         = {2026},
   publisher    = {Zenodo},
-  version      = {v0.5.0.dev0},
+  version      = {v0.6.0},
   doi          = {10.5281/zenodo.25012349},
   url          = {[https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)}
 }

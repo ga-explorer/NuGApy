@@ -17,7 +17,7 @@ and usage examples for library users. Companion document: The NuGApy Math Guide.
 
 [preface]
 .About this guide
-This guide documents NuGApy, a Python library for numerical geometric algebra over real quadratic spaces, from the software perspective: the package layout, the class hierarchy, the conventions shared by all classes, the public API of every class family, and complete usage examples. NuGApy is installed and imported as the package `nuga`. It is a port of the C# NuGA quadratic-spaces library and its geometry classes to NumPy and SciPy; this guide describes the Python code as it is, including where it differs from the C# original. The mathematics behind each member (the theory of quadratic spaces, the algorithms, and their error analysis) is in the companion *NuGApy Math Guide*, which this guide cites where it explains how a member behaves.
+This guide documents NuGApy, a Python library for numerical geometric algebra over real quadratic spaces, from the software perspective: the package layout, the class hierarchy, the conventions shared by all classes, the public API of every class family, and complete usage examples. NuGApy is installed and imported as the package `nuga`. It is a port of the C# library NuGA.NET to NumPy and SciPy (quadratic spaces, geometry, sparse geometric algebra, symmetry operators, quaternions); this guide describes the Python code as it is, including where it differs from the C# original. The mathematics behind each member (the theory of quadratic spaces, the algorithms, and their error analysis) is in the companion *NuGApy Math Guide*, which this guide cites where it explains how a member behaves.
 
 toc::[]
 
@@ -34,6 +34,9 @@ NuGApy provides:
 * *Similitudes*: scaled versors (products of reflections): rotations, reflections, boosts, and general similitudes, with logarithms and eigen-structure analysis.
 * *Converters*: exact coordinate changes between the Witt, canonical, Sylvester, inertia, and Euclidean representations of a space.
 * *Geometry*: projective geometric algebra (PGA), conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces.
+* *Full multivectors* (<<sec-algebra>>): sparse geometric algebra in any metric, with all products, rotors, versors, outermorphisms, vector frames and conversions to and from the classes above.
+* *Symmetry operators* (<<sec-symmetry>>): operators on vector-valued signals that commute with a symmetry group, and the transforms that belong to each group.
+* *Rotations and rigid motions* (<<sec-linalg>>): quaternions, dual quaternions, and maps stored by planes and directions.
 * *Numerical kernels*: deterministic, compensated inner products, spectral analysis, and the dense linear-algebra helpers shared by all of the above.
 * *Validations*: Python ports of the C# accuracy evaluators and validation classes, runnable from the command line.
 
@@ -41,10 +44,10 @@ Vectors and matrices are NumPy `float64` arrays. Every function that takes a vec
 
 === Installation and imports
 
-NuGApy needs Python 3.13 or later (the error-free kernels use `math.fma`), NumPy, and SciPy; the oracle validation suites additionally need mpmath. The project is a plain source tree without a packaging manifest: put the project folder on `PYTHONPATH`, or copy or symlink the `nuga/` folder into your environment's `site-packages`.
+NuGApy needs Python 3.13 or later (the error-free kernels use `math.fma`), NumPy, and SciPy; the oracle validation suites additionally need mpmath. Install the project folder with pip:
 
 ----
-export PYTHONPATH=/path/to/project        # make `import nuga` work
+pip install -e .                          # or: pip install -e '.[test]' for the tests
 python -m nuga.validations --help         # list the validation suites
 ----
 
@@ -56,6 +59,7 @@ from nuga import CanonicalQuadraticSpace, EuclideanSubspace, WittSimilitude
 from nuga.spaces.canonical import CanonicalQuadraticSpace      # the defining module
 from nuga.geometry import CanonicalCGaGeometricSpace, PGaGeometricSpace, AffineSubspace
 from nuga.converters import WittMetricConverter
+from nuga import GeometricAlgebra, Quaternion, DualQuaternion  # full multivectors, rotations, rigid motions
 ----
 
 [[sec-layout]]
@@ -65,33 +69,38 @@ from nuga.converters import WittMetricConverter
 |===
 |Subpackage |Modules |Lines
 
-|`nuga` |`__init__.py`, `tolerances.py`, `_clifford_tolerances.py` |157
+|`nuga` |`__init__.py`, `tolerances.py` |131
 
-|`nuga.spaces` (quadratic spaces) |`_factories.py`, `canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `quadratic_base.py`, `sylvester.py`, `witt.py` |4,091
+|`nuga.spaces` (quadratic spaces) |`_factories.py`, `basis_specs.py`, `canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `quadratic_base.py`, `sylvester.py`, `witt.py` |4,434
 
-|`nuga.subspaces` (blades) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |2,523
+|`nuga.subspaces` (blades) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |2,609
 
-|`nuga.bivectors` (bivectors and plane exponentials) |`canonical.py`, `euclidean.py`, `grassmann.py`, `plane_exponential.py`, `quadratic.py`, `sylvester.py`, `witt.py` |1,625
+|`nuga.bivectors` (bivectors and plane exponentials) |`canonical.py`, `euclidean.py`, `grassmann.py`, `plane_exponential.py`, `quadratic.py`, `sylvester.py`, `witt.py` |1,827
 
-|`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |575
+|`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |577
 
 |`nuga.converters` (coordinate converters) |`bilinear.py`, `symmetric_to_diagonal.py`, `symmetric_to_euclidean.py`, `symmetric_to_inertia.py`, `witt_metric.py` |509
 
-|`nuga.geometry` (PGA, CGA, affine subspaces) |`_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `pga.py`, `witt_cga.py` |4,037
+|`nuga.geometry` (PGA, CGA, affine subspaces) |`_rounds.py`, `_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `pga.py`, `witt_cga.py` |4,185
 
-|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `linalg.py`, `reflections.py`, `utils.py` |946
+|`nuga.algebra` (full multivectors, <<sec-algebra>>) |`algebra.py`, `basis.py`, `bivectors.py`, `conformal.py`, `convert.py`, `form.py`, `frames.py`, `maps.py`, `multivector.py` |2,722
 
-|`nuga.validations` (ports of the C# validations) |62 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |35,840
+|`nuga.symmetry` (symmetry operators, <<sec-symmetry>>) |`_kernels.py`, `commutant.py`, `dihedral.py`, `dual_polarization.py`, `groups.py`, `ladder.py`, `operators.py`, `passivity.py`, `polarization.py`, `steered.py`, `time_frequency.py`, `transforms.py` |2,389
 
-|`nuga.clifford` (dense multivector toolkit) |`form.py`, `multivector.py` |646
+|`nuga.linalg` (rotations and rigid motions, <<sec-linalg>>) |`maps.py`, `quaternions.py` |996
+
 |`nuga.signals` (vector-valued signals, <<sec-signals>>) |`vector_signals.py` |556
+
+|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `determinants.py`, `linalg.py`, `orthogonal.py`, `reflections.py`, `utils.py` |1,506
+
+|`nuga.validations` (ports of the C# validations) |65 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |37,349
 |===
 
-The package has about 15,100 lines of library code and 35,800 lines of validation code (the ports of the C# evaluators). `nuga.clifford` is a small, self-contained dense multivector toolkit (`QuadraticForm`, `Signature`, `Multivector`) from the first stage of the port; it is independent of the rest of the library and is not covered further in this guide.
+The package has about 22,400 lines of library code and 37,300 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
 
 === How to read this guide
 
-<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
+<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, <<sec-signals>> the signals package, <<sec-algebra>> the full multivectors, <<sec-symmetry>> the symmetry operators, <<sec-linalg>> quaternions and rigid motions, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
 
 The reference tables list every public member defined by a class, with its Python signature. Properties are marked *(property)* and class methods *(classmethod)*; members inherited from a base class are listed under the base class.
 
@@ -170,8 +179,8 @@ The Sylvester coordinate maps are public, and they are the bridge between user c
 
 * *Names.* Members use `snake_case`. A C# overload set becomes one Python method with optional or keyword arguments, or, when the overloads differ in kind, separate names (for example `ipns_flat(center, attitude)` and `ipns_flat_from_normal(distance, normal)`). C# `out` parameters become returned tuples, for example `is_similarity_map(m)` returns `(bool, sigma)`.
 * *Immutability.* Spaces, subspaces, bivectors, and similitudes are immutable: every operation returns a new object. The C# `+*InPlace+` members of the bivector class (`add_in_place`, `scale_in_place`, `normalize_in_place`, `subtract_in_place`) keep their names but also return a new bivector.
-* *Determinants* are `(sign, log_abs, value)` tuples, the Python form of the C# `DeterminantData`.
-* *Angles* are floats in radians; the geometry classes also accept `nuga.geometry.PolarAngle`. 2D, 3D, and 4D vectors are arrays; quaternions are `(w, x, y, z)` arrays; `nuga.geometry.DualQuaternion` holds a rigid motion.
+* *Determinants* are `nuga.kernels.determinants.DeterminantData` values: a mantissa with a separate power-of-two exponent. They unpack as `(sign, log_abs, value)`.
+* *Angles* are floats in radians; the geometry classes also accept `nuga.geometry.PolarAngle`. 2D, 3D, and 4D vectors are arrays; the geometry classes take a quaternion as a `(w, x, y, z)` array with the vector part stem:[+\sin(\theta/2)\,n], or as a `nuga.linalg.Quaternion`, and a rigid motion as a `nuga.geometry.DualQuaternion` or a `nuga.linalg.DualQuaternion`. The conventions differ in the sign of the vector part (<<sec-linalg>>); the objects are converted, so only plain arrays need care.
 * *Index sets* (basis-blade keys) are sorted tuples of integers.
 * *Random generators* take a `numpy.random.Generator`, for example `np.random.default_rng(seed)`.
 * *Operators.* Subspaces support `pass:[+]` and `-` (with a subspace, a vector, or a scalar), `+*+` and `/` by a scalar, `+^+` (outer product), unary `-` (negative), and `+~+` (reverse); `blade[j]` returns basis column stem:[j] and `blade[i, j]` one entry of the basis matrix; `len(blade)` is the grade. Bivectors support `pass:[+]`, `-`, `+*+` and `/` by a scalar. For similitudes, `+a * b+` is `a.compose(b)` and `a / b` is `a.compose(b.get_inverse())`.
@@ -339,7 +348,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`get_metric_gram_matrix(basis)` |stem:[G=B^{T}B].
 
-|`get_reciprocal_frame(frame)` |stem:[F^{\ast}=F(F^{T}F)^{+}].
+|`get_reciprocal_frame(frame)` |stem:[F^{\ast}=F(F^{T}F)^{+}], computed from the stem:[QR] factorisation stem:[F=QR] as stem:[QR^{-T}] when stem:[F] has full rank.
 
 |`check_column_grassmann_gram(basis, pseudo)` |Checks stem:[B^{T}B] against the orthonormal pattern, or a pseudo-orthonormal pattern when pseudo is true.
 
@@ -498,7 +507,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 |===
 |Member |Purpose
 
-|`align_bases(source, target)` |Returns the aligned basis and the orthogonal map stem:[S] with aligned = stem:[S\,\cdot] source.
+|`align_bases(source, target)` |Returns the aligned basis and the orthogonal map stem:[S] with aligned = stem:[S\,\cdot] source. Orthonormal bases are aligned with Householder reflections, other bases with the optimal frame isometry.
 
 |`get_optimal_frame_rotation_matrix(frame_a, frame_b)` |Rotation with det = +1 that best maps frame stem:[A] to frame stem:[B].
 
@@ -654,13 +663,13 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`get_metric_gram_matrix(basis_matrix)` |stem:[B^{T}MB], computed with a shared deterministic kernel that keeps it exactly symmetric.
 
-|`get_reciprocal_frame(frame)` |stem:[F^{\ast}=F(F^{T}MF)^{+}].
+|`get_reciprocal_frame(frame)` |stem:[F^{\ast}=F(F^{T}MF)^{+}], computed from stem:[F=QR] as stem:[Q(Q^{T}MQ)^{-1}R^{-T}] when both factors are invertible, and with the pseudo-inverse otherwise.
 
 |`get_optimal_subspace_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation between two subspaces, from the stem:[SVD] of the cross-Gram matrix of orthonormalised frames.
 
 |`get_optimal_frame_rotation_matrix(frame_a, frame_b, weights=None)` |Optimal rotation of frames: Euclidean by stem:[SVD]; positive definite by transform, solve, map back; degenerate by diagonalising stem:[M], solving the non-degenerate block in the canonical space of that signature and completing the radical rows by the minimum-norm correction (the result is a metric isometry); otherwise by Newton iteration. A stalled Newton iterate that is already a metric isometry is accepted; if the Euclidean fallback has to be returned and is not a metric isometry, a `NumericalAccuracyWarning` is issued.
 
-|`get_optimal_frame_isometry_matrix(frame_a, frame_b, weights=None)` |Optimal isometry, not forced to be proper.
+|`get_optimal_frame_isometry_matrix(frame_a, frame_b, weights=None)` |Optimal isometry, not forced to be proper. With weights, the Euclidean members minimise stem:[\sum_i w_i\,\|R\,a_i-b_i\|^2] (version 0.5.0 used stem:[w_i^2]).
 
 |`validate_frame_pair(frame_a, frame_b)` |Checks rows and column counts of two frames.
 
@@ -668,7 +677,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`get_optimal_frame_isometry_matrix_via_newton(frame_a, frame_b)` |The Newton polar iteration, with or without the proper-rotation constraint; for the identity metric they return the Euclidean Procrustes solution directly.
 
-|`align_bases(source_basis, target_basis)` |Returns the aligned basis and the orthogonal matrix that produced it.
+|`align_bases(source_basis, target_basis)` |Returns the aligned basis and the isometry stem:[S] that produced it, with aligned = stem:[S\,\cdot] source. Orthonormal bases of a Euclidean space are aligned with Householder reflections, other bases with the optimal frame isometry.
 
 |===
 
@@ -1611,6 +1620,31 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |===
 
+[[sec-basis-specs]]
+=== Named bases and formatted output
+
+`nuga.spaces.basis_specs` gives a canonical space together with the names of a display basis. It writes blades and multivectors as text or LaTeX, for the conformal space in the null basis stem:[(e_o,e_1,\ldots,e_n,e_\infty)] with stem:[e_o=\tfrac12(e_{-}-e_{+})] and stem:[e_\infty=e_{-}+e_{+}].
+
+*`QuadraticSpaceBasisSpecs`*: A canonical space with the names of its display basis. Constructor: `+QuadraticSpaceBasisSpecs(space, euclidean_space, latex_labels, text_labels, basis_map, basis_map_inverse)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+vga(n)+` (staticmethod) |Euclidean space of n ≥ 2 dimensions, labels 1…n.
+
+|`+cga(n, orthogonal=False)+` (staticmethod) |Conformal space of n ≥ 4 dimensions (n − 2 Euclidean ones), shown in the null basis (e_o, …, e_∞), or with `+orthogonal+` in the basis (…, e₊, e₋).
+
+|`+dimension+` (property) |The dimension n of the space.
+
+|`+display_terms(x, tolerance=0.0)+` |Coefficients in the display basis, by blade (index tuple), ordered by grade.
+
+|`+to_latex(x, tolerance=0.0)+` |LaTeX text in the display basis; see `display_terms` for the arguments.
+
+|`+to_text(x, tolerance=0.0)+` |Plain text in the display basis; see `display_terms` for the arguments.
+|===
+
+
 [[sec-subspaces]]
 == The subspace API
 
@@ -1906,7 +1940,7 @@ The identity-metric blade and the base class of every subspace class. Its member
 
 |`inverse_projection_of_vector(vector)` |The inverse of the projection, stem:[(P\,v)/\Vert P\,v\Vert^2] in the Euclidean case and stem:[(P\,v)/\langle P\,v,P\,v\rangle_M] in a general metric, computed as stem:[Q\,(x/(x^T y))] from the basis coordinates stem:[x=G^{+}\,Q^T\,M\,v] of the projection, with stem:[y=Q^T\,M\,v] and the denominator stem:[x^T y] equal to the squared metric norm of the projection; rejects a null projection.
 
-|`decompose(vector, subspace2)` |The pair stem:[(a,b)] with stem:[a\,\in A,b\,\in B], the (metric) least-squares fit of stem:[v] on stem:[A\,\oplus B]: from the thin stem:[SVD] of the stacked frame in the Grassmann class, and from the symmetric block system of the two Gram matrices and the cross-Gram matrix in the generic layer; raises an error when stem:[A] and stem:[B] intersect.
+|`decompose(vector, subspace2)` |The pair stem:[(a,b)] with stem:[a\,\in A,b\,\in B], the (metric) least-squares fit of stem:[v] on stem:[A\,\oplus B]: from the stem:[QR] factorisation of the stacked frame and the metric Gram matrix of its orthonormal factor; raises an error when stem:[A] and stem:[B] intersect.
 
 |`randomize_basis(rng, ignore_orientation=False)` |A random basis of the same subspace; the weight absorbs the orientation sign unless it is ignored.
 
@@ -2063,7 +2097,7 @@ Metric-aware blade. It caches the metric Gram matrix stem:[G=Q^TMQ] and its dete
 
 |`inverse_projection_of_vector(vector)` |The inverse of the projection, stem:[(P\,v)/\Vert P\,v\Vert^2] in the Euclidean case and stem:[(P\,v)/\langle P\,v,P\,v\rangle_M] in a general metric, computed as stem:[Q\,(x/(x^T y))] from the basis coordinates stem:[x=G^{+}\,Q^T\,M\,v] of the projection, with stem:[y=Q^T\,M\,v] and the denominator stem:[x^T y] equal to the squared metric norm of the projection; rejects a null projection.
 
-|`decompose(vector, subspace2)` |The pair stem:[(a,b)] with stem:[a\,\in A,b\,\in B], the (metric) least-squares fit of stem:[v] on stem:[A\,\oplus B]: from the thin stem:[SVD] of the stacked frame in the Grassmann class, and from the symmetric block system of the two Gram matrices and the cross-Gram matrix in the generic layer; raises an error when stem:[A] and stem:[B] intersect.
+|`decompose(vector, subspace2)` |The pair stem:[(a,b)] with stem:[a\,\in A,b\,\in B], the (metric) least-squares fit of stem:[v] on stem:[A\,\oplus B]: from the stem:[QR] factorisation of the stacked frame and the metric Gram matrix of its orthonormal factor; raises an error when stem:[A] and stem:[B] intersect.
 
 |`get_principal_angles(subspace2)` |The principal angles in increasing order; either-empty gives stem:[[\pi /2\]]. In the metric-aware branch the grades may differ and the result holds the stem:[\min(k_A,k_B)] angles of the matched directions; the geodesic distance pads the missing ones with stem:[\pi /2].
 
@@ -2229,9 +2263,9 @@ Identity-metric bivector, owned by `GrassmannSpace`. It caches its plane decompo
 
 |`get_isometry_generator_matrix()` |A copy of the generator stem:[L=C\,M] (equal to stem:[C] in the identity metric).
 
-|`determinant()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+|`determinant()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as `DeterminantData` values (a mantissa with a separate power-of-two exponent), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
 
-|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as `DeterminantData` values (a mantissa with a separate power-of-two exponent), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
 
 |===
 
@@ -2386,9 +2420,9 @@ Metric-aware bivector. `apply_exponential(t, v)` applies stem:[\exp(tL)] to a ve
 
 |`get_isometry_generator_matrix()` |A copy of the generator stem:[L=C\,M] (equal to stem:[C] in the identity metric).
 
-|`determinant()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+|`determinant()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as `DeterminantData` values (a mantissa with a separate power-of-two exponent), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
 
-|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as `DeterminantData` values (a mantissa with a separate power-of-two exponent), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
 
 |===
 
@@ -2515,7 +2549,7 @@ Euclidean bivector. It adds the plane decomposition through a cached real Schur 
 |===
 |Member |Purpose
 
-|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as log-sign pairs (`determinant_data`), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
+|`pfaffian()` |stem:[\det C] and stem:[\operatorname{Pf}\,C] as `DeterminantData` values (a mantissa with a separate power-of-two exponent), Pf satisfying stem:[\operatorname{Pf}(C)^2=\det C]. In the generic layer a pivot at or below the zero tolerance relative to max\|C\| is treated as zero (a rank-deficient bivector reports a zero Pfaffian); the Grassmann and Euclidean classes test pivots against exact zero.
 
 |===
 
@@ -3581,7 +3615,7 @@ Every versor is a similitude of the Minkowski space (`CanonicalSimilitude` or `W
 [[ref-dualquaternion]]
 === DualQuaternion
 
-`DualQuaternion(real, dual)`: a 3D rigid motion as a pair of `(w, x, y, z)` quaternions; `from_rotation_translation(q, t)` builds one.
+`nuga.geometry.DualQuaternion(real, dual)` is the small record that the versor factories take: a 3D rigid motion as a pair of `(w, x, y, z)` quaternions; `from_rotation_translation(q, t)` builds one. The class `nuga.linalg.DualQuaternion` (<<sec-linalg>>) has the full algebra, and the factories accept it too.
 
 .Further members
 [cols="2,3"]
@@ -3620,7 +3654,6 @@ Every versor is a similitude of the Minkowski space (`CanonicalSimilitude` or `W
 
 |===
 
-[[sec-validations]]
 [[sec-signals]]
 == The signals package
 
@@ -3720,6 +3753,1536 @@ The same functions exist in NuGA-Rust (module `nuga::signals`, with JavaScript b
 TypeScript namespace `Signals`) and in NuGA.NET (`NuGA.NET.QuadraticSpaces.Signals.VectorSignals`).
 
 
+[[sec-algebra]]
+== The algebra package
+
+`nuga.algebra` computes with full multivectors: sums of basis blades of any grades. It is the port of the C# library `NuGA.NET.GeometricAlgebra`, and it replaces the dense toolkit `nuga.clifford` of version 0.5.0.
+
+=== Representation and conventions
+
+* A multivector stores only its non-zero terms, as pairs of a basis blade and a coefficient. A basis blade is an integer whose bit stem:[i] is set when stem:[e_i] is a factor. The number of basis vectors is therefore not limited, and a product costs one step for each pair of stored terms.
+* The metric can be any symmetric matrix. If it is diagonal, the product of two basis blades is one term. If it is not (for example in the Witt layout), the product of two basis blades is a sum of terms, which is computed with the metric of the given basis; the coordinates of the input and output do not change.
+* `GeometricAlgebra(q, r)` follows the C# class `XGaMetric`: the first stem:[q] basis vectors square to −1, the next stem:[r] to 0, and all others to +1. `GeometricAlgebra.from_signature(p, q, r)` uses the order of the quadratic spaces instead: first stem:[p] times +1, then stem:[q] times −1, then stem:[r] times 0.
+* Products never drop small terms. Only exact zeros are removed; use `drop_small_terms` for a tolerance.
+* The reversal of stem:[A] is written `~A`. The operators are `*` (geometric product), `^` (outer product), `|` (left contraction), and `+`, `-`, `/`.
+* Methods whose name starts with `e` (`egp`, `elcp`, ...) use the Euclidean metric, whatever the metric of the algebra is.
+
+=== The algebra and its elements
+
+*`GeometricAlgebra`*: A geometric (Clifford) algebra with sparse multivectors. Constructor: `+GeometricAlgebra(q=0, r=0)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_form(form)+` (classmethod) |The algebra of a `QuadraticForm`, in the same coordinates.
+
+|`+from_metric(metric)+` (classmethod) |Any symmetric metric matrix.
+
+|`+from_diagonal(diagonal)+` (classmethod) |Metric `+diag(diagonal)+` with any real entries.
+
+|`+from_signature(p, q=0, r=0)+` (classmethod) |Metric `+diag(+1 * p, -1 * q, 0 * r)+`.
+
+|`+from_space(space)+` (classmethod) |The algebra of a quadratic space of `+nuga.spaces+`, in the same coordinates.
+
+|`+euclidean(dimension=None)+` (classmethod) |All basis vectors square to +1. Without a dimension the basis is unbounded.
+
+|`+projective()+` (classmethod) |`+e0² = 0+`, all others +1.
+
+|`+conformal()+` (classmethod) |`+e0² = -1+`, all others +1. See `ConformalSpace`.
+
+|`+form+` (property) |The bilinear form of an algebra of fixed dimension.
+
+|`+dimension+` (property) |Number of basis vectors, or `+None+` if it is unbounded.
+
+|`+is_orthogonal+` (property) |True if the metric is diagonal in the basis.
+
+|`+metric_matrix(n=None)+` |Metric of the first n basis vectors.
+
+|`+square(i)+` |`+e_i²+`.
+
+|`+multivector(terms)+` |From `+{blade: coefficient}+` with bit-mask blades, or from an array indexed by the bit mask.
+
+|`+zero()+` |The multivector 0.
+
+|`+scalar(value)+` |A scalar as a multivector.
+
+|`+vector(*coordinates)+` |`+vector(1, 2, 3)+` or `+vector([1, 2, 3])+`.
+
+|`+vectors(matrix)+` |One vector for each column of a matrix.
+
+|`+vector_term(i, value=1.0)+` |`+value * e_i+`.
+
+|`+blade_term(indices, value=1.0)+` |`+value * e_{i1} ∧ e_{i2} ∧ ...+` for indices in the order given.
+
+|`+bivector(matrix)+` |From a skew matrix C, `+Σ_{i<j} C[i, j] e_i ∧ e_j+`.
+
+|`+pseudoscalar(n=None)+` |`+e_0 ∧ ... ∧ e_{n-1}+`.
+
+|`+pseudoscalar_inverse(n=None)+` |`+I⁻¹+`; raises for a degenerate metric.
+
+|`+outer_product(factors)+` |The wedge of all factors, 1 for an empty list.
+
+|`+geometric_product(factors)+` |The geometric product of all factors, 1 for an empty list.
+
+|`+random_vector(rng, n=None)+` |A vector with coordinates uniform on [-1, 1].
+
+|`+random_k_vector(rng, grade, n=None)+` |All coefficients of one grade, uniform on [-1, 1]. Not a blade in general.
+
+|`+random_blade(rng, grade, n=None)+` |The outer product of random vectors.
+
+|`+random_multivector(rng, n=None)+` |All coefficients of all grades uniform on [-1, 1].
+|===
+
+
+*`Multivector`*: An immutable element of a `GeometricAlgebra`. Constructor: `+Multivector(space, terms)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+zero(space)+` (classmethod) |The multivector 0 of an algebra.
+
+|`+scalar(space, value)+` (classmethod) |A scalar of an algebra.
+
+|`+vector(space, coordinates)+` (classmethod) |The vector with the given coordinates.
+
+|`+basis_blade(space, indices, weight=1.0)+` (classmethod) |`+weight * e_{i1} ∧ e_{i2} ∧ ...+` for indices in the order given.
+
+|`+pseudoscalar(space, n=None)+` (classmethod) |`+e_0 ∧ ... ∧ e_{n-1}+`.
+
+|`+algebra+` (property) |The `GeometricAlgebra` of this multivector.
+
+|`+space+` (property) |The `QuadraticForm` of an algebra of fixed dimension.
+
+|`+terms+` (property) |Read-only view of the stored `+{blade: coefficient}+` pairs.
+
+|`+is_zero+` (property) |True if no term is stored. This test is exact.
+
+|`+span_dimension+` (property) |One more than the largest basis index in use (C# `+VSpaceDimensions+`).
+
+|`+scalar_part+` (property) |The coefficient of grade 0.
+
+|`+vector_part+` (property) |Coordinates of the grade-1 part.
+
+|`+coefficients+` (property) |Read-only array of all `+2**n+` coefficients, for an algebra of fixed dimension.
+
+|`+grades(tol=0.0)+` |Grades with a coefficient whose magnitude exceeds `+tol+`.
+
+|`+is_k_vector(grade=None)+` |True if all terms have the same (or the given) grade. Zero counts as every grade.
+
+|`+is_even()+` |True if all grades are even.
+
+|`+is_odd()+` |True if all grades are odd.
+
+|`+to_array(n=None)+` |All `+2**n+` coefficients, indexed by the bit mask of the blade.
+
+|`+to_vector(n=None)+` |Coordinates of the grade-1 part.
+
+|`+to_skew_matrix(n=None)+` |The skew matrix C of the grade-2 part `+Σ_{i<j} C[i, j] e_i ∧ e_j+`, as in `+nuga.bivectors+`.
+
+|`+in_algebra(space)+` |The same coefficients on the outer-product basis of another algebra.
+
+|`+grade(k)+` |Grade projection `+<X>_k+`.
+
+|`+part(predicate)+` |Terms for which `+predicate(indices, coefficient)+` is true.
+
+|`+even_part()+` |The terms of even grade.
+
+|`+odd_part()+` |The terms of odd grade.
+
+|`+drop_small_terms(tolerance=1e-12)+` |Remove terms with `+\|coefficient\| <= tolerance+` (absolute).
+
+|`+map_coefficients(f)+` |Every stored coefficient `+c+` replaced by `+f(c)+`.
+
+|`+reverse()+` |Grade k is multiplied by `+(-1)^(k(k-1)/2)+`.
+
+|`+grade_involution()+` |Grade k is multiplied by `+(-1)^k+`.
+
+|`+clifford_conjugate()+` |Grade k is multiplied by `+(-1)^(k(k+1)/2)+`.
+
+|`+norm_squared()+` |`+X ∗ ~X+` in the metric. It can be negative, or zero for a non-zero X.
+
+|`+norm()+` |`+sqrt(\|X ∗ ~X\|)+`.
+
+|`+enorm_squared()+` |Sum of the squared coefficients. It does not depend on the metric.
+
+|`+enorm()+` |Euclidean norm of the coefficients.
+
+|`+normalized()+` |`+X / norm+`; raises for a null or zero multivector.
+
+|`+enormalized()+` |`+X / enorm+`.
+
+|`+gp(other)+` |Geometric product.
+
+|`+op(other)+` |Outer product `+A ∧ B+`.
+
+|`+lcp(other)+` |Left contraction `+A ⌋ B = Σ <A_r B_s>_{s-r}+`.
+
+|`+rcp(other)+` |Right contraction `+A ⌊ B = Σ <A_r B_s>_{r-s}+`.
+
+|`+sp(other)+` |Scalar product `+A ∗ B = <A B>_0+`.
+
+|`+fdp(other)+` |Fat-dot product `+Σ <A_r B_s>_{\|r-s\|}+`.
+
+|`+hip(other)+` |Hestenes inner product: the fat-dot product without the scalar parts.
+
+|`+cp(other)+` |Commutator product `+(AB - BA)/2+`.
+
+|`+acp(other)+` |Anti-commutator product `+(AB + BA)/2+`.
+
+|`+egp(other)+` |Geometric product in the Euclidean metric.
+
+|`+elcp(other)+` |Left contraction in the Euclidean metric.
+
+|`+ercp(other)+` |Right contraction in the Euclidean metric.
+
+|`+esp(other)+` |Scalar product in the Euclidean metric.
+
+|`+efdp(other)+` |Fat-dot product in the Euclidean metric.
+
+|`+ehip(other)+` |Hestenes inner product in the Euclidean metric.
+
+|`+ecp(other)+` |Commutator product in the Euclidean metric.
+
+|`+eacp(other)+` |Anti-commutator product in the Euclidean metric.
+
+|`+geometric_product(other)+` |Geometric product.
+
+|`+outer_product(other)+` |Outer product `+A ∧ B+`.
+
+|`+left_contraction(other)+` |Left contraction `+A ⌋ B = Σ <A_r B_s>_{s-r}+`.
+
+|`+right_contraction(other)+` |Right contraction `+A ⌊ B = Σ <A_r B_s>_{r-s}+`.
+
+|`+scalar_product(other)+` |Scalar product `+A ∗ B = <A B>_0+`.
+
+|`+commutator(other)+` |Commutator product `+(AB - BA)/2+`.
+
+|`+anti_commutator(other)+` |Anti-commutator product `+(AB + BA)/2+`.
+
+|`+versor_inverse()+` |`+~X / (X ~X)+` for a versor or blade. Only the scalar part of `+X ~X+` is looked at.
+
+|`+hermitian_inverse()+` |`+~X / \|X\|²+` with the Euclidean coefficient norm. For a versor or blade of a Euclidean metric this is the inverse; in other metrics it is only a pseudo-inverse that always exists for `+X ≠ 0+`.
+
+|`+inverse_by_matrix()+` |Inverse of any invertible multivector, by solving `+X Y = 1+` as a linear system.
+
+|`+inverse()+` |`+Y+` with `+X Y = Y X = 1+`. Uses `versor_inverse` when `+X ~X+` is a scalar, and `inverse_by_matrix` otherwise. Raises `+ValueError+` if X is not invertible.
+
+|`+dual(n=None)+` |`+X ⌋ I⁻¹+` with I the pseudoscalar of the first n basis vectors. Not defined for a degenerate metric.
+
+|`+undual(n=None)+` |`+X ⌋ I+`, the inverse of `dual`.
+
+|`+edual(n=None)+` |The dual in the Euclidean metric. Defined for every metric of the algebra.
+
+|`+eundual(n=None)+` |The inverse of `edual`.
+
+|`+exp()+` |`+exp(X)+` for the geometric product.
+
+|`+exp_by_taylor(tolerance=2.220446049250313e-16)+` |`+exp(X/2^s)^(2^s)+` with `+\|X/2^s\| <= 1/2+`.
+
+|`+sin(tolerance=2.220446049250313e-16)+` |`+X - X³/3! + ...+`.
+
+|`+cos(tolerance=2.220446049250313e-16)+` |`+1 - X²/2! + ...+`.
+
+|`+sinh(tolerance=2.220446049250313e-16)+` |`+X + X³/3! + ...+`.
+
+|`+cosh(tolerance=2.220446049250313e-16)+` |`+1 + X²/2! + ...+`.
+
+|`+left_product_matrix(product='gp', n=None)+` |Matrix of `+Y -> product(X, Y)+` on arrays of `to_array`. `+product+` is a method name such as `+"gp"+`, `+"op"+`, `+"lcp"+` or `+"egp"+`.
+
+|`+right_product_matrix(product='gp', n=None)+` |Matrix of `+Y -> product(Y, X)+`.
+
+|`+is_near_zero(tolerance=1e-12)+` |True if all coefficients are at most `+tolerance+` in magnitude (absolute).
+
+|`+isclose(other, rtol=1e-09, atol=1e-12)+` |True if every coefficient differs by at most `+atol + rtol · \|coefficient of other\|+`.
+
+|`+is_blade(tolerance=1e-10)+` |True if X is a k-vector that is the outer product of k vectors.
+
+|`+is_versor(tolerance=1e-10)+` |True if X has one parity, `+X ~X+` is a non-zero scalar, and X maps vectors to vectors.
+
+|`+to_latex(basis_subscripts=None)+` |LaTeX text such as `+2 + 3 \boldsymbol{e}_{0,2}+`.
+|===
+
+
+*`QuadraticForm`*: A real vector space with a symmetric bilinear form. Constructor: `+QuadraticForm(metric, tolerances=None)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_metric(metric, tolerances=None)+` (classmethod) |A space from an arbitrary symmetric metric matrix (C# `+SylvesterQuadraticForm+`).
+
+|`+from_diagonal(diagonal, tolerances=None)+` (classmethod) |A space with metric `+diag(diagonal)+`.
+
+|`+from_signature(p, q=0, r=0)+` (classmethod) |Canonical metric `+diag(+1 * p, -1 * q, 0 * r)+`.
+
+|`+euclidean(n)+` (classmethod) |`+diag(1, ..., 1)+`.
+
+|`+anti_euclidean(n)+` (classmethod) |`+diag(-1, ..., -1)+`.
+
+|`+semi_euclidean(p, q)+` (classmethod) |`+diag(+1 * p, -1 * q)+`.
+
+|`+minkowski(n)+` (classmethod) |`+diag(1, ..., 1, -1)+`: the last axis is time-like.
+
+|`+lorentzian(n)+` (classmethod) |`+diag(1, -1, ..., -1)+`: the first axis is time-like.
+
+|`+galilean(n)+` (classmethod) |`+diag(1, ..., 1, 0)+`: degenerate in the last axis.
+
+|`+dimension+` (property) |The dimension n of the space.
+
+|`+tolerances+` (property) |The tolerances of the rank and null tests.
+
+|`+metric+` (property) |Read-only metric matrix `+M+`.
+
+|`+signature+` (property) |The inertia (p, q, r) of the metric.
+
+|`+is_diagonal+` (property) |True if M is diagonal.
+
+|`+is_degenerate+` (property) |True if M is singular.
+
+|`+is_euclidean+` (property) |True if M is the identity.
+
+|`+is_positive_definite+` (property) |True if all eigenvalues of M are positive.
+
+|`+is_minkowski+` (property) |True for any metric of inertia `+(n-1, 1, 0)+` with `+n >= 2+`.
+
+|`+bilinear_form(u, v)+` |`+B(u, v) = u^T M v+`.
+
+|`+inner_product(u, v)+` |`+B(u, v) = u^T M v+`.
+
+|`+norm_squared(v)+` |The quadratic form `+Q(v) = B(v, v)+`; may be negative or zero.
+
+|`+norm(v)+` |`+sqrt(\|Q(v)\|)+`.
+
+|`+distance_squared(u, v)+` |`+Q(u - v)+`.
+
+|`+distance(u, v)+` |`+sqrt(\|Q(u - v)\|)+`.
+
+|`+is_null_vector(v)+` |True when `+Q(v)+` is zero relative to the size of `+v+` and of `+M+`.
+
+|`+metric_weighted_vector(v)+` |`+M v+` (lowers the index of `+v+`).
+
+|`+gram_matrix(basis)+` |`+B^T M B+` for column vectors `+B+`, made exactly symmetric.
+
+|`+reciprocal_frame(frame)+` |`+F (F^T M F)^++`: columns `+f^i+` with `+B(f^i, f_j) = delta_ij+` on a non-degenerate span.
+
+|`+basis_vector(i)+` |The i-th coordinate vector.
+|===
+
+
+*`Signature`*: Inertia of the metric: counts of positive, negative and zero eigenvalues. Constructor: `+Signature(p, q, r)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+dimension+` (property) |The dimension n of the space.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+as_algebra(space)+` |A `GeometricAlgebra` from itself, a `QuadraticForm` or a space of `+nuga.spaces+`.
+
+|`+blade_name(blade)+` |`+e013+`; with an index above 9, `+e(1,12)+`.
+
+|`+blade_of(indices)+` |`+(sign, blade)+` of the wedge of basis vectors in the given order; sign 0 for a repeated index.
+
+|`+grade_of(blade)+` |The number of basis vectors of a blade.
+
+|`+indices_of(blade)+` |The basis vector indices of a blade, ascending.
+|===
+
+
+
+=== Conversions to and from the quadratic spaces
+
+The spaces of `nuga.spaces` store blades and versors in factored form, which costs stem:[O(n^2)] numbers instead of up to stem:[2^n]. The conversions below connect both forms. They use the same coordinates, so they work for every space family, including Sylvester and Witt spaces.
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+from_subspace(subspace, algebra=None)+` |The blade of a subspace of `+nuga.subspaces+`.
+
+|`+to_subspace(blade, space)+` |The subspace of `+space+` for a blade given in the same coordinates.
+
+|`+from_bivector(bivector, algebra=None)+` |The grade-2 multivector of a bivector of `+nuga.bivectors+`.
+
+|`+to_bivector(bivector, space)+` |The bivector of `+space+` for a grade-2 multivector in the same coordinates.
+
+|`+from_similitude(similitude, algebra=None)+` |The versor `+n_0 n_1 ...+` of the reflection normals of a similitude. Its scaling factor is not part of a versor, so it is ignored; see `ScalingRotor` for scaled rotors.
+
+|`+to_similitude(versor, space, scaling_factor=1.0)+` |The similitude `+x -> scaling_factor · V x̂ V⁻¹+`.
+
+|`+blade_factors(blade, tolerance=1e-10)+` |`+(c, B)+` with `+blade = c · b_1 ∧ ... ∧ b_k+` for the columns of the n×k matrix B.
+
+|`+blade_from_columns(space, basis, weight=1.0)+` |`+weight · b_1 ∧ ... ∧ b_k+` for the columns of a matrix; the coefficients are its k×k minors.
+|===
+
+
+
+=== Linear maps, rotors and versors
+
+*`LinearMap`*: A linear map given by a function from basis blades (index tuples) to their images. Constructor: `+LinearMap(algebra, image)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_images(algebra, images)+` (classmethod) |From stored images of basis blades; all other blades map to 0.
+
+|`+diagonal(algebra, factor)+` (classmethod) |Every basis blade is multiplied by `+factor(indices)+`.
+
+|`+identity(algebra)+` (classmethod) |The identity map.
+
+|`+(map)(x)+` |The image of a multivector.
+
+|`+map_vector(coordinates)+` |Image of a vector given and returned as an array of the same length.
+
+|`+to_matrix(n=None)+` |Matrix of the map on vectors; column i is the image of `+e_i+`.
+
+|`+to_multivector_matrix(n=None)+` |The `+2**n+` square matrix of the map on arrays of `to_array`.
+
+|`+is_grade_preserving(n=None, tolerance=1e-10)+` |True if the image of every basis blade has the grade of the blade.
+|===
+
+
+*`Outermorphism`*: The extension `+f(a ∧ b) = f(a) ∧ f(b)+` of a linear map on vectors. Constructor: `+Outermorphism(algebra, source)+`. Inherits the members of `LinearMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+to_matrix(n=None)+` |The n×n matrix of the map on vectors.
+
+|`+transpose()+` |The outermorphism of the transposed matrix (the adjoint in the Euclidean metric).
+
+|`+determinant(n=None)+` |`+f(I) = det(f) I+`. For a matrix the LU determinant is used.
+
+|`+compound_matrix(grade, n=None)+` |Matrix of the map on k-vectors, with the basis blades in the order of ascending bit masks.
+|===
+
+
+*`Versor`*: A product V of invertible vectors, acting by the twisted sandwich `+x -> V x̂ V⁻¹+`. Constructor: `+Versor(multivector)+`. Inherits the members of `LinearMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_vectors(vectors)+` (classmethod) |`+v_1 v_2 ... v_k+`; the reflection of the last vector acts first.
+
+|`+from_matrix(algebra, matrix)+` (classmethod) |A versor of an orthogonal map given by its matrix, for an orthonormal metric (diagonal 1, -1, 0).
+
+|`+(map)(x)+` |`+V X̂ V⁻¹+`.
+
+|`+inverse()+` |The versor of the inverse map.
+
+|`+is_valid(tolerance=1e-10)+` |True if the multivector satisfies the defining property of the class.
+|===
+
+
+*`ScalingRotor`*: An even versor S acting by `+x -> S x ~S+`: a rotation times the scaling factor `+S ~S+`. Constructor: `+ScalingRotor(multivector)+`. Inherits the members of `Versor`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+identity(algebra)+` (classmethod) |The scaling rotor 1.
+
+|`+from_vectors_pair(source, target, scaling_factor=None)+` (classmethod) |Takes the direction of `+source+` to that of `+target+` in their plane (Euclidean angles). By default the scaling factor is `+\|target\| / \|source\|+`, so that `+source+` maps to `+target+`.
+
+|`+scaling_factor+` (property) |`+S ~S+`.
+
+|`+(map)(x)+` |`+S X ~S+`.
+
+|`+rotor()+` |The rotor without the scaling.
+
+|`+is_valid(tolerance=1e-10)+` |True if the multivector satisfies the defining property of the class.
+|===
+
+
+*`Rotor`*: An even versor R with `+R ~R = 1+`, acting by `+x -> R x ~R+`. Constructor: `+Rotor(multivector)+`. Inherits the members of `ScalingRotor`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_bivector(bivector)+` (classmethod) |`+exp(B/2)+`: the isometry generated by B, the same map as `+space.similitude_from_bivector(B)+`.
+
+|`+from_angle(angle, plane)+` (classmethod) |`+cos(θ/2) + sin(θ/2) P+` with the 2-blade `+plane+` scaled to a unit blade P. For `+P = v ∧ u+` it turns u towards v by θ.
+
+|`+givens(algebra, i, j, angle)+` (classmethod) |`+cos(θ/2) + sin(θ/2) e_i e_j+`, which maps `+e_i+` to `+cos θ e_i - sin θ e_j+`.
+
+|`+from_two_vectors(source, target, *fixed)+` (classmethod) |Takes the direction of `+source+` to that of `+target+` in their plane.
+
+|`+from_frames(source, target)+` (classmethod) |One rotor per vector that together take an orthonormal frame to another one.
+
+|`+angle_and_plane()+` |`+(θ, P)+` of a simple rotor `+cos(θ/2) + sin(θ/2) P+`, with θ in [0, 2π).
+
+|`+with_scaling(factor)+` |The scaling rotor `+sqrt(factor) R+`.
+
+|`+is_valid(tolerance=1e-10)+` |True if the multivector satisfies the defining property of the class.
+|===
+
+
+*`Reflector`*: `+x -> v x v⁻¹+`, the reflection in the line of a vector v. Note the sign difference with `+Versor(v)+`, which reflects in the hyperplane orthogonal to v. Constructor: `+Reflector(vector)+`. Inherits the members of `LinearMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+(map)(x)+` |The reflection of a multivector.
+|===
+
+
+*`Projector`*: The orthogonal projection `+x -> (x ⌋ A⁻¹) ⌋ A+` on a non-null blade A. Constructor: `+Projector(blade)+`. Inherits the members of `LinearMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+(map)(x)+` |The projection of a multivector.
+|===
+
+
+*`MapSequence`*: Maps applied one after the other; the first map in the list acts first. Constructor: `+MapSequence(maps)+`. Inherits the members of `LinearMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+(map)(x)+` |The image of a multivector under all maps.
+
+|`+intermediate(x)+` |`+x+` and its image after each map.
+
+|`+to_versor()+` |The single versor of a sequence of versors or rotors.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+euclidean_unit_normal(vectors)+` |A unit vector orthogonal to the given orthonormal vectors (Euclidean metric).
+
+|`+householder_qr(outermorphism, n=None)+` |`+f = Q ∘ R+` with a versor Q of reflections and an upper triangular R with a non-negative diagonal.
+
+|`+rotation_half_angle_and_plane(source, target, *fixed)+` |`+(cos θ/2, sin θ/2, P)+` of the rotation from the direction of `+source+` to that of `+target+`.
+|===
+
+
+
+=== Frames and subspaces
+
+*`VectorFrame`*: An ordered list of vectors. Constructor: `+VectorFrame(vectors)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_matrix(algebra, matrix)+` (classmethod) |One vector for each column.
+
+|`+basis(algebra, n=None)+` (classmethod) |The frame of the first n basis vectors.
+
+|`+to_matrix(n=None)+` |The vectors as columns.
+
+|`+gram_matrix()+` |Inner products in the metric of the algebra.
+
+|`+euclidean_angles()+` |Matrix of the Euclidean angles between the vectors, in radians.
+
+|`+is_orthonormal(tolerance=1e-10)+` |True if the vectors are orthogonal and square to ±1 in the metric.
+
+|`+blade()+` |The outer product of the vectors; zero if they are dependent.
+
+|`+reciprocal()+` |Vectors `+f^i+` in the span of the frame with `+f^i · f_j = δ_ij+`.
+
+|`+gram_schmidt()+` |The `GramSchmidtFrame` of the vectors.
+
+|`+rotors_to(target)+` |Rotors that take this orthonormal frame to another one, vector by vector.
+
+|`+has_same_handedness(other)+` |True if the outer products of both frames have the same orientation.
+
+|`+outermorphism()+` |The map that takes `+e_i+` to the i-th vector of the frame.
+|===
+
+
+*`GramSchmidtFrame`*: Euclidean orthonormal frame of a list of vectors, by a QR factorization with positive diagonal. Constructor: `+GramSchmidtFrame(vectors)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+directions()+` |The orthonormal vectors `+u_i+` of the frame.
+
+|`+curvatures()+` |`+\|d_{i+1}\| / \|d_i\|+`.
+
+|`+darboux_blades()+` |`+κ_i u_i ∧ u_{i+1}+`.
+
+|`+darboux_bivector()+` |The sum of the Darboux blades.
+|===
+
+
+*`BladeSubspace`*: The subspace spanned by a non-null blade A, with the operations of the metric of the algebra. Constructor: `+BladeSubspace(blade)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+project(x)+` |`+(X ⌋ A⁻¹) ⌋ A+`.
+
+|`+reject(x)+` |`+X - project(X)+`.
+
+|`+reflect(x)+` |`+(-1)^(x(a+1)) A X A⁻¹+` for each grade x: the reflection _in_ the subspace, which keeps its vectors.
+
+|`+versor_product(x)+` |`+A X̂ A⁻¹+`.
+
+|`+complement(x)+` |`+X ⌋ A+`.
+
+|`+contains(x, tolerance=1e-10)+` |True if X lies in the algebra of the subspace, to a tolerance relative to the size of X.
+|===
+
+
+
+=== Bivector algorithms
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+invariant_planes(bivector)+` |`+B = Σ w_p u_p ∧ v_p+` in mutually orthogonal planes (Euclidean metric). The planes commute, so `+exp(B)+` is the product of the exponentials of the terms.
+
+|`+tridiagonalize(bivector)+` |`+(T, Q)+` with an orthogonal matrix Q and a bivector T with only terms `+e_i ∧ e_{i+1}+`, such that the outermorphism of Q maps T to B.
+
+|`+is_near_tridiagonal(bivector, tolerance=1e-12)+` |True if only terms `+e_i ∧ e_{i+1}+` are present.
+
+|`+clustering_index(bivector)+` |Smallest distance between two eigenvalues `+±i w+` of the skew matrix of a bivector. A small value means that its invariant planes are not well determined.
+
+|`+exp_bivector_4d(bivector)+` |Closed form of `+exp(B)+` for a bivector of 4D Euclidean space.
+
+|`+align_bivectors_4d(source, target)+` |Two simple rotors of 4D Euclidean space that together rotate `+source+` onto `+target+`.
+|===
+
+
+
+=== The conformal model with multivectors
+
+This class is meant for formulas that need full multivectors. The classes of <<sec-geometry>> cover the conformal model more completely and more accurately. The basis order differs: here stem:[e_0=e_{-}], stem:[e_1=e_{+}], and the Euclidean basis starts at stem:[e_2].
+
+*`ConformalSpace`*: The conformal model of an n-dimensional Euclidean space. Constructor: `+ConformalSpace(euclidean_dimension)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+euclidean_blade(blade)+` |A Euclidean vector (array) or multivector with its basis moved from `+e0, e1, ...+` to `+e2, e3, ...+`.
+
+|`+point(position)+` |`+x + ½ x² ∞ + o+`.
+
+|`+sphere(center, squared_radius)+` |IPNS hypersphere; a negative `+squared_radius+` gives an imaginary sphere.
+
+|`+hyperplane(normal, distance)+` |IPNS hyperplane `+n + δ ∞+` of the points with `+n · x = δ+`.
+
+|`+round_through(*points)+` |OPNS round `+P_1 ∧ ... ∧ P_k+`: a point pair, circle, sphere, ..., through the points.
+
+|`+flat_through(*points)+` |OPNS flat `+P_1 ∧ ... ∧ P_k ∧ ∞+`: a line, plane, ..., through the points.
+
+|`+flat(position, direction_blade)+` |OPNS flat `+P ∧ E ∧ ∞+` through a point, with the direction of a Euclidean blade.
+
+|`+direction(direction_blade)+` |OPNS direction `+E ∧ ∞+`.
+
+|`+to_opns(ipns)+` |`+X ⌋ I+`.
+
+|`+to_ipns(opns)+` |`+X ⌋ I⁻¹+`.
+
+|`+weight(vector)+` |`+-∞ · X+`, the coefficient of the origin.
+
+|`+center(sphere_or_point)+` |Position of a point or centre of an IPNS sphere, whatever its weight.
+
+|`+position(sphere_or_point)+` |Position of a point or centre of an IPNS sphere, whatever its weight.
+
+|`+squared_radius(sphere)+` |Ρ² of an IPNS sphere, negative for an imaginary one.
+
+|`+radius(sphere)+` |`+sqrt(\|ρ²\|)+` of an IPNS sphere.
+
+|`+normal(hyperplane)+` |Normal n of an IPNS hyperplane `+n + δ ∞+`.
+
+|`+distance_from_origin(hyperplane)+` |Signed distance `+δ / \|n\|+`.
+
+|`+squared_distance(point1, point2)+` |`+-2 P · Q+` for points of any weight.
+|===
+
+
+
+[[sec-symmetry]]
+== The symmetry package
+
+`nuga.symmetry` is the port of the C# library `NuGA.NET.SymmetryOperators`. It works with operators on vector-valued signals that commute with a symmetry group. The Math Guide gives the theory in short form. Signals are real arrays of shape `(T, N)`: time first, then channels. A phasor vector stem:[z\in\mathbb C^n] is embedded as stem:[(\operatorname{Re}z,\operatorname{Im}z)\in\mathbb R^{2n}].
+
+=== Groups
+
+Every group is a `SymmetryGroup` with a `dimension`, a `name`, `generators`, and the average stem:[A\mapsto\int g\,A\,g^{-1}\,dg].
+
+*`FiniteMatrixGroup`*: A finite group of orthogonal matrices, closed under multiplication from its generators. Constructor: `+FiniteMatrixGroup(name, generators, max_order=20000)+`. Inherits the members of `SymmetryGroup`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+order+` (property) |The number of elements.
+
+|`+average(a)+` |The average `+∫ g A g⁻¹ dg+` over the group.
+
+|`+character_prediction()+` |(1/\|G\|) Σ tr(g)², which equals the dimension of the commutant.
+|===
+
+
+*`CircleGroup`*: U(1) = {exp(φJ)} for a complex structure J (J² = −I). Its average is the complex-linear part ½(A − JAJ). Constructor: `+CircleGroup(name, j)+`. Inherits the members of `SymmetryGroup`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+average(a)+` |The average `+∫ g A g⁻¹ dg+` over the group.
+|===
+
+
+*`RotationGroup`*: SO(N) on ℝᴺ. For N ≥ 3 only scalar multiples of I commute with it (Corollary 1.1). Constructor: `+RotationGroup(n)+`. Inherits the members of `SymmetryGroup`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+average(a)+` |The average `+∫ g A g⁻¹ dg+` over the group.
+|===
+
+
+*`TorusGroup`*: SO(2)ᴹ acting on the M coordinate planes (e_{2p}, e_{2p+1}) of ℝ²ᴹ: totally orthogonal planes (Corollary 1.2). Constructor: `+TorusGroup(planes)+`. Inherits the members of `SymmetryGroup`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+average(a)+` |The average `+∫ g A g⁻¹ dg+` over the group.
+|===
+
+
+*`ProductGroup`*: The group generated by two _commuting_ symmetries of one space; averages compose. Constructor: `+ProductGroup(first, second, name=None)+`. Inherits the members of `SymmetryGroup`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+average(a)+` |The average `+∫ g A g⁻¹ dg+` over the group.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+cyclic_channel_shift(n)+` |ℤₙ on ℝⁿ. Commutant: real circulants, dimension n.
+
+|`+cyclic_phase_shift(n)+` |ℤₙ on the phasor space ℝ²ⁿ, without J. Commutant dimension 4n.
+
+|`+quarter_turn(n)+` |U(1)_J on ℝ²ⁿ. Commutant: all complex-linear maps, dimension 2n².
+
+|`+phasor_conjugation(n)+` |⟨K⟩ ≅ ℤ₂ on ℝ²ⁿ.
+
+|`+cyclic_phase_shift_with_quarter_turn(n)+` |ℤₙ × U(1)_J: balanced circuits, one complex gain per sequence (dimension 2n).
+
+|`+cyclic_phase_shift_with_quarter_turn_and_conjugation(n)+` |ℤₙ × U(1)_J × ⟨K⟩: one real gain per sequence (dimension n).
+
+|`+special_orthogonal(n)+` |SO(n) on ℝⁿ.
+
+|`+tops_torus(planes)+` |The torus of rotations in the given number of coordinate planes.
+
+|`+time_shift(period, channels)+` |Plain time shifts ℤ_T on signals; the commutant is the set of periodic convolutions (Theorem 3).
+
+|`+twisted_time_shift(period, base_bin)+` |Twisted shifts on a complex scalar signal, realified on ℝ²ᵀ: time shifts seen in a rotating frame.
+
+|`+lift_to_signals(channel_group, period)+` |The channel group acting on every sample of a signal of the given period.
+
+|`+channel_and_time(channel_group, period)+` |Γ × {time shifts}, the symmetry of Theorem 3.
+|===
+
+
+
+The dihedral groups are in `nuga.symmetry.dihedral`, and the quaternion group and stem:[SU(2)] on polarization states in `nuga.symmetry.dual_polarization`:
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+dihedral(n)+` |Dₙ on ℝⁿ. Commutant: symmetric circulants, dimension ⌊n/2⌋ + 1.
+
+|`+dihedral_phase_shift(n)+` |Dₙ on the phasor space ℝ²ⁿ without J: dimension 4(⌊n/2⌋ + 1), not commutative.
+
+|`+dihedral_on_circuits(n, circuits, include_reversal=True, include_circuit_swaps=False)+` |The symmetry of c stacked n-phase circuits on ℂⁿ ⊗ ℂᶜ, index (Re \| Im)·cn + circuit·n + phase.
+
+|`+dihedral_pieces(n)+` |The pieces of ℝⁿ (rows of the Clarke matrix): zero sequence, planes (k, n−k), alternating sequence (even n).
+
+|`+transfer_blocks(a, n, copies)+` |The c × c real matrix M_ρ of every piece of an equivariant operator A = Σ M_ρ ⊗ Π_ρ.
+
+|`+from_transfer_blocks(blocks, n)+` |A = Σ M_ρ ⊗ Π_ρ, the inverse of `transfer_blocks`.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+quaternion_group(modes=1)+` |Q₈ = ⟨iσx, iσy⟩ on m modes.
+
+|`+special_unitary(modes=1)+` |SU(2) on m modes; commutant M_m(ℍ), dimension 4m².
+
+|`+unitary(modes=1)+` |U(2) = SU(2) × U(1) on m modes; commutant M_m(ℂ), dimension 2m².
+
+|`+random_su2(rng=None)+` |A Haar-random element of SU(2).
+
+|`+to_quaternion(a)+` |The coefficients (a, b, c, d) of the SU(2) average a·I + b·i + c·𝐣 + d·𝐤 of a 4 × 4 operator.
+
+|`+from_quaternion(q)+` |A·I + b·i + c·𝐣 + d·𝐤.
+|===
+
+
+
+=== Operator classes and distances
+
+*`OperatorClass`*: The algebra of all real-linear operators that commute with a symmetry (the paper's class 𝒜(G)). Constructor: `+OperatorClass(symmetry)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+basis+` (property) |A Frobenius-orthonormal basis, shape (dim, D, D).
+
+|`+dimension+` (property) |The number of free real parameters.
+
+|`+contains(a, tolerance=1e-10)+` |True if the distance of A from the class is at most the tolerance.
+
+|`+random(rng=None)+` |The group average of a matrix with standard normal entries.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+commutant_basis(group, relative_tolerance=1e-10)+` |A Frobenius-orthonormal basis of the commutant, shape (dim, D, D).
+
+|`+basis_commuting_with(matrices, relative_tolerance=1e-10)+` |A Frobenius-orthonormal basis of {A : AX = XA for every given X}.
+
+|`+commutant_dimension(group, relative_tolerance=1e-10)+` |The dimension of the commutant.
+
+|`+classify_irreducible(group)+` |The type of an _irreducible_ representation, from its commutant dimension.
+
+|`+project(a, group)+` |The best approximation of A among the operators that commute with the group.
+
+|`+rho(a, group)+` |Ρ_G(A) = ‖A − average(A)‖/‖A‖ ∈ [0, 1] (0 for A = 0).
+
+|`+rho_j(a, j)+` |‖[A, J]‖/(2‖A‖), the conjugate-linear share of A.
+
+|`+nested_residual(a, smaller, larger)+` |The nested identity for groups G₁ ⊂ G₂: it splits a distance into one part per layer of symmetry.
+
+|`+classify(a, rungs=None)+` |Ρ_G of a phasor operator (2n × 2n) for every rung (default: `cyclic_rungs`).
+
+|`+cyclic_rungs(n)+` |ℤₙ × U(1)_J × ⟨K⟩ (n), ℤₙ × U(1)_J (2n), ℤₙ (4n), U(1)_J (2n²).
+
+|`+dihedral_rungs(n)+` |The cyclic rungs with phase-order reversal added.
+
+|`+circuit_rungs(n, circuits)+` |The ladder of c stacked n-phase circuits; dimensions 8, 16, 24 for n = 3, c = 2.
+|===
+
+
+
+=== Transforms
+
+*`SequenceTransform`*: Symmetrical components: Sₙ has columns sₖ; analysis q = Sₙᴴu, synthesis u = Sₙq. Constructor: `+SequenceTransform(n)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+balanced_set(k)+` |The balanced set sₖ, a unit vector.
+
+|`+analyze(u)+` |Sequence phasors along the last axis of `+u+`.
+
+|`+synthesize(q)+` |`+u = Sₙ q+`.
+
+|`+component(u, k)+` |Qₖsₖ, the projection of `+u+` on the k-th sequence.
+
+|`+fortescue_analysis_matrix()+` |Fortescue's classical analysis matrix α^{ik}/n = Sₙ/√n.
+
+|`+label(n, k, order=<PhaseOrder.ABC: 'abc'>)+` (staticmethod) |Physical name of sₖ. In abc order phase b lags, so the positive sequence is k = n − 1, not k = 1.
+|===
+
+
+*`ClarkeTransform`*: The real orthogonal (generalised Clarke) matrix Cₙ, rows [zero, cos₁, sin₁, cos₂, sin₂, …, alternating]. Constructor: `+ClarkeTransform(n)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+analyze(u)+` |Z = Cₙu in the row order of `+matrix+`.
+|===
+
+
+*`SparseSequenceRealization`*: Theorem 8: q = Sₙᴴu through the constant real Clarke stage and a sparse map with entries 0, ±1, ±1/√2. Constructor: `+SparseSequenceRealization(n)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+analyze(u)+` |`+q = Sₙᴴ u+` along the last axis.
+
+|`+plane_transfers()+` |For every pair k: an orientation-reversing block into k and an orientation-preserving one into n − k.
+|===
+
+
+*`DftCartanStructure`*: Theorem 11: the N-point DFT as exp(jK) with K = (π/4)(I + R − 2H), H the Hartley and R the reversal matrix. Constructor: `+DftCartanStructure(n)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+projector(eigenvalue)+` |The real symmetric spectral projector of one eigenvalue.
+
+|`+multiplicity(eigenvalue)+` |The multiplicity of one eigenvalue.
+
+|`+multiplicities+` (property) |The multiplicities of all four eigenvalues.
+
+|`+real_eigenbasis(eigenvalue)+` |Real orthonormal eigenvectors as columns.
+
+|`+eigenblade(eigenvalue)+` |The bivector Σ (P)_kl e_k ∧ ē_l as the skew matrix [[0, −P], [P, 0]].
+
+|`+generator+` (property) |B = [[0, −K], [K, 0]], with exp(B) the realified DFT.
+
+|`+fractional_power(t, alternative_branch=False)+` |The fractional DFT Σ e^{jtθ} P, a one-parameter group with value I at 0 and F at 1.
+
+|`+real_fractional_path(t, alternative_branch=False)+` |exp(tB), the realified fractional DFT.
+
+|`+predicted_commutant_dimension+` (property) |Corollary 11.1: (2m₁)² + (2m₋₁)² + 2(mⱼ + m₋ⱼ)².
+
+|`+spin_lift_period+` (property) |Corollary 11.2: 8 when N ≡ 0 or 3 (mod 4), else 4.
+
+|`+predicted_spin_lift_period(n)+` (staticmethod) |The period for size n, without computing the projectors.
+
+|`+spin_lift_scalar_part+` (property) |Π cos(θᵢ/2), which vanishes because −1 is always an eigenvalue.
+|===
+
+
+*`RealifiedDftRotor`*: Theorem 7: the realified DFT is a rotation of ℝ²ᴺ with fourth power I and angles 0, ±π/2, π. Constructor: `+RealifiedDftRotor(n)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+cartan+` (property) |The `DftCartanStructure` of the same size.
+
+|`+eigenvalue_multiplicities()+` |Computed numerically as N − rank(F − λI).
+
+|`+generator+` (property) |The skew matrix B with exp(B) the realified DFT.
+
+|`+fractional_path(t)+` |exp(tB): the phase frame at t = 0, the sequence frame at t = 1.
+
+|`+spin_lift_period+` (property) |The order of the DFT in the spin group: 4 or 8.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+dft(x, axis=0)+` |Forward unitary DFT along `+axis+` (time is axis 0).
+
+|`+idft(x, axis=0)+` |Inverse unitary DFT along `+axis+`.
+
+|`+joint_dft(x)+` |X[k, m] over ℤₙ × ℤ_T (sequence × harmonic) of a real signal of shape (T, n) (Theorem 3).
+
+|`+inverse_joint_dft(spectrum)+` |The real signal (T, n) of a spectrum with X(−k, −m) = conj X(k, m); the imaginary part is dropped.
+
+|`+analytic_map(x)+` |The phasors x̂(1), …, x̂(M) as rows. √(T/2)·‖x̂‖ = ‖x‖ for signals without DC and Nyquist (Corollary 4.1).
+
+|`+inverse_analytic_map(phasors, period)+` |The real signal without DC and Nyquist part of the phasors of `analytic_map`.
+
+|`+positive_sequence_bin(n, order=<PhaseOrder.ABC: 'abc'>)+` |The index k of the positive sequence sₖ.
+|===
+
+
+
+=== Operators
+
+*`CirculantOperator`*: A balanced phase-domain operator Z_ij = c_{(i−j) mod n}, with Z sₖ = λₖ sₖ for the balanced sets sₖ. Constructor: `+CirculantOperator(first_column)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+random(n, rng=None, reciprocal=False)+` (classmethod) |A circulant with random complex entries; symmetric when `+reciprocal+` is true.
+
+|`+apply(u)+` |`+Z u+`.
+
+|`+apply_via_sequences(u)+` |Sₙ diag(λ) Sₙᴴ u (Proposition 3.1).
+
+|`+apply_via_balanced_sets(u)+` |Σ Z(qₖsₖ): pass the physical balanced sets through Z and add.
+
+|`+draft_route(u)+` |A counterexample: weighting the balanced sets by the _phase_ phasors gives diag(λ)u, not Zu.
+
+|`+is_reciprocal(tolerance=1e-12)+` |Z = Zᵀ.
+
+|`+reciprocity_gap()+` |Max \|λₖ − λ_{n−k}\|, zero for a reciprocal device (Theorem 9(d)).
+|===
+
+
+*`ConvolutionOperator`*: The periodic convolution y(t) = Σ h(s) x(t − s) with real N × N taps, `+taps+` of shape (T, N, N). Constructor: `+ConvolutionOperator(taps)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_circulant_kernel(kernel)+` (classmethod) |Balanced convolution from a kernel c[i, s] (n × T): tap s is the circulant with first column c[:, s].
+
+|`+random_equivariant(channel_group, period, rng=None)+` (classmethod) |A convolution with random taps that commute with the channel group.
+
+|`+apply(x)+` |Direct evaluation on a signal of shape (T, N).
+
+|`+transfer_matrices()+` |Ĥ(m) = Σ h(s) e^{−j2πms/T}, shape (T, N, N).
+
+|`+transfer_surface()+` |H(k, m) = sₖᴴ Ĥ(m) sₖ, shape (N, T), for circulant taps: Y(k, m) = H(k, m) X(k, m).
+
+|`+to_matrix()+` |The operator on flattened signals: block (t, t′) is h(t − t′).
+|===
+
+
+*`RotatingFrameOperator`*: A rotating-frame ("dq") operator on a complex periodic signal z(t) = x_α + j x_β. Constructor: `+RotatingFrameOperator(base_bin, a, b)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_dq_gains(period, base_bin, d_gain, q_gain)+` (classmethod) |Memoryless gains on the d and q axes.
+
+|`+from_multipliers(base_bin, a, b)+` (classmethod) |From the unscaled DFTs A(ν), B(ν) of the kernels.
+
+|`+apply(z)+` |Apply to z, time along the first axis.
+
+|`+to_real_matrix()+` |The operator on (Re z, Im z) ∈ ℝ²ᵀ.
+
+|`+mirror_bin(m)+` |The bin 2·base_bin − m that is coupled to bin m.
+
+|`+frequency_response(m)+` |Gain of input bin m into bin m, and gain of conj X(m) into the mirror bin.
+
+|`+pair_rho(m)+` |The conjugate-linear share \|B\|/√(\|A\|² + \|B\|²) of the mirror pair through bin m.
+
+|`+augmented_block(nu)+` |M(ν) = [[A(ν), B(ν)], [conj B(−ν), conj A(−ν)]] (Theorem 20).
+
+|`+min_augmented_hermitian_eigenvalue()+` |Min over ν of λ_min(½(M + Mᴴ)); it equals λ_min of the symmetric part of `to_real_matrix`.
+
+|`+is_passive(tolerance=1e-12)+` |⟨x, Lx⟩ ≥ 0 for every x (Theorem 20).
+
+|`+twisted_shift(s)+` |The realified twisted shift, which commutes with the operator.
+|===
+
+
+*`SteeredConvolution`*: T_h for a kernel (T, N) and a steering field (default: the minimal rotor of Dalal's rotor convolution). Constructor: `+SteeredConvolution(kernel, steering=minimal_rotor)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+with_kernel(kernel)+` |The same steering field with another kernel.
+
+|`+aligned_kernel+` (property) |H₁ = ⟨e₁, h⟩, the scalar kernel of the linear part.
+
+|`+perpendicular_kernel+` (property) |H − h₁e₁.
+
+|`+apply(x)+` |`+T_h x+` for a signal of shape (T, N).
+
+|`+linear_part(x)+` |H₁ ∗ x on every channel: the projection of T_h on the rotation-equivariant operators (Theorem 18).
+
+|`+nonlinear_part(x)+` |T_{h⊥}x; T_h x = h₁ ∗ x + T_{h⊥}x exactly (Theorem 16(b)).
+
+|`+haar_average(x, samples, rng=None)+` |Monte Carlo average of g⁻¹T_h[gx]; it converges to `linear_part` like samples^{−1/2}.
+
+|`+wiener_kernel()+` |Best linear kernel h₁I + h⊥e₁ᵀ/(N−1) − e₁h⊥ᵀ of the minimal rotor for white Gaussian input, (T, N, N).
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+hilbert(x)+` |The channel-wise periodic Hilbert transform (multiplier −j·sign m, zero at DC and Nyquist) of a real signal.
+
+|`+hilbert_matrix(period, channels=1)+` |The Hilbert transform on flattened signals. H² = −(zero-mean projector), and every time-invariant operator commutes with H (Theorem 4).
+
+|`+sequence_domain(z, n)+` |(I ⊗ Sₙ)ᴴ Z (I ⊗ Sₙ), index circuit·n + sequence.
+
+|`+sequence_networks(z, n)+` |The c × c network of every sequence, shape (n, c, c) (Proposition 12.1).
+
+|`+from_sequence_networks(networks)+` |Inverse of `sequence_networks` for a matrix without coupling between sequences.
+|===
+
+
+
+=== Polarization and time-frequency analysis
+
+*`PolarizationResult`*: The two circles of a coefficient. `+out_of_plane_residual+` is non-zero only for a prescribed plane. Constructor: `+PolarizationResult(plus, minus, is_linear, out_of_plane_residual)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+semi_major+` (property) |The larger semi-axis of the ellipse.
+
+|`+semi_minor+` (property) |The smaller semi-axis of the ellipse.
+
+|`+energy+` (property) |\|c₊\|² + \|c₋\|², which equals ‖z‖² for a plane that contains z.
+
+|`+reconstruct()+` |The sum of the two components.
+|===
+
+
+*`PolarizedHarmonicSpectrum`*: The analysis time → channels → geometry of a real periodic signal; every step preserves energy. Constructor: `+PolarizedHarmonicSpectrum(period, channels, mode, components)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+analyze(x, mode=<PlaneMode.SYMMETRY_FIXED: 'symmetry-fixed'>)+` (classmethod) |The spectrum of a real signal of shape (T, N).
+
+|`+reconstruct()+` |The signal of shape (T, N).
+
+|`+energy+` (property) |Equal to ‖x‖².
+|===
+
+
+*`ChannelUniformAnalysis`*: A linear map on scalar signals applied to every channel. Constructor: `+ChannelUniformAnalysis(name, input_length, linear_map)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+apply(x)+` |The map applied to every channel of x, shape (T, N).
+
+|`+commutation_defect(g, x)+` |Max \|W(g x) − g W(x)\|, zero up to rounding for every channel matrix g.
+
+|`+stft(window, hop, length, circular=True)+` (classmethod) |Windowed unitary DFTs; coefficient index frame·L + bin.
+
+|`+analytic(length)+` (classmethod) |The analytic map x ↦ x + jHx.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+polarization(z, tolerance=1e-12)+` |Split z in its own plane span{Re z, Im z}, oriented by Re z ∧ Im z. Exact, but not additive in z.
+
+|`+polarization_in_plane(z, p, q)+` |Split z in a prescribed oriented orthonormal plane. This is linear in z.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+analytic_signal(x)+` |X + jHx along the first axis (SciPy's convention: DC and Nyquist are kept once, so Re z = x for real x).
+
+|`+instantaneous_polarization(z, t)+` |The polarization split of the analytic signal at sample t.
+
+|`+semi_axes(w)+` |Semi-axes (major, minor) of the ellipse Re(w e^{jφ}); works on the last axis of an array of coefficients.
+
+|`+major_axis(w)+` |Unit major-axis direction of the ellipse (up to sign), on the last axis.
+
+|`+instantaneous_symmetrical_components(z)+` |Q(t) = Sₙᴴ z(t) for every t, shape (T, n).
+|===
+
+
+
+=== Passivity and signal models
+
+*`PassivityCertificate`*: Theorem 19(c): λ_min(sym A) ≥ margin − residual, with the margin of the projection of A. Constructor: `+PassivityCertificate(margin, residual, frobenius_residual)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+lower_bound+` (property) |The guaranteed lower bound margin − residual of λ_min(sym A).
+
+|`+certified+` (property) |A is strictly passive.
+
+|`+frobenius_certified+` (property) |The cheaper sufficient condition ρ_G(A)‖A‖_F < margin.
+|===
+
+
+*`MemorylessPassivity`*: A real 2 × 2 map split as rI + sJ plus a conjugate-linear part of size \|b\|: passive iff r ≥ \|b\| (Theorem 20(b)). Constructor: `+MemorylessPassivity(r, s, conjugate_magnitude)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_matrix(m)+` (classmethod) |The split of a real 2 × 2 matrix.
+
+|`+from_dq_gains(d_gain, q_gain)+` (classmethod) |The split of `+diag(d_gain, q_gain)+`.
+
+|`+is_passive+` (property) |True iff `+r ≥ \|b\|+`.
+
+|`+rho_j+` (property) |The conjugate-linear share of the map.
+|===
+
+
+*`BalancedStability`*: Stability of a balanced (circulant) state matrix, one scalar test per sequence (Theorem 21). Constructor: `+BalancedStability(first_column)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+is_stable+` (property) |True if all eigenvalues have a negative real part.
+
+|`+certifies(perturbation)+` |True if the gain ‖Δ‖₂ of the perturbation is below the margin.
+
+|`+spectral_abscissa(perturbation)+` |The largest real part of the eigenvalues of the perturbed matrix.
+|===
+
+
+*`SymmetrySignalModel`*: A signal model (filters, signals, shifts) given by one choice of symmetry on signals of shape (T, N). Constructor: `+SymmetrySignalModel(symmetry, period, channels)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+cyclic_periodic(channels, period)+` (classmethod) |ℤₙ × ℤ_T: balanced periodic polyphase signals. Its Fourier transform is `joint_dft`, and the response of a filter is `transfer_surface`.
+
+|`+is_filter(a, tolerance=1e-10)+` |True if A commutes with the symmetry.
+
+|`+nearest_filter(a)+` |The best approximation of A among the filters.
+
+|`+rho(a)+` |The relative distance of A from the filters.
+
+|`+random_filter(rng=None)+` |A random operator that commutes with the symmetry.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+certify_passivity(a, group)+` |Passivity of A from the projection on the class of the group and the size of the rest (Theorem 19(c)).
+
+|`+is_passive(a, tolerance=1e-12)+` |True if the symmetric part of A is positive semidefinite.
+
+|`+min_symmetric_eigenvalue(a)+` |The passivity margin λ_min(½(A + Aᵀ)); negative when A is not passive.
+
+|`+gain(a)+` |The L² gain ‖A‖₂.
+|===
+
+
+
+[[sec-linalg]]
+== The linalg package
+
+`nuga.linalg` holds the parts of the C# folder `LinearAlgebra` that NumPy and SciPy do not have: quaternions, dual quaternions, and maps of stem:[\mathbb R^n] that are stored by their planes and directions. Vectors are plain NumPy arrays. All rotations are right-handed, and `a.then(b)` applies `a` first.
+
+=== Quaternions and dual quaternions
+
+A unit `Quaternion` stands for the rotation by stem:[\theta] about the unit axis stem:[n] with stem:[w=\cos(\theta/2)] and stem:[(x,y,z)=-\sin(\theta/2)\,n]. This is the convention of the C# library and of the rotor stem:[\cos(\theta/2)-\sin(\theta/2)\,I_3n]; many other libraries use the opposite sign of the vector part. A `DualQuaternion` stands for a point, a line, a plane, or a rigid motion of three-dimensional space.
+
+*`Quaternion`*: W + x i + y j + z k. Constructor: `+Quaternion(w, x=0.0, y=0.0, z=0.0)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+identity()+` (classmethod) |The quaternion 1.
+
+|`+zero()+` (classmethod) |The quaternion 0.
+
+|`+from_scalar_vector(scalar, vector)+` (classmethod) |`+scalar + v_x i + v_y j + v_z k+`.
+
+|`+from_axis_angle(axis, angle)+` (classmethod) |Right-handed rotation by `+angle+` (radians) about `+axis+`.
+
+|`+from_rotation_vector(vector)+` (classmethod) |The rotation about `+vector+` by its length in radians.
+
+|`+from_matrix(m)+` (classmethod) |From a 3 × 3 rotation matrix (Shepperd's method); the sign is chosen so that w ≥ 0.
+
+|`+from_yaw_pitch_roll(yaw, pitch, roll)+` (classmethod) |Roll about z first, then pitch about x, then yaw about y.
+
+|`+between(source, target)+` (classmethod) |The shortest rotation that takes the direction of `+source+` to that of `+target+`.
+
+|`+vector+` (property) |The part (x, y, z) as an array.
+
+|`+to_array()+` |(w, x, y, z).
+
+|`+dot(other)+` |The Euclidean inner product of the four components.
+
+|`+norm+` (property) |The Euclidean length of the four components.
+
+|`+is_near(other, tolerance=1e-12)+` |True if the components differ by at most the tolerance.
+
+|`+is_same_rotation(other, tolerance=1e-12)+` |Q and −q are the same rotation.
+
+|`+conjugate()+` |`+w - x i - y j - z k+`.
+
+|`+inverse()+` |`+conjugate / norm²+`.
+
+|`+normalized()+` |The quaternion divided by its norm.
+
+|`+to_matrix()+` |The 3 × 3 rotation matrix (the quaternion need not be normalized).
+
+|`+rotate(v)+` |Rotate one vector or an array of vectors of shape (..., 3).
+
+|`+then(*others)+` |This rotation followed by the others in order.
+
+|`+angle_and_axis()+` |The angle in [0, 2π) and unit axis; the identity gives angle 0 and the axis (1, 1, 1)/√3.
+
+|`+to_rotation_vector()+` |Axis · angle in radians, for the equivalent rotation by at most π.
+
+|`+lerp(other, t)+` |Normalized linear interpolation along the shorter arc.
+
+|`+slerp(other, t)+` |Interpolation of two unit quaternions at constant speed along the shorter arc.
+
+|`+to_multivector(algebra=None)+` |The rotor w + z e₁₂ + x e₂₃ + y e₃₁ of a 3-D Euclidean `GeometricAlgebra`.
+|===
+
+
+*`DualQuaternion`*: Real + ε dual. Constructor: `+DualQuaternion(real, dual=Quaternion(w=0.0, x=0.0, y=0.0, z=0.0))+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+identity()+` (classmethod) |The motion that moves nothing.
+
+|`+point(position, weight=1.0)+` (classmethod) |The point `+position / weight+`: like homogeneous coordinates, the position is not multiplied.
+
+|`+line(direction, moment)+` (classmethod) |Plücker coordinates; direction and moment must be orthogonal.
+
+|`+line_through(p, q)+` (classmethod) |The line from the position p to the position q.
+
+|`+plane(normal, d)+` (classmethod) |{x : normal·x + d = 0}.
+
+|`+translation(t)+` (classmethod) |The motion x ↦ x + t.
+
+|`+motion(translation, rotation)+` (classmethod) |The motion x ↦ rotation(x) + translation.
+
+|`+from_matrix(m)+` (classmethod) |From a 4 × 4 rigid transformation acting on column vectors.
+
+|`+screw(axis, angle, pitch=0.0, point=(0.0, 0.0, 0.0))+` (classmethod) |Rotation about the line (point, axis) with translation `+pitch · angle+` along it.
+
+|`+swapped()+` |The parts exchanged (the "dual" of the C# library).
+
+|`+conjugate()+` |Both quaternion parts conjugated: the inverse of a unit motion.
+
+|`+dual_conjugate()+` |The dual part negated.
+
+|`+combined_conjugate()+` |Both conjugations together.
+
+|`+norm()+` |The norm as a `DualNumber`.
+
+|`+scalar_product(o)+` |The scalar product as a `DualNumber`.
+
+|`+screw_product(o)+` |The dual cross product of two lines: the vector part of the product.
+
+|`+inverse()+` |The inverse for the product; the real part must not vanish.
+
+|`+normalized()+` |Unit real part, with the dual part made orthogonal to it.
+
+|`+normalized_flat()+` |A line with unit direction, or a plane with unit normal.
+
+|`+log()+` |The logarithm of a motion (two pure quaternions), for the rotation by at most π.
+
+|`+exp()+` |The exponential of a pure dual quaternion.
+
+|`+power(t)+` |`+exp(t · log)+`: the fraction t of the screw motion.
+
+|`+is_motion(tolerance=1e-12)+` |True for a unit real part and a dual part orthogonal to it.
+
+|`+rotation()+` |The rotation part, in the convention of `Quaternion`.
+
+|`+translation_vector()+` |The translation t of x ↦ R x + t.
+
+|`+to_matrix()+` |The 4 × 4 matrix of the motion, acting on column vectors.
+
+|`+transform_points(points)+` |Move positions, shape (..., 3).
+
+|`+transform_vectors(vectors)+` |Rotate free vectors, shape (..., 3).
+
+|`+transform_line(line)+` |Move a line.
+
+|`+transform_plane(plane)+` |Move a plane.
+
+|`+transform_point(point)+` |Move a point given as a dual quaternion.
+
+|`+screw_parameters()+` |Axis, angle in [0, π], pitch, the axis point nearest to the origin, and the distance along the axis.
+
+|`+lerp(other, t)+` |Normalized linear interpolation (dual linear blending of two motions).
+
+|`+sclerp(other, t)+` |Screw interpolation: constant-speed motion along the screw from this motion to the other.
+
+|`+reflect_point(p)+` |Reflect a point in this plane.
+
+|`+reflect_plane(plane)+` |Reflect a plane in this plane.
+
+|`+reflect_line(line)+` |Reflect a line in this plane.
+
+|`+position()+` |The position of a point.
+|===
+
+
+*`ScrewParameters`*: Rotation by `+angle+` about the line through `+point+` with direction `+axis+`, with translation `+pitch · angle+` along it. A pure translation has angle 0, infinite pitch and its length in `+distance+`. Constructor: `+ScrewParameters(axis, angle, pitch, point, distance)+`.
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+blend(motions, weights)+` |Normalized weighted sum of motions, with antipodal representatives flipped to agree.
+
+|`+join_points(p, q)+` |The line through two (weighted) points.
+
+|`+join_line_point(line, p)+` |The plane that contains a line and a point.
+
+|`+meet_planes(a, b)+` |The line in which two planes meet.
+
+|`+meet_line_plane(line, plane)+` |The point in which a line meets a plane.
+
+|`+perpendicular_line(p, plane)+` |The line through a point orthogonal to a plane.
+
+|`+perpendicular_plane(p, line)+` |The plane through a point orthogonal to a line.
+
+|`+closest_point_to_origin(flat)+` |The point of a line or plane nearest to the origin.
+
+|`+distance_point_point(p, q)+` |The distance of two points.
+
+|`+distance_point_line(p, line)+` |The distance of a point from a line.
+
+|`+distance_point_plane(p, plane)+` |The distance of a point from a plane.
+
+|`+distance_line_line(a, b)+` |The distance of two lines, also for parallel ones.
+|===
+
+
+
+=== Maps stored by planes and directions
+
+*`PlanarRotation`*: The rotation in the oriented plane (u, v), u and v orthonormal, that turns u towards v by `+angle+`. Constructor: `+PlanarRotation(u, v, angle)+`. Inherits the members of `DirectedMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_spanning_vectors(a, b, angle=None)+` (classmethod) |In the plane of a and b, from a towards b; by default by the angle between them, so a turns into b.
+
+|`+from_axes(n, i, j, angle)+` (classmethod) |In the coordinate plane (eᵢ, eⱼ) of ℝⁿ (a Givens rotation).
+
+|`+dimension+` (property) |The dimension n of the space.
+
+|`+swaps_handedness+` (property) |True when the determinant is negative.
+
+|`+apply(x)+` |Rotate vectors along the last axis.
+
+|`+inverse()+` |The inverse map.
+
+|`+with_angle(angle)+` |The rotation in the same plane by another angle.
+
+|`+project(x)+` |The orthogonal projection on the plane of rotation.
+
+|`+reflections()+` |The two hyperplane reflections whose product is this rotation.
+
+|`+interpolate_to(target, t)+` |Turn the plane and the angle of this rotation into those of `+target+` for t from 0 to 1.
+|===
+
+
+*`HyperplaneReflection`*: The reflection in the hyperplane orthogonal to `+normal+`: a directional scaling by −1. Constructor: `+HyperplaneReflection(normal)+`. Inherits the members of `DirectionalScaling`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+normal+` (property) |The unit normal of the hyperplane.
+
+|`+inverse()+` |The inverse map.
+|===
+
+
+*`DirectionalScaling`*: Multiplies the component along a unit direction by `+factor+` and keeps the orthogonal complement. Constructor: `+DirectionalScaling(direction, factor)+`. Inherits the members of `DirectedMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+dimension+` (property) |The dimension n of the space.
+
+|`+swaps_handedness+` (property) |True when the determinant is negative.
+
+|`+apply(x)+` |The image of `+x+`; see the class description for the shape.
+
+|`+inverse()+` |The inverse map.
+|===
+
+
+*`MapSequence`*: Maps applied one after the other, in list order. Immutable: `+then+` returns a new sequence. Constructor: `+MapSequence(dimension, maps=())+`. Inherits the members of `DirectedMap`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+rotations(matrix, tolerance=1e-10)+` (classmethod) |A rotation matrix as rotations in mutually orthogonal planes.
+
+|`+orthogonal(matrix, tolerance=1e-10)+` (classmethod) |An orthogonal matrix as rotations in orthogonal planes and at most one reflection.
+
+|`+reflections(matrix, tolerance=1e-10)+` (classmethod) |An orthogonal matrix as the smallest number of hyperplane reflections (Cartan–Dieudonné).
+
+|`+scalings(matrix)+` (classmethod) |Any square matrix as directional scalings.
+
+|`+dimension+` (property) |The dimension n of the space.
+
+|`+swaps_handedness+` (property) |True when the determinant is negative.
+
+|`+apply(x)+` |The image of `+x+`; see the class description for the shape.
+
+|`+inverse()+` |The inverse map.
+
+|`+to_reflections()+` |Every rotation replaced by its two reflections.
+
+|`+reduced()+` |An equal sequence with the fewest planes: at most n/2 rotations and one reflection (orthogonal maps only).
+|===
+
+
+*`OrthogonalMatrixDecomposition`*: Planes and optional reflection normal of a real orthogonal matrix. Constructor: `+OrthogonalMatrixDecomposition(matrix)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+to_matrix()+` |The orthogonal matrix rebuilt from the planes and the reflection normal.
+
+|`+get_logarithm()+` |`+Σ θ (v uᵀ - u vᵀ)+`. A reflection has no real logarithm.
+|===
+
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+angle_between(u, v)+` |The angle in [0, π] of two vectors, accurate also near 0 and π (Kahan's formula).
+
+|`+half_angle(cos, sin)+` |(cos θ/2, sin θ/2) for θ ∈ [0, 2π) given by its cosine and sine, without cancellation.
+
+|`+interpolate_orthonormal_frames(frame1, frame2, t)+` |Turn an orthonormal frame (columns, n × k) into another one along the rotation planes between them.
+
+|`+is_near_orthogonal(matrix, tolerance=1e-10)+` |True if `+QᵀQ+` is the identity to the tolerance.
+|===
+
+
+
+
+[[sec-validations]]
 == Validation suites
 
 `nuga.validations` holds the Python ports of the C# accuracy evaluators and validation classes. Each suite runs the same benchmarks as its C# counterpart (same reference formulas, error definitions, and contracts); the random streams come from NumPy, so individual numbers differ from the C# output, but the pass criterion is the same. Run a suite from the command line:
@@ -4129,6 +5692,139 @@ Output:
 [1. 0. 1.]
 ----
 
+[[ex-multivectors]]
+=== Full multivectors
+
+[source,python]
+----
+from nuga import GeometricAlgebra
+from nuga.algebra import Rotor
+
+ga = GeometricAlgebra.euclidean(3)
+a, b = ga.vector(1, 2, 0), ga.vector(0, 1, 3)
+print(a * b)                                      # geometric product: scalar plus bivector
+print(a ^ b, "|", a | b)                          # outer product and left contraction
+print(((a * b) * b.inverse() - a).drop_small_terms())                 # the product is invertible
+r = Rotor.from_angle(np.pi / 2, ga.blade_term([1, 0]))      # turns e_0 towards e_1
+print(show(r(ga.vector(1, 0, 0)).to_vector()))
+print((1 + ga.pseudoscalar()).inverse())          # not a versor of one parity: solved as a linear system
+----
+
+Output:
+
+----
+Multivector(2 + 1*e01 + 3*e02 + 6*e12)
+Multivector(1*e01 + 3*e02 + 6*e12) | Multivector(2)
+Multivector(0)
+[0. 1. 0.]
+Multivector(0.5 + -0.5*e012)
+----
+
+=== Multivectors in a space with a dense metric
+
+The algebra of a quadratic space uses the coordinates of that space, also when its metric is not diagonal. A subspace, bivector or similitude converts to a multivector and back.
+
+[source,python]
+----
+from nuga import WittQuadraticSpace
+from nuga.algebra import from_similitude, from_subspace, to_subspace
+
+space = WittQuadraticSpace.from_signature(2, 1)
+alg = GeometricAlgebra.from_space(space)
+print(alg.vector_term(0) * alg.vector_term(1))    # null vectors with inner product 1
+rng = np.random.default_rng(1)
+blade = space.random_subspace(2, rng)
+turn = space.random_similitude(rng, 2, 1.0)
+versor = from_similitude(turn, alg)
+x = from_subspace(blade, alg)
+y = versor * x * versor.inverse()                 # an even versor
+print(y.isclose(from_subspace(turn.map_subspace(blade), alg)))
+print(to_subspace(y.grade(2), space).is_same_span(turn.map_subspace(blade)))
+----
+
+Output:
+
+----
+Multivector(1 + 1*e01)
+True
+True
+----
+
+=== Conformal blades in the null basis
+
+[source,python]
+----
+from nuga import QuadraticSpaceBasisSpecs
+from nuga.geometry import CanonicalCGaGeometricSpace
+
+specs = QuadraticSpaceBasisSpecs.cga(5)           # 3 Euclidean dimensions
+point = CanonicalCGaGeometricSpace.create(3).point([1.0, 2.0, 3.0])
+print(specs.to_text(point, 1e-12))
+print(specs.to_latex(point, 1e-12))
+----
+
+Output:
+
+----
+<o> + <1> + 2 <2> + 3 <3> + 7 <∞>
+\boldsymbol{e}_{o} + \boldsymbol{e}_{1} + 2 \boldsymbol{e}_{2} + 3 \boldsymbol{e}_{3} + 7 \boldsymbol{e}_{\infty}
+----
+
+=== Symmetrical components and the distance from a symmetry class
+
+[source,python]
+----
+from nuga import symmetry
+from nuga.symmetry.groups import cyclic_channel_shift
+
+T = 12
+t = 2 * np.pi * np.arange(T)[:, None] / T
+x = np.cos(t - 2 * np.pi * np.arange(3) / 3)      # a balanced three-phase signal, shape (T, 3)
+X = symmetry.joint_dft(x)                         # sequence index × harmonic
+print([(int(k), int(m)) for k, m in np.argwhere(abs(X) > 1e-9)])
+
+z = np.array([[2.0, 0.5, 0.4], [0.4, 2.0, 0.5], [0.5, 0.4, 2.2]])
+g = cyclic_channel_shift(3)
+print(show(symmetry.project(z, g), 4))            # the nearest balanced (circulant) operator
+print(round(symmetry.rho(z, g), 4))               # relative distance from the class
+print(symmetry.commutant_dimension(g))
+----
+
+Output:
+
+----
+[(1, 11), (2, 1)]
+[[2.0667 0.5    0.4   ]
+ [0.4    2.0667 0.5   ]
+ [0.5    0.4    2.0667]]
+0.0435
+3
+----
+
+=== Rotations and rigid motions
+
+[source,python]
+----
+from nuga import DualQuaternion, Quaternion
+
+q = Quaternion.from_axis_angle([0, 0, 1], np.pi / 2)
+print(show(q.rotate([1.0, 0.0, 0.0])))
+start = DualQuaternion.identity()
+end = DualQuaternion.motion([0.0, 0.0, 2.0], q)   # rotation, then translation
+middle = start.sclerp(end, 0.5)                   # half of the screw motion
+print(show(middle.transform_points([1.0, 0.0, 0.0])))
+screw = end.screw_parameters()
+print(show(screw.axis), round(screw.angle, 6), round(screw.pitch, 6))
+----
+
+Output:
+
+----
+[0. 1. 0.]
+[0.70710678 0.70710678 1.        ]
+[0. 0. 1.] 1.570796 1.27324
+----
+
 [[sec-errors]]
 == Errors, performance, and reproducibility
 
@@ -4185,9 +5881,11 @@ Inner products and Gram matrices use one fixed summation order (four interleaved
 |Tolerances |A `NumericalLinearAlgebraTolerances` value (<<sec-tolerances>>).
 |OPNS, IPNS |Outer and inner product null space: the two encodings of a CGA blade.
 |Attitude, normal |The Euclidean direction blade of a CGA element, and its dual.
+|Multivector |A sum of terms coefficient × basis blade of any grades (`nuga.algebra`).
+|Operator class |All real-linear operators that commute with a symmetry group (`nuga.symmetry`).
 |Motor |A proper rigid motion (a PGA or CGA similitude in the identity component).
 |===
 
 === Where to go next
 
-The *NuGApy Math Guide* develops the theory and the algorithms behind every member. How the Python port relates to the C# library is recorded in the sources themselves: the deviations are documented in module and member docstrings, and comments marked `PORTING_NOTES.md` / `CSHARP_UPDATES.md` (companion documents of the original port that are not part of the package) point to each one; the validation suites of <<sec-validations>> re-check every contract against the library.
+The *NuGApy Math Guide* develops the theory and the algorithms behind every member. How the Python port relates to the C# library is recorded in `PORTING_NOTES.md`, and the deviations are also documented in module and member docstrings; the validation suites of <<sec-validations>> re-check every contract against the library.
