@@ -145,7 +145,7 @@ Each concrete space picks one of four strategies for every algorithm:
 |===
 |Strategy |Description
 
-|Own implementation |`CanonicalQuadraticSpace` implements its own inner products, metric products, bivector conversions, and the diagonal reflection factorisation. Its metric is diagonal, so these are direct loops over the diagonal.
+|Own implementation |`CanonicalQuadraticSpace` implements its own inner products, metric products, and bivector conversions. Its metric is diagonal, so these are direct loops over the diagonal. The factorisation of isometries into reflections is one kernel for all spaces.
 
 |Delegation to the Grassmann engine |`EuclideanQuadraticSpace` forwards rotations, reflections, composites, point fitting, eigenspaces, random generators, inner products, and the exp-image test to `base_grassmann_space`, then wraps the results in Euclidean types.
 
@@ -415,7 +415,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_bivector_matrix(bivector)` |Similitude stem:[\exp(C)] from a coefficient matrix.
 
-|`similitude_from_isometry_matrix(matrix, scale)` |Similitude with reflections that reproduce an orthogonal matrix, times a scale.
+|`similitude_from_isometry_matrix(matrix, scale)` |Similitude that reproduces an orthogonal matrix with the smallest number of reflections, times a scale.
 
 |`similitude_from_similarity_matrix(matrix)` |Similitude of a matrix stem:[A] with stem:[A^{T}A=s^{2}\,I].
 
@@ -809,7 +809,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
 
-|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into the smallest number of reflections and returns the similitude with the given scale.
 
 |`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
 
@@ -1011,7 +1011,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_bivector_isometry_generator_matrix(bivector)` |exp of a generator.
 
-|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into the smallest number of reflections and returns the similitude with the given scale.
 
 |`rotation(plane, angle)` |Rotation in a plane.
 
@@ -1106,7 +1106,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
 
-|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into the smallest number of reflections and returns the similitude with the given scale.
 
 |`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
 
@@ -1322,7 +1322,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_bivector_coefficients_matrix(bivector)` |Rotor stem:[\exp(CM)] of a skew coefficient matrix stem:[C], as a similitude.
 
-|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into the smallest number of reflections and returns the similitude with the given scale.
 
 |`get_invariant_eigenspaces(linear_map)` |Static: the real generalized eigenspaces of a linear map, as subspaces keyed by eigenvalue.
 
@@ -1541,7 +1541,7 @@ A space owns the metric and is the factory of every object that lives in it: `ve
 
 |`similitude_from_bivector_isometry_generator_matrix(bivector)` |Rotor stem:[\exp(L)] of a metric-skew generator matrix stem:[L], as a similitude.
 
-|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into reflections and returns the similitude with the given scale.
+|`similitude_from_isometry_matrix(matrix, scaling_factor)` |Factors an isometry matrix into the smallest number of reflections and returns the similitude with the given scale.
 
 |`similitude_from_bivector_coefficients_matrix(bivector)` |Rotor stem:[\exp(CM)] of a skew coefficient matrix stem:[C], as a similitude.
 
@@ -2678,7 +2678,7 @@ Closed-form exponential of a single plane (Math Guide, "The plane exponential, d
 [[sec-similitudes]]
 == The similitude API
 
-A similitude is a scale stem:[s] and a list of reflection normals (the columns of `reflection_vectors_matrix`, the last acting first); it represents stem:[x\mapsto sR x] with stem:[R] the product of the reflections. Similitudes are built by space factories: `space.similitude(normals, scaling_factor=1.0)`, `similitude_from_isometry_matrix(R, s)`, `similitude_from_similarity_matrix(S)`, `similitude_from_bivector(B)`, `random_similitude(rng, k)`, and the Euclidean `rotation`/`reflection` members. The four concrete classes (`EuclideanSimilitude`, `CanonicalSimilitude`, `SylvesterSimilitude`, `WittSimilitude`) add no members.
+A similitude is a scale stem:[s] and a list of reflection normals (the columns of `reflection_vectors_matrix`, the last acting first); it represents stem:[x\mapsto sR x] with stem:[R] the product of the reflections. Similitudes are built by space factories: `space.similitude(normals, scaling_factor=1.0)`, `similitude_from_isometry_matrix(R, s)`, `similitude_from_similarity_matrix(S)`, `similitude_from_bivector(B)`, `random_similitude(rng, k)`, and the Euclidean `rotation`/`reflection` members. `similitude_from_isometry_matrix` uses the smallest number of reflections, which is at most the dimension of the space. The only exception is a translation along a null direction in the signature stem:[(1,1,1)], which needs four. The four concrete classes (`EuclideanSimilitude`, `CanonicalSimilitude`, `SylvesterSimilitude`, `WittSimilitude`) add no members.
 [[ref-grassmannsimilitude]]
 === GrassmannSimilitude
 

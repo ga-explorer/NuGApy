@@ -335,6 +335,7 @@ def isometry_factorization_error(space, reference: ReferenceMetricContext, rando
         count = similitude.reflection_vectors_matrix.shape[1]
         parity = 1 if count % 2 == 0 else -1
         err += 0.0 if parity == np.sign(np.linalg.det(isometry)) else 1.0
+        err += 0.0 if count <= n else 1.0
         return err
     except MemoryError:
         raise

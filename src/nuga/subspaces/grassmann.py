@@ -1028,7 +1028,9 @@ class GrassmannSubspace:
             raise ValueError("Normal vector must be non-zero and finite.")
         unit = nv / norm
         b = self._basis - factor * np.outer(unit, unit @ self._basis)
-        return self._from_linear_image(b, self._weight)
+        # A reflection (factor 2) keeps every dimension; a projection can lose one.
+        size = 0.0 if factor == 2.0 else max(1.0, float(np.linalg.norm(b)))
+        return self._from_linear_image(b, self._weight, size)
 
     def get_reflection_matrix(self) -> np.ndarray:
         return 2.0 * self.get_projection_matrix() - np.eye(self.space_dimensions)

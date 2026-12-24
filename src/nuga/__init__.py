@@ -24,7 +24,7 @@ Subpackages
 from .tolerances import NumericalAccuracyWarning, NumericalLinearAlgebraTolerances, Tolerances
 
 __all__ = ["NumericalAccuracyWarning", "NumericalLinearAlgebraTolerances", "Tolerances"]
-__version__ = "0.6.0"
+__version__ = "0.6.2"
 
 
 def __getattr__(name):  # lazy re-exports, so importing nuga stays cheap

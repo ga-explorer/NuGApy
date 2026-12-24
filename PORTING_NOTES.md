@@ -5,6 +5,30 @@ Grassmann -> Euclidean -> Canonical -> Sylvester -> Witt, each with spaces, subs
 and similitudes, validated by Python ports of the C# accuracy evaluators in
 `QuadraticSpaces/Validations`. The C# folder itself is never modified.
 
+## Version 0.6.2
+
+- **Smallest number of reflections.** `similitude_from_isometry_matrix` used up to 2n reflections in indefinite and
+  degenerate metrics. It now uses the smallest possible number, which is at most the dimension n. The only exception is a
+  translation along a null direction in the signature (1, 1, 1), which needs four. In rare cases near a singular
+  configuration the result has more than the smallest number, but at most n, because the shortest factorisation would be
+  less accurate. The count exceeded n through rounding errors only for translations of a length near 1e6 (6 reflections in dimension 5 in
+  two of 4,257 test matrices of the C# port).
+- The new kernel (`kernels.reflections`, C# `IsometryReflectionFactorization`) is also more accurate for large boosts, and
+  it accepts some isometries that the old one rejected. The Math Guide describes it in the section "Factorisation of
+  isometries into reflections", and `tests/test_reflection_count.py` checks it.
+- The normals differ from those of version 0.6.1, but their product is the same map. The normals of Python and C# can differ
+  in the last digits, because the two use different Schur decompositions.
+- `compose` still joins the lists of normals of its factors. To shorten a long product, call
+  `similitude_from_isometry_matrix` with its matrix.
+
+## Version 0.6.1
+
+- `reflect_in_hyper_plane`, `project_on_hyper_plane` and `subtract_normal_component` failed
+  with a `TypeError` for blades of a Grassmann space. They work again, and `tests/test_accuracy.py` checks them.
+- NuGA.NET changed `EuclideanRotationFromQuaternion3D` of its geometry classes to the sign convention of
+  `LinFloat64Quaternion`, `cos(θ/2) - sin(θ/2)·n`. In Python a plain `(w, x, y, z)` array keeps the common convention with
+  `+sin(θ/2)·n`, and a `nuga.linalg.Quaternion` object is converted, so no Python call changes.
+
 ## Synchronisation with NuGA.NET (0.6.0)
 
 This section describes the step from 0.5.0 to 0.6.0. NuGApy was compared member by member with NuGA.NET of
@@ -40,7 +64,8 @@ argument checks. `REVIEW_NOTES.md` of NuGA.NET has the list.
   it by the sign of the determinant of the basis.
 - `a.then(b)` applies `a` first. It is C# `b.Concatenate(a)`.
 - `nuga.linalg.Quaternion` uses the C# convention with the vector part `-sin(θ/2)·n`. The geometry classes read a plain
-  `(w, x, y, z)` array with `+sin(θ/2)·n`, as before, and convert `Quaternion` objects.
+  `(w, x, y, z)` array with `+sin(θ/2)·n`, as before, and convert `Quaternion` objects. The C# geometry classes take a
+  `LinFloat64Quaternion`, in its own convention, since 23 December 2026.
 - All signals have shape `(T, N)`, time first. The C# folders `TimeFrequency` and `Nonlinear` use `N × T`. The C# classes
   `PeriodicVectorSignal` and `PhasorVector` are plain arrays here.
 - One `Multivector` class covers all grades. C# has separate classes for scalars, vectors, bivectors, higher grades and
@@ -470,10 +495,8 @@ kernels (n = 2..64, all metric kinds) found no difference.
 
 ### Accepted as documented trade-offs
 
-- **Reflection count** (item 7): on indefinite and degenerate metrics the factorisation may use two
-  reflections for a column when the single difference reflection is badly conditioned, so a
-  similitude can hold up to 2n reflections (≈1.3–1.6 n observed). Changing the branch rule would
-  change the C# results bit for bit; the count is bounded by 2n in the `large-dimensions` suite.
+- **Reflection count** (item 7): resolved in version 0.6.2, where a similitude from a matrix has at most n
+  reflections. The `large-dimensions` suite checks this.
 - `GrassmannBivector.norm_squared` keeps the compensated `dot2` over the n² coefficients.
 - `CanonicalSubspace` keeps its CGA helper methods (C# API).
 

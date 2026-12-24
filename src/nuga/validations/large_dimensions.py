@@ -13,9 +13,7 @@ still catching an O(√ε) loss of accuracy):
 * ``bivector_from_rotor_matrix`` inverts the exponential;
 * ``decompose_to_blades`` reconstructs the bivector and the blades commute (or the documented
   :class:`NumericalAccuracyWarning` is issued, see the API Guide);
-* ``similitude_from_isometry_matrix`` rebuilds the isometry with at most n reflections for a definite
-  metric and at most 2n otherwise (the factorisation uses two reflections for a column when the single
-  one would be badly conditioned, an accuracy trade-off documented in PORTING_NOTES.md); ``map_vector``/``map_column_vectors``; ``compose(get_inverse())`` is the identity;
+* ``similitude_from_isometry_matrix`` rebuilds the isometry with at most n reflections; ``map_vector``/``map_column_vectors``; ``compose(get_inverse())`` is the identity;
   the similitude logarithm;
 * ``get_optimal_frame_isometry_matrix`` maps a frame onto its image under a known isometry.
 
@@ -136,8 +134,7 @@ def study(name: str, n: int, rng) -> dict[str, float]:
     err["decompose_commute"] = 0.0 if warned else comm
 
     sim = sp.similitude_from_isometry_matrix(rot, 1.0)
-    bound = n if sp.is_definite else 2 * n
-    err["similitude_count"] = 0.0 if sim.count <= bound else np.inf
+    err["similitude_count"] = 0.0 if sim.count <= n else np.inf
     err["similitude_rebuild"] = _rel(sim.get_isometry_matrix(), rot)
     x = rng.standard_normal((n, min(n, 8)))
     err["similitude_map"] = max(_rel(sim.map_vector(x[:, 0]), rot @ x[:, 0]), _rel(sim.map_column_vectors(x), rot @ x))

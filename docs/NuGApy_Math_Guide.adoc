@@ -958,44 +958,44 @@ which is zero exactly when stem:[B] spans an invariant subspace.
 [[sec-factorisation]]
 === Factorisation of isometries into reflections
 
-*Goal.* Given an isometry stem:[A\,\in O(M)] of a diagonal metric stem:[M=\operatorname{diag}(\eta)], find normals stem:[n_0,\ldots,n_{k-1}] with stem:[A=H(n_0)\cdots H(n_{k-1})]. The algorithm works column by column, reducing the columns to the standard basis vectors.
+*Goal.* Given an isometry stem:[A\,\in O(M)] of a diagonal metric stem:[M=\operatorname{diag}(\eta)] that fixes the radical pointwise, find normals stem:[n_0,\ldots,n_{k-1}] with stem:[A=H(n_0)\cdots H(n_{k-1})], with stem:[k] as small as possible. Sylvester and Witt spaces first transform stem:[A] to their canonical space, so one kernel serves every space (`kernels.reflections`).
 
-*Invariant used.* Since stem:[A] is an isometry, its columns satisfy stem:[\langle A\,e_j,A\,e_j\rangle =\langle e_j,e_j\rangle =\eta_j]. Writing stem:[v_j=A\,e_j] in the active coordinates (the not-yet-reduced rows, in processing order), this reads
-
-[stem]
-++++
-\eta_j\,v_j^2+T=\eta_j,\qquad T=\sum_{i\,\mathrm{after}\,j,\,active}\,\eta_i\,v_i^2,
-++++
-
-or equivalently stem:[\eta_j(v_j^2-1)=-T], which is used below to avoid cancellation.
-
-*Difference reflection.* Let stem:[n_j=v_j-e_j] on the active coordinates. Then
+*The smallest number.* Let stem:[r=\operatorname{rank}(A-I)], and let stem:[d] be the dimension of the part of stem:[\operatorname{im}(A-I)] that lies in the radical. The smallest number of reflections is
 
 [stem]
 ++++
-\langle n_j,n_j\rangle =2\,\eta_j(1-v_j),\qquad \langle n_j,v_j\rangle =\eta_j(1-v_j)=\tfrac{1}{2}\,\langle n_j,n_j\rangle,
+k_{\min}=r+d,\qquad \text{or}\qquad k_{\min}=r+d+2
 ++++
 
-so stem:[H(n_j)v_j=v_j-n_j=e_j]. The reflection sends the column to the standard vector in one step, and its denominator stem:[2\eta_j(1-v_j)] vanishes when stem:[v_j\,\to 1].
+if stem:[A\ne I] and the span of the normals is totally isotropic, because then no vector of the span can serve as a normal. For a non-degenerate metric stem:[d=0], and this is Scherk's theorem, the sharp form of the Cartan–Dieudonné theorem. For a definite metric stem:[k_{\min}=r] always. The minimum is at most the dimension stem:[n], with one exception: a translation along a null direction in the signature stem:[(1,1,1)] needs 4 reflections, although stem:[n=3].
 
-*Sum reflections.* Let stem:[s_j=v_j+e_j]. Then stem:[\langle s_j,s_j\rangle =2\eta_j(1+v_j)] and stem:[H(s_j)v_j=-e_j]. A second reflection stem:[H(e_j)], which negates coordinate stem:[j] because stem:[\langle e_j,e_j\rangle =\eta_j], gives stem:[+e_j]. This pair handles stem:[v_j\,\to -1].
-
-*Choice and stability.* The code computes the head value by the cancellation-free formula
+*Elimination.* Let stem:[n=A\,e_j-e_j] for a non-radical basis vector stem:[e_j]. Since stem:[A] is an isometry, stem:[\langle A\,e_j,A\,e_j\rangle =\langle e_j,e_j\rangle =\eta_j], and therefore
 
 [stem]
 ++++
-d_j=-\eta_j\,T/(v_j+1)(v_j>0),\qquad d_j=v_j-1(v_j\,\le 0),
+\langle n,n\rangle =2(\eta_j-\langle A\,e_j,e_j\rangle)=2\,\langle n,A\,e_j\rangle,
 ++++
 
-and the analogous sum candidate. It computes the metric norms stem:[\langle n_j,n_j\rangle] and stem:[\langle s_j,s_j\rangle], rejects a candidate whose metric norm is small relative to its Euclidean norm, and prefers the difference candidate when it is usable and at least as well conditioned. Each normal is scaled to unit metric norm, stem:[|\langle n_j,n_j\rangle |=1], so the reflection factor is stem:[\pm 2].
+so stem:[H(n)A\,e_j=A\,e_j-n=e_j]. The normal lies in stem:[\operatorname{im}(A-I)], so stem:[H(n)] also fixes every vector that stem:[A] fixes. Each step thus lowers the rank of stem:[A-I] by one, and the steps give stem:[r] reflections. The code uses the column with the best pivot in each step. For a definite metric this always succeeds, and it is the complete algorithm. It stops when the remaining columns of stem:[A-I] are zero up to rounding errors.
 
-*Already aligned columns.* If stem:[\Vert n_j\Vert] is below stem:[8\,\varepsilon_{\mathrm{mach}}\,n\,\max(1,\Vert v_j\Vert)], the column is already stem:[e_j] to working precision; the code snaps it exactly to stem:[e_j] and records no reflection.
+*Schur form.* For an indefinite metric, all available normals can be null or almost null, and a reflection in such a normal amplifies rounding errors. The code then uses a form that contains all factorisations at once. Let the columns of stem:[U] be an orthonormal basis of the span of the normals. Then
 
-*Radical columns.* Columns of radical basis vectors must already equal stem:[e_r] after the non-radical reductions. The check uses the tolerance stem:[\sqrt{\varepsilon_{\mathrm{mach}}}\,\max(1,\Vert \cdot \Vert)]. A failure means the map does not fix the radical and is not a product of reflections in non-null normals.
+[stem]
+++++
+A=I-U\,S^{-1}\,U^T\,M,\qquad S+S^T=U^T\,M\,U,
+++++
 
-*Application and cost.* Each reflection is applied to the remaining active columns using only the active rows, with update stem:[v\,\leftarrow v-2(\langle n,v\rangle /\langle n,n\rangle)n]. The total cost is stem:[O(n^3)].
+with a unique invertible matrix stem:[S]. For a product of reflections with the normals as the columns of stem:[V], the matrix stem:[S] is upper triangular with diagonal entries stem:[\tfrac{1}{2}\langle n_i,n_i\rangle]. Conversely, if stem:[S=Q\,T\,Q^T] with stem:[Q] orthogonal and stem:[T] upper triangular, then the columns of stem:[V=U\,Q] are the normals. The real Schur form gives stem:[T] with stem:[2\times 2] blocks for complex eigenvalues. Each block is made triangular by a second basis of its plane, which gives two normals. If the symmetric part of a block vanishes, a general vector of the whole span is split off first. When stem:[\Vert A\Vert >2], the Schur form of stem:[S^{-1}] is tried first, because it is more accurate for large boosts.
 
-*Grassmann version.* With stem:[M=I] the same algorithm runs with stem:[\eta \equiv 1]; there is no radical, and the identities simplify to stem:[v_j^2+\sum_i\,v_i^2=1].
+*Two more reflections.* If stem:[S] is skew, the span is totally isotropic. The code then splits off one reflection in a basis vector and factorises the rest. It does the same if no factorisation with stem:[k_{\min}] normals reproduces stem:[A] accurately, but only while the total stays at most stem:[n]. Up to stem:[n+2] reflections are allowed only if no shorter list reproduces stem:[A] to about stem:[\sqrt{\varepsilon_{\mathrm{mach}}}\,\Vert A\Vert]. In tests this happened only for translations of a length near stem:[10^6].
+
+*Acceptance.* For an indefinite or degenerate metric, the product of the normals is compared with stem:[A]. The most accurate candidate is kept, and the search ends as soon as the error is at the level of the rounding errors, about stem:[\varepsilon_{\mathrm{mach}}\,n\,\Vert A\Vert^2]. The columns also show how accurate the input is, because stem:[\langle A\,e_j,A\,e_j\rangle] must equal stem:[\eta_j]; a noisy matrix is therefore not factorised into additional reflections that only reproduce its noise. An error above one percent of stem:[\Vert A\Vert] is never accepted. This happens when stem:[\Vert A\Vert^2\,\varepsilon_{\mathrm{mach}}] is much larger than 1, and the code reports the condition number.
+
+*Radical.* The columns of radical basis vectors must equal stem:[e_r] with the tolerance stem:[\sqrt{\varepsilon_{\mathrm{mach}}}\,\max(1,\Vert \cdot \Vert)]. Otherwise the map is not a product of reflections. The radical coordinates are divided by their largest entry before the factorisation, which is a symmetry of the metric and keeps long translations well scaled. Normals below the null tolerance of the space are not used. A translation longer than about stem:[10^6] can only be built from such normals, so it is rejected.
+
+*Cost.* The elimination costs stem:[O(n^2\,r)]. The Schur form and the comparison with stem:[A] cost stem:[O(n^3)].
+
+*Grassmann version.* With stem:[M=I] the same kernel runs with stem:[\eta \equiv 1], and only the elimination is needed. A rotation has an even number of reflections, so a general rotation in odd dimension stem:[n] has stem:[n-1].
 
 [[sec-exponentials]]
 === Exponentials of generators
@@ -1220,7 +1220,7 @@ Let stem:[n] be the dimension and stem:[k] the number of columns of a frame or s
 
 |Standard or generalized eigenspace of one cluster |stem:[O(n^3)] |Null space by stem:[SVD] per cluster.
 
-|Reflection factorisation of an isometry |stem:[O(n^3)] |Each column costs stem:[O((n-t)^2)].
+|Reflection factorisation of an isometry |stem:[O(n^3)] |stem:[O(n^2\,r)] for a definite metric, with stem:[r=\operatorname{rank}(A-I)].
 
 |Plane exponential, closed form |stem:[O(n^2)] per plane |Outer products.
 

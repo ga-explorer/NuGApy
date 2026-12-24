@@ -15,6 +15,7 @@ from nuga.kernels.determinants import DeterminantData
 from nuga.kernels.orthogonal import log_of_orthogonal
 from nuga.spaces.canonical import CanonicalQuadraticSpace
 from nuga.spaces.euclidean import EuclideanQuadraticSpace
+from nuga.spaces.grassmann import GrassmannSpace
 
 
 def random_rotation(rng, n):
@@ -128,3 +129,18 @@ def test_determinants_of_huge_and_tiny_matrices(exponent):
     sign, logarithm = np.linalg.slogdet(unit)
     assert data.sign == sign
     assert data.log_abs == pytest.approx(logarithm + 5 * exponent * math.log(10), rel=1e-13, abs=1e-12)
+
+
+def plane_coefficients(blade):
+    a, b = blade.basis_matrix.T
+    return blade.weight * (np.outer(a, b) - np.outer(b, a))
+
+
+def test_hyperplane_operations_in_a_grassmann_space():
+    rng = np.random.default_rng(3)
+    basis, normal = rng.standard_normal((5, 2)), rng.standard_normal(5)
+    blade = GrassmannSpace.grassmann(5).subspace(basis)
+    unit = normal / np.linalg.norm(normal)
+    for factor, result in ((2.0, blade.reflect_in_hyper_plane(normal)), (1.0, blade.project_on_hyper_plane(normal))):
+        expected = GrassmannSpace.grassmann(5).subspace(basis - factor * np.outer(unit, unit @ basis))
+        assert np.allclose(plane_coefficients(result), plane_coefficients(expected), rtol=0, atol=1e-13)

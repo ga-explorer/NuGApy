@@ -77,10 +77,10 @@ def small_null_space_basis(p: np.ndarray, threshold: float) -> np.ndarray:
 
 
 def factorize_isometry_into_reflections(a: np.ndarray, metric_diagonal: np.ndarray | None = None) -> list[np.ndarray]:
-    """Factor an isometry into reflections ``A = H(n0) H(n1) ...`` (C# ``FactorizeIsometryIntoReflections``).
+    """Factor an isometry into reflections ``A = H(n0) H(n1) ...`` with the smallest number of reflections.
 
     ``a`` is copied. ``metric_diagonal`` is the diagonal η of a canonical metric (None for the
-    identity). Delegates to the shared sequential kernel so the summation order matches C#.
+    identity). Delegates to the kernel that all spaces share.
     """
     from ..kernels.reflections import factorize_isometry_into_reflections as _kernel
 

@@ -459,7 +459,7 @@ NuGApy/
 
 ## Status and C# heritage
 
-NuGApy is version **0.6.0**. It has the features of NuGA.NET as of December
+NuGApy is version **0.6.2**. It has the features of NuGA.NET as of December
 2026; the section "Synchronisation with NuGA.NET (0.6.0)" of
 [PORTING_NOTES.md](PORTING_NOTES.md) lists what was added and the few parts that
 were left out. All five space families and the geometry
@@ -484,7 +484,7 @@ and NuGApy follows the Python implementation wherever it differs.
 If you use NuGApy in academic or scientific work, please cite the Zenodo
 archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)):
 
-> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.6.0). Zenodo. https://doi.org/10.5281/zenodo.25012349
+> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.6.2). Zenodo. https://doi.org/10.5281/zenodo.25012349
 
 ```bibtex
 @software{nugapy_25012349,
@@ -492,7 +492,7 @@ archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenod
   title        = {NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature},
   year         = {2026},
   publisher    = {Zenodo},
-  version      = {v0.6.0},
+  version      = {v0.6.2},
   doi          = {10.5281/zenodo.25012349},
   url          = {[https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)}
 }
