@@ -19,6 +19,27 @@ quaternions, and exact derivatives of functions of all these objects. It is a fa
 to NumPy and SciPy, and every class family is validated by Python ports of the
 original C# accuracy evaluators.
 
+## What's new in v0.11.0
+
+- **Robust updates.** A robust loss gives wrong measurements a small weight:
+  pass `loss=HuberLoss()` (wrong values are rare) or `loss=StudentTLoss()`
+  (they are common) to any filter update, optionally per group of measurements.
+- **Unknown noise.** `NoiseEstimate` learns the process and measurement noise
+  while the filter runs, and `fit_noise` finds the most likely noise for
+  recorded data. See [Wrong measurements and unknown noise](#wrong-measurements-and-unknown-noise).
+- **Fixes.** A direction that no sensor had shown yet could get a wrong
+  covariance from an unknown start (a deviation of 2.0 in place of 0.16 in one
+  example), and the smoother stopped beside the most probable path when the
+  noise of a step depends on the state (up to 0.03 in the test cases).
+- All of it is new in NuGApy and NuGA.NET at the same time, and
+  `tests/cross_language` compares the two libraries to a relative error of
+  1e-10.
+
+See the [release notes](https://github.com/ga-explorer/NuGApy/releases) for the
+full changelog since 0.5.0 — full multivectors (`nuga.algebra`, 0.6.0),
+geometric calculus (0.7.0/0.8.0), estimation (0.8.0), Kalman filtering
+(0.9.0), and symmetric systems (0.10.0).
+
 ## Why NuGApy?
 
 - **Arbitrary signature, degeneracy included.** Work in the metric your problem
@@ -327,7 +348,7 @@ This section compares all four.
 
 | | Fontijne Ch. 5 | TbGAL | GeometricAlgebra.jl | NuGApy |
 |---|---|---|---|---|
-| Origin | 2007 PhD thesis, ch. 5 | 2020, *Adv. Appl. Cliff. Algebras* ([DOI](https://doi.org/10.1007/s00006-020-1053-1)) | 2022, Velexi Research (v0.1.1) | 2026, v0.5.0.dev0 |
+| Origin | 2007 PhD thesis, ch. 5 | 2020, *Adv. Appl. Cliff. Algebras* ([DOI](https://doi.org/10.1007/s00006-020-1053-1)) | 2022, Velexi Research (v0.1.1) | 2026, v0.11.0 |
 | Language | Java (Colt, a LAPACK port) | C++17 templates + optional Python front-end (Eigen) | Julia | Python (NumPy + SciPy) |
 | License | research prototype | GPL-3.0 | Apache-2.0 | MIT |
 | Metrics | products and duals in general metric `M`; versor simplification only in `R^{n,0}`, `R^{0,n}`, `R^{n−1,1}`, `R^{1,n−1}` | non-degenerate diagonal `(p, q)`; predefined Euclidean, projective, spacetime and conformal models | Euclidean only (no metric parameter exists in the package) | any symmetric `M`, possibly singular — five families, degenerate metrics included |
@@ -469,7 +490,7 @@ NuGApy requires **Python 3.13 or later** (the error-free kernels use
 ### macOS and Linux
 
 ```bash
-git clone [https://github.com/ga-explorer/NuGApy.git](https://github.com/ga-explorer/NuGApy.git)
+git clone https://github.com/ga-explorer/NuGApy.git
 cd NuGApy
 python -m venv .venv
 .venv/bin/pip install -e '.[test]'
@@ -488,7 +509,7 @@ Run the unit tests and the full validation suite:
 #### Command Prompt (`cmd.exe`)
 
 ```cmd
-git clone [https://github.com/ga-explorer/NuGApy.git](https://github.com/ga-explorer/NuGApy.git)
+git clone https://github.com/ga-explorer/NuGApy.git
 cd NuGApy
 python -m venv .venv
 .venv\Scripts\pip install -e ".[test]"
@@ -505,7 +526,7 @@ Run the unit tests (plus every evaluator at 4 trials) and the full validation su
 #### PowerShell
 
 ```powershell
-git clone [https://github.com/ga-explorer/NuGApy.git](https://github.com/ga-explorer/NuGApy.git)
+git clone https://github.com/ga-explorer/NuGApy.git
 cd NuGApy
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -650,7 +671,7 @@ and NuGApy follows the Python implementation wherever it differs.
 ## Citation
 
 If you use NuGApy in academic or scientific work, please cite the Zenodo
-archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)):
+archive, https://doi.org/10.5281/zenodo.25012349:
 
 > Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.11.0). Zenodo. https://doi.org/10.5281/zenodo.25012349
 
@@ -662,7 +683,7 @@ archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenod
   publisher    = {Zenodo},
   version      = {v0.11.0},
   doi          = {10.5281/zenodo.25012349},
-  url          = {[https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)}
+  url          = {https://doi.org/10.5281/zenodo.25012349}
 }
 ```
 
