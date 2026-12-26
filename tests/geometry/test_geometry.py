@@ -233,3 +233,18 @@ def test_versors_from_quaternion_objects():
             np.testing.assert_allclose(y, motion.transform_points(x), atol=1e-13)
     np.testing.assert_allclose(pga.motor_from_dual_quaternion_3d(motion).get_similarity_matrix(),
                                pga.motor_from_dual_quaternion_3d(pair).get_similarity_matrix(), atol=1e-14)
+
+
+@pytest.mark.parametrize("distance", [0.0, 1.0, 100.0, 1000.0])
+@pytest.mark.parametrize("space_class", [CanonicalCGaGeometricSpace, WittCGaGeometricSpace])
+def test_scaling_about_a_far_centre(space_class, distance):
+    space = space_class.create(3)
+    rng = np.random.default_rng(8)
+    for factor in (0.02, 0.5, 1.7, 40.0):
+        center = np.array([2.0, -1.0, 2.0]) * distance / 3.0
+        x = center + rng.normal(size=3)
+        expected = center + factor * (x - center)
+        for versor in (space.scaling(center, factor), space.dilation(factor, center)):
+            y = space.decode_ipns_hyper_sphere_center(versor.map_subspace(space.point(x)))
+            # The square of the distance is a coordinate of a conformal point.
+            np.testing.assert_allclose(y, expected, atol=2e-12 * (1.0 + np.linalg.norm(center) + np.linalg.norm(expected)) ** 2)

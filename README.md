@@ -14,8 +14,8 @@ spaces — Euclidean and anti-Euclidean, but also Lorentzian, Galilean, and full
 degenerate metrics. On top of the quadratic spaces it builds projective
 geometric algebra (PGA), conformal geometric algebra (CGA) in two coordinate
 layouts, and affine subspaces. It also has full multivectors in any metric,
-operators that commute with a symmetry group, and quaternions and dual
-quaternions. It is a faithful port of the C# library NuGA.NET ([GeometricAlgebraFulcrumLib](https://github.com/ga-explorer/GeometricAlgebraFulcrumLib))
+operators that commute with a symmetry group, quaternions and dual
+quaternions, and exact derivatives of functions of all these objects. It is a faithful port of the C# library NuGA.NET ([GeometricAlgebraFulcrumLib](https://github.com/ga-explorer/GeometricAlgebraFulcrumLib))
 to NumPy and SciPy, and every class family is validated by Python ports of the
 original C# accuracy evaluators.
 
@@ -37,12 +37,17 @@ original C# accuracy evaluators.
   form, which scales to hundreds of dimensions. When you need sums of different
   grades, `nuga.algebra` has sparse multivectors in the same metric and the same
   coordinates, and converts both ways.
+- **Derivatives included.** `nuga.calculus` differentiates functions of multivectors, blades,
+  bivectors and similitudes with exact rules, not with finite differences. The same rates pass
+  through the CGA and PGA classes, and `nuga.estimation` fits motors, planes and spheres to data.
+- **Uncertainty included.** `nuga.filtering` has Kalman filters whose state is a motor, an extended pose, a subspace,
+  a circle or a vector, with square-root covariances and smoothers.
 - **Validated, not just tested.** The `python -m nuga.validations` runner
   ports the complete C# validation suites: every space, blade, bivector, and
   similitude family, the converters, and all five geometry validators.
 - **Checked against C#.** `tests/cross_language` compares the results with reference
   values that NuGA.NET computed, to a relative error of 1e-10.
-- **Documented in depth.** A 52-page mathematical reference and a 114-page API
+- **Documented in depth.** A 68-page mathematical reference and a 153-page API
   guide ship with the library (AsciiDoc, HTML and PDF), plus an executable
   tutorial notebook.
 
@@ -143,11 +148,167 @@ DualQuaternion.identity().sclerp(end, 0.5).transform_points([1.0, 0, 0])   # hal
 | Package | Contents | C# counterpart |
 |---|---|---|
 | `nuga.algebra` | sparse multivectors in any metric, products, rotors, versors, outermorphisms, frames, conversions to and from the space families | `NuGA.NET.GeometricAlgebra` |
-| `nuga.symmetry` | operator classes, group averages, sequence and Fourier transforms, polarization, steered convolutions, passivity | `NuGA.NET.SymmetryOperators` |
+| `nuga.symmetry` | operator classes, group averages, sequence and Fourier transforms, polarization, steered convolutions, passivity, modes of any group, stability margins | `NuGA.NET.SymmetryOperators` |
 | `nuga.linalg` | quaternions, dual quaternions, maps stored by planes and directions | `NuGA.NET.LinearAlgebra` |
 
 `nuga.algebra` replaces the module `nuga.clifford` of version 0.5.0. The old
 imports still work and issue a `DeprecationWarning`.
+
+## Geometric calculus
+
+`nuga.calculus` differentiates functions of multivectors and k-vectors, to any order.
+`nuga.calculus.spaces` differentiates functions of vectors, bivectors, blades and
+similitudes, in all five families of spaces. You write the function with the usual methods.
+The first derivatives are exact up to rounding, and there is no step size to choose.
+
+```python
+import numpy as np
+from nuga import EuclideanQuadraticSpace, GeometricAlgebra
+from nuga import calculus as gc
+from nuga.calculus import spaces as qc
+
+ga = GeometricAlgebra.euclidean(3)
+x, a = ga.vector(1, 2, 3), ga.vector(0, 1, 0)
+gc.differential(lambda y: y * y, x, a)               # 2 a·x = 4
+gc.gradient(lambda y: gc.log(y.norm()), x)           # x / x²
+
+space = EuclideanQuadraticSpace.euclidean(3)
+p = np.array([1.0, 2.0, 3.0])
+spin = space.bivector_from_outer_product([1, 0, 0], [0, 0, 1])
+qc.differential(lambda b: b.exp().map_vector(p), 0.5 * spin, spin)   # velocity of a rotated point
+
+plane = space.subspace(np.array([[1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]))
+qc.gradient(lambda u: u.project_vector(p).norm_squared(), plane)     # rate of steepest ascent
+```
+
+The multivector derivative, divergence, curl, Laplacian, adjoint and Jacobian matrix are
+included. Second derivatives in `nuga.calculus.spaces` are differences of exact first
+derivatives, with about 10 correct digits. The Math Guide derives the rules, and
+the validation suites `calculus` and `geometry-calculus` check them.
+
+Version 0.8.0 builds on these derivatives:
+
+| Task | Where |
+|---|---|
+| Rates of points, lines, planes, circles and spheres in CGA and PGA, and velocities of moving bodies | the methods of `nuga.geometry` accept arguments with rates; `decode_motion`, `get_velocity` |
+| Fits of motors, similarities and conformal maps; best lines, planes and spheres, with derivatives by the data | `nuga.estimation` |
+| Shortest paths between subspaces, parallel transport, and how many digits exp and log can lose | `nuga.calculus.spaces` |
+| Curved surfaces: covariant derivatives, shape operator, curvature | `nuga.calculus.VectorManifold` |
+
+```python
+from nuga.calculus import ScalarJet
+from nuga.estimation import TransformationFit
+from nuga.geometry import PGaGeometricSpace
+
+pga = PGaGeometricSpace.create(3)
+# A body on a screw with the axis z. It turns at 2 rad/s and is now at the angle 0.8.
+motor = pga.screw_motion_3d(np.zeros(3), np.array([0, 0, 1.0]), ScalarJet.from_rates(0.8, [2.0]), 0.3)
+pga.get_velocity(motor).angular_velocity                                  # [0, 0, 2]
+
+points = np.random.default_rng(1).normal(size=(10, 3))
+moved = np.array([pga.decode_point(motor.value.map_subspace(pga.point(p))) for p in points])
+fit = TransformationFit(pga, "rigid").points(points, moved)               # the motor again
+pga.decode_motion(fit.transformation).rotation
+```
+
+## Kalman filters
+
+`nuga.filtering` (new in 0.9.0) estimates moving objects from measurements with errors. The uncertainty of a motor is a
+covariance of bivectors, so every estimate is again a motor.
+
+| State | Class |
+|---|---|
+| Vector with linear functions; exact measurements and an unknown start are allowed | `LinearKalmanFilter` |
+| Rotation, rigid motion or similarity, from points, directions, lines, planes, spheres or poses | `MotorFilter` |
+| Rotation, velocity, position, landmarks and sensor errors of a body with an inertial sensor | `InertialFilter` |
+| Subspace that turns; circle or sphere | `SubspaceMotionFilter`, `RoundFilter` |
+| Large linear system with a symmetry | `SymmetricKalmanFilter` |
+| Sequences, harmonics and frequency of a polyphase signal | `PolyphaseTracker` |
+| System that is constant in a turning frame, such as a salient machine | `RotatingFrameFilter` |
+| Your own state and functions | `KalmanFilter` |
+
+```python
+from nuga.filtering import Gaussian, MotorFilter, MotorStates
+
+poses = MotorStates(PGaGeometricSpace.create(3))
+start = poses.encode(np.eye(3), np.zeros(3))
+f = MotorFilter(Gaussian(poses, start, poses.covariance_of(1.0, 0.7)))       # deviations: length 1, angles 0.7
+
+marks = np.array([[4.0, 0, 0], [0, 5, 0], [0, 0, 3], [-3, 2, 1]])            # known points of the world
+f.update(f.measurements.points(marks, marks - [1.0, 0, 0], 0.01))            # where the body sees them, variance 0.01
+f.predict_velocity(poses.change_of([0.5, 0, 0], [0, 0, 0.3]), 1.0, poses.covariance_of(0.02, 0.02))
+f.update(f.measurements.points(marks[:1], [[2.4, -0.8, 0.0]], 0.01), gate=0.999)       # ignored if it is an outlier
+rotation, position, _ = poses.decode(f.mean)
+f.covariance.deviations                                                      # of the position, then of the angles
+f.smooth()                                                                   # the path, given all measurements
+```
+
+`FilterStep` computes the steady state of a linear filter, and `simulate` tests whether the errors of a filter have the
+covariance that it estimates. `python -m nuga.validations filtering` runs this test for all filters.
+
+### Wrong measurements and unknown noise
+
+New in 0.11.0. A robust loss gives wrong measurements a small weight, and a `NoiseEstimate` replaces a noise covariance that
+you do not know.
+
+```python
+from nuga.filtering import Covariance, LinearKalmanFilter, NoiseEstimate, StudentTLoss, fit_noise
+
+rng = np.random.default_rng(1)
+time = 0.1 * np.arange(400)
+measured = np.column_stack([np.sin(time), np.sin(time)]) + 0.1 * rng.normal(size=(400, 2))     # two sensors
+measured[rng.random((400, 2)) < 0.05] += 3.0                                 # 5% of the values are wrong
+step, push = [[1, 0.1], [0, 1]], [[0.005], [0.1]]                            # position and velocity, random acceleration
+
+def run():
+    f = LinearKalmanFilter([0, 0], Covariance.unknown_in(2))
+    for z in measured:
+        f.predict(step, q, noise_matrix=push)
+        f.update(z, [[1, 0], [1, 0]], r, loss=StudentTLoss(), group_size=1)  # each sensor has its own weight
+    return f
+
+q, r = NoiseEstimate(1.0), NoiseEstimate([1.0, 1.0], "diagonal")             # first guesses
+run()                                                                        # the estimates learn while the filter runs
+fit_noise(run, [q, r])                                                       # or: the most likely noise for recorded data
+np.sqrt(np.diag(r.matrix))                                                   # 0.10 and 0.12; the true value is 0.10
+```
+
+With Student's t distribution, `r` is the scale matrix of the errors, not their covariance. Use
+`HuberLoss()` if wrong values are rare, and `StudentTLoss()` if they are common.
+
+## Symmetric systems and signals
+
+New in 0.10.0. If a system does not change when its channels change places, its filters, covariances and stability tests
+split into small independent parts, the modes of the symmetry group.
+
+| Task | Use |
+|---|---|
+| Modes of any group, with type and multiplicity | `symmetry.ModeDecomposition` |
+| Filter and steady state with one small problem for each mode | `SymmetricKalmanFilter`, `symmetric_steady_state` |
+| Does a covariance have a symmetry? A better estimate from few samples | `symmetry_shares`, `symmetry_test`, `estimate_symmetric_covariance` |
+| Axes, plane and direction of an ellipse with errors | `UncertainEllipse` |
+| Wiener filters, and the frequency response of a Kalman filter | `wiener_filter`, `SteadyResponse` |
+| Passivity and the safe unbalance, without a grid of frequencies | `symmetry.StateSpaceModel`, `symmetry.StabilityMargin` |
+| Errors of a pose that the symmetry of the markers makes independent | `PoseSymmetry` |
+| Best linear part of a function, with its distortion | `Gaussian.best_linear_part` |
+
+```python
+from nuga.filtering import PolyphaseTracker, UncertainEllipse
+
+time = np.arange(400) / 2000                                                 # phase a falls to 40% at 0.1 s
+size = np.where(time[:, None] >= 0.1, [0.4, 1.0, 1.0], 1.0)
+volts = size * np.cos(2 * np.pi * (50 * time[:, None] - np.arange(3) / 3))
+volts += 0.05 * np.random.default_rng(1).normal(size=volts.shape)
+
+tracker = PolyphaseTracker(2000, 50, noise=0.0025, amplitude_noise=1.0)
+live = tracker.track(volts)                                                  # after each sample
+later = tracker.smooth()                                                     # with all samples
+later[300].amplitudes                                                        # zero, negative and positive sequence: 0.2, 0.2, 0.8
+live[300].amplitude_deviations[2]                                            # 0.045
+UncertainEllipse(*later[300].phase_phasors())                                # semi-axes, plane and direction with errors
+
+symmetry.StabilityMargin([[-1, 20], [0, -1]]).margin                         # 0.05, but the eigenvalues are at -1
+```
 
 ## Comparison with related multiplicative implementations
 
@@ -284,7 +445,7 @@ November 2022.
 | Numerical kernels | LAPACK via Colt; no error analysis | Eigen; one global tolerance | Julia `LinearAlgebra` | compensated, error-free (`math.fma`); per-algorithm tolerances |
 | Validation | benchmarks vs the additive MV implementation | unit tests (Google Test, GATL) | CI + Codecov | pytest + the full `nuga.validations` suite (ported C# evaluators, double-double oracles) |
 | Storage / time | `O(n²)`; `O(n³)` ops (geometric product `O(n⁴)` general, `O(n³)` diagonal) | `1 + n²` coefficients worst case; `O(n³)` ops | `O(n²)`; `O(n³)` products | `O(n²)`; `O(n³)` kernels; per-algorithm costs in the Math Guide |
-| Documentation | thesis chapter | README + AACA paper | Documenter docs | ≈52-page Math Guide + ≈114-page API Guide + tutorial notebook |
+| Documentation | thesis chapter | README + AACA paper | Documenter docs | ≈68-page Math Guide + ≈153-page API Guide + tutorial notebook |
 
 ### Where NuGApy stands
 
@@ -381,9 +542,12 @@ geometry `cga-geometric-space-validations`, `canonical-cga-validations`,
 `canonical-cga-accuracy`, `witt-cga-accuracy` and `cga-comparison`.
 
 Post-review suites (no C# counterpart): `api-coverage` (the public members the
-C# validations do not run, against independent NumPy/SciPy references) and
-`large-dimensions` (the core pipeline of every metric family up to n = 256, for
-example `python -m nuga.validations large-dimensions --max 256 --trials 1`).
+C# validations do not run, against independent NumPy/SciPy references), `calculus` (the
+derivative rules, against 60-digit references), `geometry-calculus` (rates in CGA and PGA,
+geodesics, fits and curved surfaces, in the same way), `filtering` (the linear filter
+against 100-digit references, and the covariances of all filters against simulated
+errors) and `large-dimensions` (the core pipeline of every metric family up to n = 256,
+for example `python -m nuga.validations large-dimensions --max 256 --trials 1`).
 
 </details>
 
@@ -427,8 +591,8 @@ An interactive tutorial is included at [`NuGApy_Complete_Tutorial.ipynb`](NuGApy
 
 | Document | Contents |
 |---|---|
-| [NuGApy Math Guide](docs/NuGApy_Math_Guide.pdf) ([HTML](docs/NuGApy_Math_Guide.html), [AsciiDoc](docs/NuGApy_Math_Guide.adoc)) | The complete mathematical reference: metric classification by Sylvester and Witt reduction, the isometry group and its Lie algebra, blades and their geometric algebra, bivectors, similitudes, and every algorithm with its tolerances and costs (≈52 pages) |
-| [NuGApy API Guide](docs/NuGApy_API_Guide.pdf) ([HTML](docs/NuGApy_API_Guide.html), [AsciiDoc](docs/NuGApy_API_Guide.adoc)) | The software reference: package layout, class hierarchy, conventions, the public API of every class family, and verified usage examples (≈114 pages) |
+| [NuGApy Math Guide](docs/NuGApy_Math_Guide.pdf) ([HTML](docs/NuGApy_Math_Guide.html), [AsciiDoc](docs/NuGApy_Math_Guide.adoc)) | The complete mathematical reference: metric classification by Sylvester and Witt reduction, the isometry group and its Lie algebra, blades and their geometric algebra, bivectors, similitudes, and every algorithm with its tolerances and costs (≈68 pages) |
+| [NuGApy API Guide](docs/NuGApy_API_Guide.pdf) ([HTML](docs/NuGApy_API_Guide.html), [AsciiDoc](docs/NuGApy_API_Guide.adoc)) | The software reference: package layout, class hierarchy, conventions, the public API of every class family, and verified usage examples (≈153 pages) |
 | [Complete Tutorial](NuGApy_Complete_Tutorial.ipynb) ([HTML rendering](NuGApy_Complete_Tutorial.html)) | An executable end-to-end tutorial notebook |
 | [Porting notes](PORTING_NOTES.md) | Conventions, assumptions, and deviations from the C# original |
 
@@ -444,6 +608,10 @@ NuGApy/
 │  ├─ converters/     Witt / Sylvester / bilinear coordinate converters
 │  ├─ geometry/       PGA, CGA (canonical and Witt layouts), affine subspaces
 │  ├─ algebra/        sparse full multivectors, rotors, versors, frames, conversions
+│  ├─ calculus/       derivatives of functions of multivectors and of the space objects,
+│  │                  geodesics, sensitivity, curved surfaces
+│  ├─ estimation/     fits of transformations and objects to measured data
+│  ├─ filtering/      Kalman filters for vectors, motors, poses, subspaces and round objects
 │  ├─ symmetry/       operators that commute with a symmetry group, and their transforms
 │  ├─ linalg/         quaternions, dual quaternions, maps stored by planes and directions
 │  ├─ signals/        batched kernels for vector-valued signals
@@ -459,7 +627,7 @@ NuGApy/
 
 ## Status and C# heritage
 
-NuGApy is version **0.6.2**. It has the features of NuGA.NET as of December
+NuGApy is version **0.11.0**. It has the features of NuGA.NET as of December
 2026; the section "Synchronisation with NuGA.NET (0.6.0)" of
 [PORTING_NOTES.md](PORTING_NOTES.md) lists what was added and the few parts that
 were left out. All five space families and the geometry
@@ -484,7 +652,7 @@ and NuGApy follows the Python implementation wherever it differs.
 If you use NuGApy in academic or scientific work, please cite the Zenodo
 archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)):
 
-> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.6.2). Zenodo. https://doi.org/10.5281/zenodo.25012349
+> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.11.0). Zenodo. https://doi.org/10.5281/zenodo.25012349
 
 ```bibtex
 @software{nugapy_25012349,
@@ -492,7 +660,7 @@ archive ([https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenod
   title        = {NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature},
   year         = {2026},
   publisher    = {Zenodo},
-  version      = {v0.6.2},
+  version      = {v0.11.0},
   doi          = {10.5281/zenodo.25012349},
   url          = {[https://doi.org/10.5281/zenodo.25012349](https://doi.org/10.5281/zenodo.25012349)}
 }

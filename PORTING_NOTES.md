@@ -5,6 +5,134 @@ Grassmann -> Euclidean -> Canonical -> Sylvester -> Witt, each with spaces, subs
 and similitudes, validated by Python ports of the C# accuracy evaluators in
 `QuadraticSpaces/Validations`. The C# folder itself is never modified.
 
+## Version 0.11.0
+
+Robust updates and the estimation of the noise are new in both libraries at the same time.
+
+| Python | C# |
+|---|---|
+| `HuberLoss`, `StudentTLoss`, `RobustLoss` | The same names |
+| `loss=`, `group_size=`, `UpdateResult.weights` | `loss:`, `groupSize:`, `UpdateResult.Weights` |
+| `NoiseEstimate`, `NoiseEstimate.through` | `NoiseEstimate`, `NoiseEstimate.Through` |
+| `fit_noise`, `NoiseFit` | `NoiseFit.Find`, `NoiseFit<TFilter>` |
+
+- **Fixed:** with a completely unknown start, a direction that no sensor had shown yet could get a wrong covariance, because rounding
+  errors looked like a measurement of it. In one example, a deviation was 2.0 in place of 0.16.
+- **Fixed:** if the noise of a step depends on the state, `KalmanFilter.smooth` stopped slightly beside the most probable path and
+  used all of its iterations. This happens in `MotorFilter.predict_motion` for a motion of the other side, and for noise that a
+  function maps. The difference was up to 0.03 in the test cases. Each linearisation now has its own weights.
+- **Changed:** `KalmanFilter.smooth` has at most 50 iterations instead of 20.
+- **Checks.** The densities of the losses integrate to 1, the scores agree with numerical derivatives, and `fit_noise` finds the
+  largest likelihood. `tests/cross_language` compares both libraries to 1e-10. All data are simulated.
+- Not included: noise estimates in `SymmetricKalmanFilter` and `RotatingFrameFilter`, and an automatic choice of the degrees of freedom.
+
+## Version 0.10.1
+
+- **Fixed:** the filters for rotations and poses (`VersorStates`, `MotorFilter`, `InertialFilter`) became slower with every step,
+  because the product of two versors keeps the reflections of both. The states now replace a versor of more than 6n reflections by
+  a few reflections for the same transformation. The estimates are the same to rounding. NuGA.NET has the same change.
+
+## Version 0.10.0
+
+The filters for symmetric systems are new in both libraries at the same time. The theorem numbers in the comments refer to version 6
+of the paper on symmetry-indexed operators.
+
+| Python | C# |
+|---|---|
+| `nuga.symmetry.ModeDecomposition`, `StateSpaceModel`, `StabilityMargin` | `SymmetryOperators.Symmetry`, `SymmetryOperators.Passivity` |
+| `phase_permutations`, `dual_three_phase` | `SymmetryGroups.PhasePermutations`, `SymmetryGroups.DualThreePhase` |
+| `symmetric_steady_state` | `SymmetricFiltering.GetSteadyState` |
+| `PolyphaseTracker(rate, frequency, noise=..., ...)` | `new PolyphaseTracker(new PolyphaseModel(...))` |
+| `symmetry_shares`, `circularity_coefficients`, `symmetry_test`, `estimate_symmetric_covariance`, `averaged_filter_report` | `CovarianceSymmetry` |
+| `RotatingFrameFilter`, `frame_rotation`, `mirror_parts` | `RotatingFrameFilter` |
+| `wiener_filter`, `state_space_spectrum`, `SteadyResponse` | `WienerFilter`, `SteadyResponse` |
+| `UncertainEllipse` in `nuga.filtering` | `UncertainEllipse` in `SymmetryOperators.Polarization` |
+| `PoseSymmetry`, `marker_symmetries` | `PoseSymmetry` |
+| `Gaussian.best_linear_part`, mode `'quadrature'` | `Gaussian.GetBestLinearPart`, `UpdateMode.Quadrature` |
+
+- **Changed:** `SymmetricKalmanFilter.filters` returns copies without a history, because all repetitions of a mode share one
+  covariance. The results of the filter are the same. In Python, a step with 180 states took 8.5 ms in place of 11.8 ms. In C# it
+  took 1.3 ms in place of 90 ms.
+- The bases inside a mode are not unique, and the two libraries choose different ones. Compare projectors, gains or eigenvalues of
+  blocks, not the blocks.
+- The quadrature needs `order ** n` points. In Python it is practical for up to three or four coordinates.
+- **Checks.** `python -m nuga.validations filtering` also compares the passivity and stability margins with 100-digit minima and
+  tests the covariances of the tracker. `tests/cross_language` compares the new parts with C# to 1e-10. The
+  worked examples of the paper that fit the library are in `tests/symmetry/test_paper_examples.py`.
+- Not included: general equivariant filters, periodic systems with many sidebands, filters around the steered convolutions, an
+  automatic number of tones, and margins for real perturbations only.
+
+## Version 0.9.0
+
+`nuga.filtering` is new in both libraries at the same time. No result of an existing method changed.
+
+| Python | C# |
+|---|---|
+| `nuga.filtering` | `QuadraticSpaces.Filtering` |
+| `SymmetricKalmanFilter`, `average_covariance`, `invariant_subspaces` | `SymmetryOperators.Filtering` |
+| `covariance_blade`, `covariance_of_blade`, `covariance_distance`, `observability`, `reachability` | `CovarianceBlades` |
+| `TransformationFit(..., prior=gaussian)` | `fit.WithPrior(gaussian)` |
+| `nuga.validations.filtering` | `QuadraticSpaces.Validations.Filtering.FilterEvaluator` |
+
+- Differences from C#:
+  - An update mode is a string in Python and the enum `UpdateMode` in C#. A noise can be a number, a list or a matrix in Python.
+    C# needs a `Covariance`, and a matrix converts to one.
+  - `simulate` runs in one thread in Python and in several in C#. The two draw different random numbers.
+  - `RoundStates` gets a conformal geometry in Python. In C# it gets the Euclidean space, and `Encode` and `Decode` get the geometry.
+- A state space gives coordinates to small changes. Those of a subspace belong to the blade object, not to the subspace: another
+  blade of the same subspace has other coordinates. `move_derivative_at` takes care of that.
+- The invariant update does not move the covariance to the new estimate. After an exact move the two error sides give the same
+  estimate, so there would be no difference from the single step.
+- `SymmetricKalmanFilter` is slower than the full filter for small systems in Python, because each small filter has the same
+  overhead. For 180 states both take the same time. In C# it is ten times faster at that size.
+- Not included: particle filters, mixtures, H-infinity filters, sparse solvers for large maps, and filters in continuous time.
+
+## Version 0.8.1
+
+- **Scaling about a far centre.** `scaling(center, factor)` of the canonical conformal class, and `dilation` of both conformal
+  classes, used two spheres of squared radius 1 and `factor`. Far from the origin such a sphere is nearly a null vector, so digits
+  were lost, and at the distance 10,000 the versor could not be built. The spheres now have the squared radii `1 + |c|²` and
+  `factor·(1 + |c|²)`. The versor is the same. The error is now as small as for a translation of the same length, in C# too.
+
+## Version 0.8.0
+
+All parts are new in both libraries at the same time. No result of an existing method changed, except that the reflection in
+some PGA flats was wrong before and is now correct in both.
+
+| Python | C# |
+|---|---|
+| `nuga.geometry` with rates, `EuclideanMotion`, `RigidVelocity`, PGA decoders | `QuadraticSpaces.Geometry` and `QuadraticSpaces.Geometry.Calculus` |
+| `nuga.estimation` | `QuadraticSpaces.Estimation` |
+| `nuga.calculus.spaces`: geodesics, sensitivity | `space.GetCalculus()`, `SubspaceTangent` |
+| `nuga.calculus.VectorManifold` | `GeometricAlgebra.Calculus.XGaFloat64VectorManifold` |
+
+- Differences from C#:
+  - The fits have shorter names in Python: `points`, `points_to_planes`, `lines`, `planes`, `spheres` and `function` for `FitPoints`,
+    `FitPointsToPlanes`, `FitLines`, `FitPlanes`, `FitSpheres` and `FitFunction`. The group is a string in Python and an enum in C#.
+  - A field on a surface as a function of the coordinates needs `of_coordinates=True` in Python. C# has methods whose names end in
+    `InCoordinates`. The covariant derivative is `covariant=True` in Python, and a method of its own in C#.
+- **Checks.** `python -m nuga.validations geometry-calculus` compares the rates, geodesics, adjoints, fits and curvatures with
+  60-digit references. `tests/cross_language` compares them with C# to 1e-10.
+
+## Version 0.7.0
+
+- **Geometric calculus.** `nuga.calculus` has the derivatives of functions of multivectors (C# `GeometricAlgebra.Calculus`),
+  and `nuga.calculus.spaces` those of functions of vectors, bivectors, blades and similitudes (C# `QuadraticSpaces.Calculus`).
+  Both libraries got them at the same time. The Math Guide derives the rules in the chapter "Geometric calculus".
+- **Complex input is an error.** NumPy dropped the imaginary part of complex coordinates with a warning, so a complex step
+  through the library returned the derivative zero. The constructors and operations now raise `TypeError`.
+  All other results are the same as in version 0.6.2.
+- Differences from C#:
+  - In C# the operators for the spaces belong to `space.GetCalculus()` and to `Variable(x)`. In Python they are functions, and the space comes
+    from the arguments. The argument `space` is needed only if all variables are vectors.
+  - A function of several variables takes a tuple in Python and `Variable(x).And(Variable(y))` in C#.
+  - In Python a multivector that is not a jet can be the left operand of an operator, as in `b ^ x`.
+  - Where no derivative exists, C# throws `ArgumentException` or `InvalidOperationException`, and Python raises `ValueError` or `RuntimeError`.
+- **Checks.** `python -m nuga.validations calculus` compares every rule with central differences of a 60-digit program, or with
+  closed formulas. It also runs complex and multicomplex steps on formulas written for complex numbers, the identities of
+  Hitzer's paper, a comparison of the two calculus layers, and dimensions up to 256.
+  `tests/cross_language` compares the derivatives with those of C# to 1e-10.
+
 ## Version 0.6.2
 
 - **Smallest number of reflections.** `similitude_from_isometry_matrix` used up to 2n reflections in indefinite and

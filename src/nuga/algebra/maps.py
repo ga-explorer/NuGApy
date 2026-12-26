@@ -11,6 +11,7 @@ from typing import Callable, Iterable, Sequence
 
 import numpy as np
 
+from ..kernels.utils import real_array
 from . import basis as _b
 from .algebra import GeometricAlgebra, as_algebra
 from .multivector import Multivector
@@ -64,7 +65,7 @@ class LinearMap:
 
     def map_vector(self, coordinates) -> np.ndarray:
         """Image of a vector given and returned as an array of the same length."""
-        x = np.asarray(coordinates, dtype=np.float64)
+        x = real_array(coordinates)
         return self(self.algebra.vector(x)).to_vector(x.size)
 
     def to_matrix(self, n: int | None = None) -> np.ndarray:
@@ -101,7 +102,7 @@ class Outermorphism(LinearMap):
         if callable(source):
             self._matrix, self._vector_image = None, source
         else:
-            m = np.array(source, dtype=np.float64)
+            m = real_array(source, copy=True)
             if m.ndim != 2:
                 raise ValueError("the map of the vectors must be a matrix")
             m.setflags(write=False)
@@ -220,7 +221,7 @@ class Versor(_SandwichMap):
         from ..spaces.canonical import CanonicalQuadraticSpace
 
         algebra = as_algebra(algebra)
-        m = np.asarray(matrix, dtype=np.float64)
+        m = real_array(matrix)
         g = algebra.metric_matrix(m.shape[0])
         if np.count_nonzero(g - np.diag(np.diag(g))):
             raise ValueError("the basis of the algebra is not orthonormal")

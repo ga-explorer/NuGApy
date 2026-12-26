@@ -62,7 +62,7 @@ class QuadraticSimilitude(GrassmannSimilitude):
         if not math.isfinite(scaling_factor):
             raise ValueError("Scaling factor must be finite.")
         n = space.dimensions
-        m = np.array(normal_vectors, dtype=np.float64)
+        m = U.real_array(normal_vectors, copy=True)
         # Only a shapeless empty input (e.g. []) means "no reflections"; an empty 2-D matrix keeps its row count, so
         # an (n+1) x 0 matrix is rejected by the row check below, as in C# ValidateAndWeightNormals.
         if m.size == 0 and m.ndim != 2:

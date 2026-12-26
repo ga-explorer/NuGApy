@@ -12,6 +12,7 @@ from statistics import NormalDist
 
 import numpy as np
 
+from ._rates import has_rates
 from .enums import CGaBladeKind
 
 DEFAULT_TOLERANCE = 1e-12
@@ -26,6 +27,14 @@ def _is_near_equal_vectors(a, b, tol: float) -> bool:
 
 def _is_near_equal(a: float, b: float, tol: float) -> bool:
     return abs(a - b) <= tol
+
+
+def _sqrt(x):
+    return x.sqrt() if has_rates(x) else math.sqrt(x)
+
+
+def _copy(x):
+    return x if has_rates(x) else x.copy()
 
 
 class CGaBladeComponents:
@@ -71,8 +80,8 @@ class CGaBladeComponents:
         self.kind = kind
         self._subspace_base = subspace_base
         self._is_attitude = is_attitude
-        self.center = np.array(center, dtype=float).reshape(-1)
-        self.squared_radius = float(squared_radius)
+        self.center = center if has_rates(center) else np.array(center, dtype=float).reshape(-1)
+        self.squared_radius = squared_radius if has_rates(squared_radius) else float(squared_radius)
 
     # ------------------------------------------------------------------ properties
     @property
@@ -89,11 +98,11 @@ class CGaBladeComponents:
 
     @property
     def signed_radius(self) -> float:
-        return -math.sqrt(-self.squared_radius) if self.squared_radius < 0 else math.sqrt(self.squared_radius)
+        return -_sqrt(-self.squared_radius) if self.squared_radius < 0 else _sqrt(self.squared_radius)
 
     @property
     def real_radius(self) -> float:
-        return math.sqrt(abs(self.squared_radius))
+        return _sqrt(abs(self.squared_radius))
 
     @property
     def is_direction(self) -> bool:
@@ -158,7 +167,7 @@ class CGaBladeComponents:
         """Attitude (or normal) weight scaled to magnitude 1 with its sign kept."""
         w = self.get_weight()
         sub = self._subspace_base if abs(w) <= self.tolerances.zero else self._subspace_base.divide(w)
-        return type(self)(self.cga_space, self.kind, sub, self._is_attitude, self.center.copy(), self.squared_radius)
+        return type(self)(self.cga_space, self.kind, sub, self._is_attitude, _copy(self.center), self.squared_radius)
 
     def get_vga_attitude(self, normalize: bool = False):
         if normalize:
@@ -217,7 +226,7 @@ class CGaBladeComponents:
             raise RuntimeError("Endpoints are defined only for point pairs (1-dimensional attitude).")
         radius = self.real_radius
         if self.kind == CGaBladeKind.TANGENT or radius <= self.tolerances.zero:
-            return self.center.copy(), self.center.copy()
+            return _copy(self.center), _copy(self.center)
         if self.is_imaginary_round:
             raise RuntimeError("An imaginary point pair has no real endpoints.")
         scale = -radius if att.weight < 0 else radius
@@ -236,7 +245,7 @@ class CGaBladeComponents:
         att = self.get_vga_attitude()
         k = att.subspace_dimensions
         if k == 0:
-            return [self.center.copy()]
+            return [_copy(self.center)]
         r = abs(simplex_radius)
         num = k + 1
         basis = [np.asarray(att.basis_vector(j), dtype=float) for j in range(k)]
@@ -251,7 +260,7 @@ class CGaBladeComponents:
             remaining -= cj * cj
         points = []
         for i in range(num):
-            p = self.center.copy()
+            p = _copy(self.center)
             for j in range(k):
                 coeff = r * coords[i, j]
                 if coeff == 0.0:
@@ -272,7 +281,7 @@ class CGaBladeComponents:
         k = att.subspace_dimensions
         radius = abs(radius)
         if k == 0 or radius <= self.tolerances.zero:
-            return [self.center.copy() for _ in range(point_count)]
+            return [_copy(self.center) for _ in range(point_count)]
         if point_count == k + 1:
             return self.get_supporting_simplex_points(radius)
         if point_count < 2:
@@ -296,7 +305,7 @@ class CGaBladeComponents:
                 local[2] = cos_phi
             else:
                 self._fill_quasi_uniform_sphere_point(local, i)
-            p = self.center.copy()
+            p = _copy(self.center)
             for j in range(k):
                 coeff = radius * local[j]
                 if coeff == 0.0:

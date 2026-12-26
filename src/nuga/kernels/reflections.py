@@ -78,7 +78,7 @@ def _eliminate(a: np.ndarray, eta: np.ndarray, tolerance: float, min_quality: fl
         usable = size > tolerance * tolerance
         score = np.where(usable, q * q / np.where(usable, size, 1.0), 0.0)
         t = int(np.argmax(score))
-        if not abs(q[t]) >= min_quality * size[t]:
+        if q[t] == 0.0 or not abs(q[t]) >= min_quality * size[t]:
             # What is left may be a translation x + z ⟨w, x⟩, which is a product of two reflections.
             rest = size - squares[m:].sum(axis=0)
             if radical.size == 1 and float(rest.max()) <= tolerance * tolerance:

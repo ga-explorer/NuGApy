@@ -13,6 +13,7 @@ from itertools import combinations
 
 import numpy as np
 
+from ..kernels.utils import real_array
 from .algebra import GeometricAlgebra, as_algebra
 from .multivector import Multivector
 
@@ -20,7 +21,7 @@ from .multivector import Multivector
 def blade_from_columns(space, basis, weight: float = 1.0) -> Multivector:
     """``weight · b_1 ∧ ... ∧ b_k`` for the columns of a matrix; the coefficients are its k×k minors."""
     algebra = as_algebra(space)
-    b = np.asarray(basis, dtype=np.float64)
+    b = real_array(basis)
     n, k = b.shape
     if k > n:
         return algebra.zero()

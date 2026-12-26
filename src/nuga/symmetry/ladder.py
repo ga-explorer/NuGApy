@@ -64,7 +64,7 @@ class PhasorRung:
 def cyclic_rungs(n: int) -> list[PhasorRung]:
     """ℤₙ × U(1)_J × ⟨K⟩ (n), ℤₙ × U(1)_J (2n), ℤₙ (4n), U(1)_J (2n²)."""
     return [
-        PhasorRung("one real gain per sequence", _g.cyclic_phase_shift_with_quarter_turn_and_conjugation(n), n),
+        PhasorRung("real circulants", _g.cyclic_phase_shift_with_quarter_turn_and_conjugation(n), n),
         PhasorRung("balanced circuits", _g.cyclic_phase_shift_with_quarter_turn(n), 2 * n),
         PhasorRung("balanced widely linear", _g.cyclic_phase_shift(n), 4 * n),
         PhasorRung("complex-linear", _g.quarter_turn(n), 2 * n * n),

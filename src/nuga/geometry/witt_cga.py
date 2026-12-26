@@ -20,8 +20,9 @@ from ..similitudes.witt import WittSimilitude
 from ..spaces.euclidean import EuclideanQuadraticSpace
 from ..spaces.witt import WittQuadraticSpace
 from ..subspaces.witt import WittSubspace
+from ._rates import with_rates
 from ._vectors import vec
-from .canonical_cga import _CGaGeometricSpaceCore
+from .canonical_cga import _array, _CGaGeometricSpaceCore
 from .cga_components import WittCGaBladeComponents
 
 EO_INDEX = 0
@@ -29,6 +30,7 @@ NEG_EI_INDEX = 1
 EUCLIDEAN_OFFSET = 2
 
 
+@with_rates("cga")
 class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
     """CGA encoder/decoder over ``WittQuadraticSpace.minkowski(n + 2)``."""
 
@@ -71,6 +73,9 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
     # ------------------------------------------------------------------ layout hooks
     def _eo_coefficient(self, v) -> float:
         return v[EO_INDEX]
+
+    def _euclidean_rows(self) -> slice:
+        return slice(EUCLIDEAN_OFFSET, EUCLIDEAN_OFFSET + self.euclidean_space_base.dimensions)
 
     def _euclidean_coordinates(self, v) -> np.ndarray:
         n = self.euclidean_space_base.dimensions
@@ -557,7 +562,7 @@ class WittCGaGeometricSpace(_CGaGeometricSpaceCore):
         return math.sqrt(sq)
 
     def decode_ipns_hyper_sphere_weight(self, b) -> float:
-        return abs(float(np.asarray(b.to_vector(), dtype=float)[EO_INDEX]))
+        return abs(_array(b.to_vector())[EO_INDEX])
 
     def _is_ei_wedge_zero(self, b) -> bool:
         """``∞ ∧ X = 0``: the residual ``‖e_1 - QQᵀe_1‖`` of the orthonormal basis ``Q``."""

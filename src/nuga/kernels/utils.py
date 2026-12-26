@@ -16,8 +16,15 @@ MACHINE_EPSILON = 2.220446049250313e-16
 INV_SQRT2 = 0.70710678118654752440
 
 
+def real_array(x, copy: bool = False) -> np.ndarray:
+    """A float64 array. Complex input raises ``TypeError``, because NumPy would drop the imaginary parts."""
+    if np.iscomplexobj(x):
+        raise TypeError("complex input is not supported. For derivatives use nuga.calculus instead of a complex step.")
+    return np.array(x, dtype=np.float64) if copy else np.asarray(x, dtype=np.float64)
+
+
 def as_vector(v, n: int | None = None) -> np.ndarray:
-    x = np.asarray(v, dtype=np.float64)
+    x = real_array(v)
     if x.ndim == 2 and 1 in x.shape:
         x = x.reshape(-1)
     if x.ndim != 1:
@@ -28,7 +35,7 @@ def as_vector(v, n: int | None = None) -> np.ndarray:
 
 
 def as_matrix(m, rows: int | None = None, cols: int | None = None) -> np.ndarray:
-    x = np.asarray(m, dtype=np.float64)
+    x = real_array(m)
     if x.ndim == 1:
         x = x.reshape(-1, 1)
     if x.ndim != 2:

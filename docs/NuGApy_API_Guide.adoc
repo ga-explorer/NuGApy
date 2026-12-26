@@ -37,6 +37,9 @@ NuGApy provides:
 * *Full multivectors* (<<sec-algebra>>): sparse geometric algebra in any metric, with all products, rotors, versors, outermorphisms, vector frames and conversions to and from the classes above.
 * *Symmetry operators* (<<sec-symmetry>>): operators on vector-valued signals that commute with a symmetry group, and the transforms that belong to each group.
 * *Rotations and rigid motions* (<<sec-linalg>>): quaternions, dual quaternions, and maps stored by planes and directions.
+* *Geometric calculus*: exact derivatives of functions of multivectors, vectors, bivectors, blades, and similitudes, rates of moving objects in CGA and PGA, geodesics, fits to measured data, and curved surfaces, in <<sec-calculus>>.
+* *Kalman filters*: estimates of moving vectors, poses, subspaces, circles and spheres with their uncertainty, in <<sec-filtering>>.
+* *Symmetric systems and signals*: the modes of a group, polyphase signals, filters in rotating frames, passivity and stability margins, in <<sec-symmetric-systems>>.
 * *Numerical kernels*: deterministic, compensated inner products, spectral analysis, and the dense linear-algebra helpers shared by all of the above.
 * *Validations*: Python ports of the C# accuracy evaluators and validation classes, runnable from the command line.
 
@@ -73,34 +76,40 @@ from nuga import GeometricAlgebra, Quaternion, DualQuaternion  # full multivecto
 
 |`nuga.spaces` (quadratic spaces) |`_factories.py`, `basis_specs.py`, `canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `quadratic_base.py`, `sylvester.py`, `witt.py` |4,434
 
-|`nuga.subspaces` (blades) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |2,609
+|`nuga.subspaces` (blades) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |2,617
 
-|`nuga.bivectors` (bivectors and plane exponentials) |`canonical.py`, `euclidean.py`, `grassmann.py`, `plane_exponential.py`, `quadratic.py`, `sylvester.py`, `witt.py` |1,827
+|`nuga.bivectors` (bivectors and plane exponentials) |`canonical.py`, `euclidean.py`, `grassmann.py`, `plane_exponential.py`, `quadratic.py`, `sylvester.py`, `witt.py` |1,835
 
-|`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |577
+|`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |581
 
 |`nuga.converters` (coordinate converters) |`bilinear.py`, `symmetric_to_diagonal.py`, `symmetric_to_euclidean.py`, `symmetric_to_inertia.py`, `witt_metric.py` |509
 
-|`nuga.geometry` (PGA, CGA, affine subspaces) |`_rounds.py`, `_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `pga.py`, `witt_cga.py` |4,185
+|`nuga.geometry` (PGA, CGA, affine subspaces) |`_rates.py`, `_rounds.py`, `_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `motions.py`, `pga.py`, `witt_cga.py` |5,553
 
-|`nuga.algebra` (full multivectors, <<sec-algebra>>) |`algebra.py`, `basis.py`, `bivectors.py`, `conformal.py`, `convert.py`, `form.py`, `frames.py`, `maps.py`, `multivector.py` |2,722
+|`nuga.algebra` (full multivectors, <<sec-algebra>>) |`algebra.py`, `basis.py`, `bivectors.py`, `conformal.py`, `convert.py`, `form.py`, `frames.py`, `maps.py`, `multivector.py` |2,730
 
-|`nuga.symmetry` (symmetry operators, <<sec-symmetry>>) |`_kernels.py`, `commutant.py`, `dihedral.py`, `dual_polarization.py`, `groups.py`, `ladder.py`, `operators.py`, `passivity.py`, `polarization.py`, `steered.py`, `time_frequency.py`, `transforms.py` |2,389
+|`nuga.calculus` (derivatives, <<sec-calculus>>) |`manifolds.py`, `multivector_jet.py`, `operators.py`, `scalar_jet.py`, `truncation.py`; `spaces/`: `geodesics.py`, `matrix_functions.py`, `operators.py`, `rates.py`, `sensitivity.py`, `tangents.py` |4,074
+
+|`nuga.estimation` (fits, <<sec-calculus>>) |`fitted_objects.py`, `least_squares.py`, `transformations.py` |975
+
+|`nuga.filtering` (Kalman filters, <<sec-filtering>>) |`consistency.py`, `covariance.py`, `extended_poses.py`, `filters.py`, `gaussian.py`, `linear.py`, `motors.py`, `noise_estimation.py`, `riccati.py`, `robust.py`, `states.py`, `symmetric.py`, `tracking.py`, `update_geometry.py`, and for <<sec-symmetric-systems>> `covariance_symmetry.py`, `ellipse.py`, `polyphase.py`, `pose_symmetry.py`, `rotating_frame.py`, `spectral.py` |5,454
+
+|`nuga.symmetry` (symmetry operators, <<sec-symmetry>>) |`_kernels.py`, `commutant.py`, `dihedral.py`, `dual_polarization.py`, `groups.py`, `ladder.py`, `operators.py`, `passivity.py`, `polarization.py`, `steered.py`, `time_frequency.py`, `transforms.py`, `causal.py`, `modes.py` |3,088
 
 |`nuga.linalg` (rotations and rigid motions, <<sec-linalg>>) |`maps.py`, `quaternions.py` |996
 
 |`nuga.signals` (vector-valued signals, <<sec-signals>>) |`vector_signals.py` |556
 
-|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `determinants.py`, `linalg.py`, `orthogonal.py`, `reflections.py`, `utils.py` |1,506
+|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `determinants.py`, `linalg.py`, `orthogonal.py`, `reflections.py`, `utils.py` |1,717
 
-|`nuga.validations` (ports of the C# validations) |65 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |37,349
+|`nuga.validations` (ports of the C# validations) |68 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |39,194
 |===
 
-The package has about 22,400 lines of library code and 37,300 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
+The package has about 35,400 lines of library code and 39,200 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
 
 === How to read this guide
 
-<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, <<sec-signals>> the signals package, <<sec-algebra>> the full multivectors, <<sec-symmetry>> the symmetry operators, <<sec-linalg>> quaternions and rigid motions, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
+<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, <<sec-signals>> the signals package, <<sec-algebra>> the full multivectors, <<sec-calculus>> their derivatives and those of the space objects, <<sec-filtering>> the Kalman filters, <<sec-symmetric-systems>> the filters and tests for symmetric systems, <<sec-symmetry>> the symmetry operators, <<sec-linalg>> quaternions and rigid motions, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
 
 The reference tables list every public member defined by a class, with its Python signature. Properties are marked *(property)* and class methods *(classmethod)*; members inherited from a base class are listed under the base class.
 
@@ -3036,14 +3045,14 @@ The tolerance set of <<sec-tolerances>>. The capitalised properties are aliases 
 [[sec-geometry]]
 == The geometry package
 
-`nuga.geometry` builds Euclidean geometry on the quadratic spaces (Math Guide, "Geometry: projective, conformal, and affine models"). It exports `CanonicalCGaGeometricSpace`, `WittCGaGeometricSpace`, `PGaGeometricSpace`, `AffineSubspace`, the decoded-blade record `CGaBladeComponents` (with `CanonicalCGaBladeComponents` and `WittCGaBladeComponents`), the enums `CGaBladeKind` (`UNDEFINED`, `DIRECTION`, `TANGENT`, `FLAT`, `ROUND`) and `CGaBladeEncoding` (`OPNS_OR_IPNS`, `VGA`, `HGA`, `PGA`, `OPNS`, `IPNS`), and the small value types `PolarAngle` and `DualQuaternion`.
+`nuga.geometry` builds Euclidean geometry on the quadratic spaces (Math Guide, "Geometry: projective, conformal, and affine models"). It exports `CanonicalCGaGeometricSpace`, `WittCGaGeometricSpace`, `PGaGeometricSpace`, `AffineSubspace`, the decoded-blade record `CGaBladeComponents` (with `CanonicalCGaBladeComponents` and `WittCGaBladeComponents`), the enums `CGaBladeKind` (`UNDEFINED`, `DIRECTION`, `TANGENT`, `FLAT`, `ROUND`) and `CGaBladeEncoding` (`OPNS_OR_IPNS`, `VGA`, `HGA`, `PGA`, `OPNS`, `IPNS`), and the small value types `PolarAngle` and `DualQuaternion`. The methods of the three spaces also accept arguments that carry rates (<<sec-calculus>>).
 
 Geometric objects are ordinary blades (`CanonicalSubspace` or `WittSubspace`) and transformations are ordinary similitudes, so the whole subspace and similitude API of the earlier chapters applies to them: `+a ^ b+` is the outer product of two conformal points, `S.map_subspace(X)` applies a versor, `X.ga_dual()` switches between OPNS and IPNS forms, and `+S1 * S2+` composes versors.
 
 [[ref-cga]]
 === CanonicalCGaGeometricSpace and WittCGaGeometricSpace
 
-`CanonicalCGaGeometricSpace.create(n)` builds CGA over `CanonicalQuadraticSpace.minkowski(n + 2)` with the basis stem:[(e_1,\ldots,e_n,e_{+},e_{-})], and `WittCGaGeometricSpace.create(n)` builds it over `WittQuadraticSpace.minkowski(n + 2)` with the basis stem:[(e_o,-e_\infty,e_1,\ldots,e_n)]. The attributes `minkowski_space_base` and `euclidean_space_base` hold the two spaces. Both classes have the same 275 public members with the same signatures and results; they differ only in the coordinates of the blades and versors they return. In Python the full implementation lives in the shared base class `_CGaGeometricSpaceCore` (in `nuga.geometry.witt_cga`), of which both classes are subclasses: the canonical class is a thin subclass that adds no members, and the Witt class overrides the members that write or read coordinates directly: `create`, `get_cga_euclidean_part`, `eo`, `ei`, `euclidean_pseudoscalar`, `euclidean_subspace`, `point`, `ipns_hyper_sphere`, `ipns_hyper_plane`, `opns_round_seed`, `opns_direction`, `opns_flat`, `ipns_flat_from_normal`, `musical_isomorphism_matrix`, `musical_isomorphism`, `translation`, `transversion`, `scaling`, `euclidean_similitude`, `euclidean_rotation`, `origin_hyper_plane_reflection`, `origin_reflection`, `loxodromic_transformation`, `hyper_plane_reflection`, `point_reflection`, `pga_glide_reflection`, and `decode_ipns_hyper_sphere_weight`.
+`CanonicalCGaGeometricSpace.create(n)` builds CGA over `CanonicalQuadraticSpace.minkowski(n + 2)` with the basis stem:[(e_1,\ldots,e_n,e_{+},e_{-})], and `WittCGaGeometricSpace.create(n)` builds it over `WittQuadraticSpace.minkowski(n + 2)` with the basis stem:[(e_o,-e_\infty,e_1,\ldots,e_n)]. The attributes `minkowski_space_base` and `euclidean_space_base` hold the two spaces. Both classes have the same 277 public members with the same signatures and results; they differ only in the coordinates of the blades and versors they return. In Python the full implementation lives in the shared base class `_CGaGeometricSpaceCore` (in `nuga.geometry.witt_cga`), of which both classes are subclasses: the canonical class is a thin subclass that adds no members, and the Witt class overrides the members that write or read coordinates directly: `create`, `get_cga_euclidean_part`, `eo`, `ei`, `euclidean_pseudoscalar`, `euclidean_subspace`, `point`, `ipns_hyper_sphere`, `ipns_hyper_plane`, `opns_round_seed`, `opns_direction`, `opns_flat`, `ipns_flat_from_normal`, `musical_isomorphism_matrix`, `musical_isomorphism`, `translation`, `transversion`, `scaling`, `euclidean_similitude`, `euclidean_rotation`, `origin_hyper_plane_reflection`, `origin_reflection`, `loxodromic_transformation`, `hyper_plane_reflection`, `point_reflection`, `pga_glide_reflection`, and `decode_ipns_hyper_sphere_weight`.
 
 The members fall into the families below. Where a family follows a naming pattern, the table lists the members and the intro gives the pattern; `<encoding>` is `opns` or `ipns`, and `<kind>` is `direction`, `flat`, `hyper_plane`, `tangent`, `round`, `hyper_sphere`, or `blade` (decode by classification).
 
@@ -4417,6 +4426,1367 @@ This class is meant for formulas that need full multivectors. The classes of <<s
 
 
 
+[[sec-calculus]]
+== The calculus package
+
+`nuga.calculus` differentiates functions of multivectors, and `nuga.calculus.spaces` functions of vectors, bivectors, blades and similitudes of the quadratic spaces. The derivatives are exact up to rounding. You write a function with the usual methods and operators, and the package calls it with an object that carries the value together with its derivatives. The formulas are in the Math Guide, "Geometric calculus".
+
+* The function must use only the operations of its argument, which are listed below. A call of a NumPy function on the coordinates is not possible; use `finite_difference` for such a function.
+* A plain object inside the function (a multivector, a blade, an array or a number) counts as a constant. A method needs the variable as its receiver, so write `x.ga_op(b)` or `b ^ x`, not `b.ga_op(x)`.
+* Where a derivative does not exist, a `ValueError` says why. Examples are the zero blade, a join whose dimension is about to change, the logarithm at a half turn, and a single principal angle when two angles are equal.
+
+=== Functions of multivectors
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+differential(f, x, a)+` |`+A ∗ ∂F(X)+`, the derivative of F at X in the direction A.
+
+|`+value_and_differential(f, x, a)+` |`+(F(X), A ∗ ∂F(X))+` from one evaluation of F.
+
+|`+higher_differential(f, x, a, order)+` |`+(A ∗ ∂)^order F(X)+`, the derivative of the given order along one direction.
+
+|`+mixed_differential(f, x, directions)+` |`+A_1∗∂ A_2∗∂ … F(X)+` for different directions.
+
+|`+second_differential(f, x, a, b)+` |`+F_AB(X) = B∗∂ A∗∂ F(X)+`. It is symmetric in A and B.
+
+|`+derivative(f, x, grades=None, *, within=None, side='left', n=None, pairing='metric')+` |The multivector derivative `+∂F(X) = Σ a^J (a_J ∗ ∂F)+`.
+
+|`+vector_derivative(f, x, *, part='full', within=None, n=None, pairing='metric')+` |`+∂F(x)+` for a vector variable. `+part+` is `+'full'+`, `+'inner'+` for `+∂·F+` or `+'outer'+` for `+∂∧F+`.
+
+|`+gradient(f, x, **options)+` |`+∂φ(x)+` of a function with real values and a vector variable.
+
+|`+divergence(f, x, **options)+` |`+∂·F(x)+`, by the left contraction. It lowers every grade by one.
+
+|`+curl(f, x, **options)+` |`+∂∧F(x)+`. It raises every grade by one.
+
+|`+laplacian(f, x, *, within=None, n=None, pairing='metric')+` |`+∂²F(x)+` for a vector variable. It keeps the grades of F.
+
+|`+adjoint(f, x, b, grades=None, *, within=None, n=None, pairing='metric')+` |The adjoint `+F̄(B) = ∂F ∗ B+` of the differential, for which `+B ∗ F(A) = F̄(B) ∗ A+`.
+
+|`+simplicial_derivative(f, vectors, *, n=None, pairing='metric')+` |`+(1/r!) ∂_r ∧ … ∧ ∂_1 F(a_1, …, a_r)+` of a function of r vectors.
+
+|`+jacobian(f, x, grades=None, *, output_grades=None, n=None)+` |The matrix of the differential in the basis blades. It exists for every metric.
+
+|`+basis_and_reciprocals(algebra, n, grades=None, within=None, pairing='metric')+` |The basis blades `+a_J+` of the space of a multivector variable, each with its reciprocal blade `+a^J+`, so that `+a^J ∗ a_K+` is 1 for J = K and 0 otherwise.
+
+|`+versor_map(versor, x)+` |`+V X̂ V⁻¹+` (`+V X V⁻¹+` for an even V), where the versor, the multivector or both may be jets.
+
+|`+outermorphism(images, x)+` |The outermorphism that maps the basis vector i to `+images[i]+`, applied to x. The images, x or both may be jets, so this differentiates with respect to the linear map as well.
+|===
+
+The argument `grades` restricts the variable to one or several grades, and `within` to the subspace of a blade. `n` is the number of basis vectors, which is needed only for an algebra without a fixed dimension. The derivatives (but not `differential` and `jacobian`) need the inverse of the metric; for a degenerate metric pass `pairing="euclidean"`, which uses the sum of the products of the coefficients instead.
+
+*`MultivectorJet`*: A multivector and its derivatives, the type of the argument of the function. It has the products, involutions, duals, grade parts and norms of `Multivector` with the same names and operators, and in addition:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+constant(truncation, value)+` (classmethod) |A multivector whose derivatives are zero.
+
+|`+variable(value, direction, order=1)+` (classmethod) |`+value + t·direction+` up to the given order in t.
+
+|`+from_directions(value, directions)+` (classmethod) |`+value + Σ t_i·directions[i]+` to first order.
+
+|`+from_scalar_jet(algebra, x)+` (classmethod) |The jet of a number as a multivector of grade 0.
+
+|`+derivative(k=1)+` |Derivative number k: the k-th derivative of a Taylor jet, or the derivative along direction k.
+
+|`+map(linear)+` |The image under a fixed *linear* map, such as a `+nuga.algebra.LinearMap+`. The map is applied to every coefficient, so the result is wrong for a function that is not linear.
+
+|`+bilinear(other, product)+` |Any product that is linear in both factors, by the product rule.
+
+|`+versor_inverse()+` |`+~X / (X ∗ ~X)+`. This is the inverse only while X stays a versor or a blade; use `+inverse+` if the derivatives point out of the set of versors.
+
+|`+inverse()+` |The inverse Y of any invertible multivector, with the derivatives from `+(XY)' = 0+`.
+
+|`+exp()+` |The exponential for the geometric product. Its derivatives are right for arguments that do not commute with their derivatives.
+|===
+
+*`ScalarJet`*: A number and its derivatives, the result of `scalar_part`, `norm`, `sp` and `x[i]`. It supports the arithmetic operators and powers, and the functions `exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `arcsin`, `arccos`, `arctan`, `arctan2`, `sinh`, `cosh`, `tanh`, `arcsinh`, `arccosh` and `arctanh` of `nuga.calculus`.
+
+=== Functions of vectors, bivectors, blades and similitudes
+
+These derivatives cost a polynomial number of steps in the dimension, because the derivative of a factored object is stored in factored form.
+
+[cols="2,3"]
+|===
+|Variable or result |Its derivative
+
+|Vector (an array) |An array
+|Bivector |A bivector of the same space
+|Blade |`QuadraticSubspaceRate`: the relative rate of the weight, and the rate of the basis orthogonal to the blade
+|Similitude |`QuadraticSimilitudeRate`: the relative rate of the scale, and the skew matrix of the angular velocity
+|Number |A number
+|===
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+differential(f, x, rate, *, space=None)+` |The derivative of f at x along a rate of x.
+
+|`+value_and_differential(f, x, rate, *, space=None)+` |The value of f at x, and its derivative along a rate of x.
+
+|`+jacobian(f, x, *, space=None)+` |The matrix of the differential. Column j has the `+rate_coordinates+` of the derivative along the rate whose coordinate j is 1 and whose other coordinates are 0.
+
+|`+gradient(f, x, *, space=None, pairing='metric')+` |The gradient of a function with real values.
+
+|`+divergence(f, x, *, space)+` |`+∂·F+` of a vector field.
+
+|`+curl(f, x, *, space, pairing='metric')+` |`+∂∧F+` of a vector field, as a bivector.
+
+|`+second_differential(f, x, a, b=None, *, space=None, step=None)+` |The second derivative of f along the curve through x with the rate a, or for two rates the symmetric second derivative in a and b.
+
+|`+finite_difference(f, x, rate, *, step=None)+` |The derivative of an ordinary function by finite differences, with an error estimate.
+
+|`+tangent(x, rates, space=None)+` |The tangent of an object with its rates along several directions.
+
+|`+constant(x, like)+` |A constant object as a tangent, for calling a method on it with a tangent as the argument. `+like+` is any tangent of the same calculation.
+
+|`+rate_coordinates(rate)+` |The independent numbers of a rate: the components of a vector, the coefficients of `+e_i ∧ e_j+` with i < j of a bivector, or the coordinates of the rate of a blade or a similitude.
+
+|`+rate_dimension(x)+` |The number of independent coordinates of the rates of an object.
+
+|`+rate_from_coordinates(x, coordinates)+` |The inverse of `+rate_coordinates+` at the object x.
+|===
+
+For a function of several variables, pass `x` and `rate` as tuples. The argument `space` is needed only if all variables are vectors. `second_differential` and `finite_difference` return a `DifferenceResult` with the fields `value` and `error`, the estimate of the absolute error.
+
+*`QuadraticSubspaceRate`*: The derivative of a blade. Constructor: `+QuadraticSubspaceRate(subspace, relative_weight_rate=0.0, basis_rate=None)+`. The part of `basis_rate` inside the blade is a turn of the basis and is removed.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+subspace+` (property) |The blade at which the rate was taken.
+
+|`+weight_rate+` (property) |w', the derivative of the weight.
+
+|`+inner_product(other)+` |`+ρ₁ρ₂ + tr(N₁ᵀN₂)+`. It does not depend on the orthonormal basis of the blade.
+
+|`+coordinates()+` |The k(n-k)+1 independent numbers: ρ, and N in an orthonormal basis of the orthogonal complement.
+
+|`+from_coordinates(subspace, coordinates)+` (classmethod) |The rate with the given `+coordinates+`.
+
+|`+move(t)+` |The blade after the time t on the curve that starts with this rate and turns the subspace uniformly.
+
+|`+to_multivector()+` |The derivative as a k-vector of `+nuga.algebra+`.
+|===
+
+*`QuadraticSimilitudeRate`*: The derivative of a similitude. Constructor: `+QuadraticSimilitudeRate(similitude, relative_scale_rate=0.0, bivector_rate=None)+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+similitude+` (property) |The similitude at which the rate was taken.
+
+|`+scale_rate+` (property) |s', the derivative of the scaling factor.
+
+|`+to_bivector()+` |The angular velocity as a bivector of the space.
+
+|`+similarity_matrix_rate()+` |The derivative of `+get_similarity_matrix()+`.
+
+|`+inner_product(other)+` |`+σ₁σ₂ + Σ_{i<j} W₁[i,j] W₂[i,j]+`.
+
+|`+coordinates()+` |The n(n-1)/2+1 independent numbers: σ, then W[i, j] for i < j.
+
+|`+from_coordinates(similitude, coordinates)+` (classmethod) |The rate with the given `+coordinates+`.
+
+|`+move(t)+` |`+exp(t(σ + W M)) S+`, the similitude after the time t.
+|===
+
+=== The tangent types
+
+A function receives its variables as the following types. Their methods have the names of the library methods, and they return tangent types or `ScalarJet`. The members `value`, `count` (the number of directions) and `derivative(k=1)` exist in all of them. The tables list the operations that differ from the library or need an explanation.
+
+*`VectorTangent`*: supports `+`, `-`, products with numbers, `A @ x` for a constant matrix, and `x[i]`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_components(space, components)+` (classmethod) |A vector from its components, which are numbers or `+ScalarJet+`.
+
+|`+inner_product(other)+` |The metric inner product.
+
+|`+norm()+` |`+√\|x·x\|+`.
+
+|`+dot(other)+` |The Euclidean dot product of the components.
+
+|`+to_subspace()+` |The vector as a blade of grade 1.
+
+|`+outer_product(other)+` |`+x ∧ y+` as a bivector.
+|===
+
+*`BivectorTangent`*: also `+`, `-`, products with numbers, `inner_product`, `norm_squared`, `magnitude` and the contractions with a vector.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+coefficient(i, j)+` |The coefficient of `+e_i ∧ e_j+`.
+
+|`+map_using(matrix)+` |`+A C Aᵀ+` for a constant matrix, or the image by a similitude.
+
+|`+commutator(other)+` |`+A × B = (AB - BA)/2+`, up to the sign convention of the library method with the same name.
+
+|`+apply_matrix(vector)+` |`+C M x+`.
+
+|`+exp()+` |The exponential, a similitude with scaling factor 1.
+
+|`+cayley()+` |The similitude with the matrix `+(1 + L)⁻¹ (1 - L)+` of `+get_cayley_transform_rotor+`.
+
+|`+get_invariant_subspaces()+` |The invariant planes of a bivector of a Euclidean space.
+|===
+
+*`SubspaceTangent`*: also the products with numbers, `with_weight`, the involutions, `magnitude`, `divide_by_magnitude`, the metric and Hodge duals, `project_vector`, `reject_vector`, `reflect_vector`, `project_on_hyper_plane`, `subtract_subspace`, and the four reflections with orientation signs (`opns_reflect_in_opns_subspace` and the others).
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_rates(value, rates)+` (classmethod) |A blade with its rates along several directions.
+
+|`+from_vectors(vectors, weight=1.0)+` (classmethod) |`+weight · x_1 ∧ … ∧ x_k+`. At least one vector must be a `+VectorTangent+`.
+
+|`+scalar(space, value)+` (classmethod) |A number as a blade of grade 0.
+
+|`+weight+` (property) |The weight. Its sign depends on the orientation of the stored basis.
+
+|`+ga_inverse(scalar=1.0)+` |The inverse. The library raises `+RuntimeError+` for a null blade.
+
+|`+inner_product(other)+` |The scalar product of two blades. It has a derivative at zero as well.
+
+|`+magnitude_squared()+` |`+A ∗ Ã+`.
+
+|`+squared()+` |The scalar `+A²+`.
+
+|`+to_vector()+` |The vector of a blade of grade 1.
+
+|`+to_scalar()+` |The number of a blade of grade 0.
+
+|`+to_bivector()+` |The bivector of a blade of grade 2.
+
+|`+ga_op(other)+` |The outer product with a blade or a vector.
+
+|`+left_contraction(other)+` |`+A ⌋ B+`.
+
+|`+right_contraction(other)+` |`+A ⌊ B+`.
+
+|`+vector_left_contraction(v)+` |`+v ⌋ A+`.
+
+|`+vector_right_contraction(v)+` |`+A ⌊ v+`.
+
+|`+complement(new_scale=1.0)+` |The metric complement with a given weight.
+
+|`+map_using(matrix)+` |The image under a constant matrix or under a similitude.
+
+|`+project_subspace(projected)+` |The projection of another blade onto this one.
+
+|`+reject_subspace(rejected)+` |The rejection of another blade from this one.
+
+|`+reflect_subspace(reflected)+` |The reflection of another blade in this one.
+
+|`+reflect_in_hyper_plane(normal)+` |The reflection in the hyperplane with a given normal. The library raises for a null normal.
+
+|`+add_subspace(other)+` |The sum of two blades of the same grade.
+
+|`+join(other)+` |The span of two subspaces, with weight 1. Its dimension must stay the same along the directions.
+
+|`+meet(other)+` |The intersection of two subspaces, with weight 1. Its dimension must stay the same along the directions.
+
+|`+get_principal_angles(other)+` |The metric principal angles, in the order of the library method.
+|===
+
+*`SimilitudeTangent`*: also `scaling_factor`, `with_scaling_factor`, `get_inverse`, `map_vector`, `map_subspace` and `map_bivector`, and the operators `*` and `/`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_rates(value, rates)+` (classmethod) |A similitude with its rates along several directions.
+
+|`+from_normals(normals, scaling_factor=1.0)+` (classmethod) |The product of the reflections with the given normals. At least one must be a `+VectorTangent+`.
+
+|`+compose(other)+` |`+S₁ S₂+`, which applies S₂ first.
+
+|`+map_similitude(transformation)+` |`+S T S⁻¹+`.
+
+|`+get_logarithm_bivector()+` |The bivector B with `+exp(B) = R+`, for a similitude in the image of the exponential.
+|===
+
+Complex numbers are not accepted. In earlier versions NumPy dropped the imaginary part with a warning, so a complex step through the classes of the quadratic spaces gave the derivative zero; this is now a `TypeError`.
+
+=== Geodesics between blades
+
+The functions below are in `nuga.calculus.spaces`. They need a positive definite metric. A direction is a bivector, and only the part that turns the blade counts (`tangent_bivector`). Each function takes plain objects, and also tangents: then the result has rates.
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+tangent_bivector(start, change)+` |The part of a change that turns the blade `+start+`, as a bivector that is tangent at `+start+`.
+
+|`+geodesic_logarithm(start, target)+` |The tangent bivector W at `+start+` for which `+exp(W)+` turns the span of `+start+` to the span of `+target+`.
+
+|`+geodesic_exponential(start, direction)+` |The blade `+exp(W) A exp(-W)+` at the end of the geodesic from A = `+start+`. W is the tangent part of `+direction+`.
+
+|`+parallel_transport(start, direction, moved)+` |The tangent bivector `+moved+` after its parallel transport along the geodesic `+geodesic_exponential(start, tW)+` from t = 0 to t = 1.
+
+|`+sectional_curvature(start, a, b)+` |The curvature of the manifold of subspaces at `+start+` in the plane of the tangent bivectors a and b.
+|===
+
+`SubspaceTangent` also has `slerp(target, t)`, `get_geodesic_distance(other)` and `get_karcher_mean(subspaces)`. They give the derivatives of the library methods with the same names, which use the Euclidean metric of the coordinates. The five functions above use the metric of the space.
+
+=== Error sensitivity of the exponential and the logarithm
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+exponential_adjoint(bivector, y)+` |The adjoint derivative of the exponential.
+
+|`+logarithm_adjoint(similitude, y)+` |The adjoint derivative of the logarithm.
+
+|`+exponential_condition(bivector)+` |An estimate of the relative condition number of `+bivector.exp()+`. It is a lower bound, in general within 1%.
+
+|`+logarithm_condition(similitude)+` |An estimate of the relative condition number of `+similitude.get_logarithm_bivector()+` for errors that keep the similitude an isometry times a number. It is a lower bound, in general within 1%.
+|===
+
+A condition number of stem:[10^k] means that the result can lose about k digits. The logarithm in a degenerate metric has no such number, and an error is raised.
+
+=== Rates in CGA and PGA
+
+The methods of `CanonicalCGaGeometricSpace`, `WittCGaGeometricSpace` and `PGaGeometricSpace` accept arguments that carry rates: a `VectorTangent` of the Euclidean space for a point or a direction, a `ScalarJet` for a number or an angle, and a `SubspaceTangent` for an attitude. The result then has rates too. A call with plain arguments gives the same result as before.
+
+* *Encoders*: points, spheres, hyperplanes, lines, and all OPNS and IPNS rounds, flats, tangents and directions, also through given points.
+* *Decoders*: centre, squared radius, radius, attitude, normal, position, weight, and the distance of a point from a flat or a round.
+* *Versors*: translations, rotations, scalings, transversions, inversions, reflections, screw and loxodromic motions, `motor_interpolate` and `motor_look_at_3d`.
+* Where a rate does not exist, a `ValueError` says why. Examples are the radius of a round with radius zero, and the distance of a point that lies on the flat.
+
+`PGaGeometricSpace` has new decoders. `get_velocity` and `decode_motion` exist in the conformal spaces as well.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+is_ideal(blade)+` |Whether the element lies at infinity: `+e_0 ∧ X = 0+`, so the blade has no finite point.
+
+|`+decode_center(flat, probe_point=None)+` |The point of a flat nearest to a probe point, or to the origin.
+
+|`+decode_flat(flat, probe_point=None)+` |Attitude and centre of a finite flat.
+
+|`+decode_point(blade)+` |The position of a finite point.
+
+|`+decode_direction(blade)+` |The weighted direction of an ideal point, the inverse of `+direction+`.
+
+|`+decode_hyper_plane(blade)+` |Unit normal, distance and weight of a finite hyperplane, for `+weight · (n + δ e_0)+`.
+
+|`+decode_line_3d(blade)+` |Direction, moment and weight of a finite line, the inverse of `+line+` and `+line_from_plucker+`.
+
+|`+decode_motion(motor)+` |Rotation matrix and translation of a versor. The matrix has determinant -1 for an odd versor.
+
+|`+get_velocity(motor, direction=1, in_body=False)+` |The velocity of a moving body along a direction, from its motor with rates.
+
+|`+reflection(pga_flat)+` |The reflection in a finite flat: in a plane, about a line, or in a point.
+|===
+
+*`RigidVelocity`*: The velocity of a moving body: the velocity field `+v(x) = a + Ω x + λ x+`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+at(point)+` |The velocity of the point of the body that is at this position now.
+
+|`+angular_speed+` (property) |`+√(½ Σ Ωᵢⱼ²)+`. In two and three dimensions this is the usual angular speed.
+
+|`+angular_velocity+` (property) |The vector ω with `+Ω x = ω × x+`, in three dimensions.
+
+|`+pitch+` (property) |The advance along the screw axis for each radian, `+ω·a / \|ω\|²+`. Infinite for a translation.
+
+|`+axis_point+` (property) |The point of the screw axis nearest to the origin, `+ω × a / \|ω\|²+`.
+
+|`+in_body(rotation, translation, scaling_factor=1.0)+` |The same velocity in the coordinates of the body, whose position is `+x ↦ s R x + t+`.
+|===
+
+=== Fits of transformations and objects
+
+`nuga.estimation` finds the transformation or the object that fits measured data best, in the sense of least squares.
+
+*`TransformationFit`*: Constructor: `+TransformationFit(space, group='rigid', *, max_iterations=100, tolerance=1e-10, start_count=8)+`. The group is `'translation'`, `'rotation'` (about the origin), `'rigid'`, `'similarity'` or `'conformal'`. A PGA space has the first three groups, and a conformal space has all of them. Points and directions are arrays with one row for each object.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+points(source, target, weights=None, start=None)+` |Moves points to points. The residuals are the coordinates of the differences.
+
+|`+points_to_planes(points, plane_points, plane_normals, weights=None, start=None)+` |Moves points to hyperplanes. The residuals are the signed distances.
+
+|`+lines(source_points, source_directions, target_points, target_directions, weights=None, direction_weight=1.0, start=None)+` |Moves lines to lines.
+
+|`+planes(source_points, source_normals, target_points, target_normals, weights=None, normal_weight=1.0, start=None)+` |Moves hyperplanes to hyperplanes.
+
+|`+spheres(source_centers, source_radii, target_centers, target_radii, weights=None, start=None)+` |Moves spheres to spheres. The residuals are the differences of the centres and of the radii.
+
+|`+function(residuals, start=None)+` |Minimises the sum of the squares of the numbers that a function of the versor returns.
+|===
+
+The result has the fields `transformation` (a versor of the space), `residuals`, `is_converged` and `iterations`, and the property `error`, the root of the sum of the squared residuals. A fit that does not converge returns its best transformation with `is_converged=False` and raises no error.
+
+* The fits of points are the known closed-form solutions for all groups except the conformal one. Other fits are iterations. They can end in a local minimum that is not the best one, above all with few and noisy points to planes. Pass a `start` if you know one, or a larger `start_count`.
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+fit_flat(points, dimension, weights=None)+` |The flat with the smallest sum of squared distances: a line for the dimension 1, a plane for 2.
+
+|`+fit_round(points, dimension=None, weights=None)+` |The round with the smallest sum of squared distances to the points.
+
+|`+principal_subspace(rows, dimension)+` |The subspace through the origin that is closest to the rows of a data matrix.
+
+|`+least_squares(evaluate, move, start, *, max_iterations=100, tolerance=1e-10, size=0.0)+` |Minimise `+½ \|r(x)\|²+`.
+|===
+
+The three functions for objects accept `VectorTangent` points, and then every field of the result has rates. A best object that is not unique, for example the best line through the corners of a square, raises a `ValueError`.
+
+=== Curved surfaces
+
+`VectorManifold` in `nuga.calculus` describes a curved surface of any dimension in the vectors of a geometric algebra. The metric can be indefinite. The cost grows as stem:[2^n], so this is for low dimensions.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+at(*point)+` |The geometry at one point: the coordinates for a parametrisation, or the vector x for equations.
+
+|`+from_parametrization(f, dimension, *, n=None)+` (classmethod) |The surface of the vectors `+f(u_1, …, u_m)+`. `+n+` is the dimension of the space, if the algebra has none.
+
+|`+from_equations(f, *, n=None)+` (classmethod) |The surface on which `+f(x)+` is constant. f returns a number or a sequence of numbers. Each number lowers the dimension of the surface by one, and the gradients must be independent.
+|===
+
+*`ManifoldPoint`*: The result of `at`. Arguments that are vectors are projected onto the tangent space first. A field is a function of the position vector. With `of_coordinates=True` it is a function of the coordinates of a parametrisation.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+position+` |The position vector of the point.
+
+|`+tangent_blade+` |The unit blade of the tangent space, with the orientation of the coordinates. For equations, the gradients and this blade together give the orientation of the space.
+
+|`+dimension+` (property) |The dimension of the surface.
+
+|`+tangent_vectors+` (property) |A basis of the tangent space: the derivatives by the coordinates, or for equations an orthonormal basis in the Euclidean metric.
+
+|`+reciprocal_vectors+` (property) |The reciprocal vectors of `+tangent_vectors+`.
+
+|`+gram_matrix+` (property) |The metric of the surface in the basis `+tangent_vectors+`.
+
+|`+normal+` (property) |The unit normal N of a hypersurface. `+N ∧ tangent_blade+` has the orientation of the space.
+
+|`+project(a)+` |The projection of a multivector onto the tangent space.
+
+|`+directional_derivative(field, a, *, covariant=False, of_coordinates=False)+` |`+a·∂F+`, the derivative of a field along a tangent vector. `+covariant=True+` projects it onto the tangent space.
+
+|`+vector_derivative(field, *, part='full', covariant=False, of_coordinates=False)+` |`+∂F = Σ x^i ∂_i F+` for the tangent vectors x_i of the surface and their reciprocal vectors.
+
+|`+gradient(field, *, of_coordinates=False)+` |The gradient of a function with real values, a tangent vector.
+
+|`+divergence(field, *, of_coordinates=False)+` |`+∇·F+`, the covariant divergence of a field in the surface.
+
+|`+curl(field, *, of_coordinates=False)+` |`+∇∧F+`, the covariant curl of a field in the surface.
+
+|`+laplacian(field, *, of_coordinates=False)+` |`+∇·∇F+`, the Laplacian of the covariant derivative. For a function with real values this is the Laplace-Beltrami operator. The multivectors of the field must belong to the surface.
+
+|`+second_fundamental_form(a, b)+` |The normal part of the derivative along a of a tangent field with the value b. It is symmetric.
+
+|`+shape_bivector(a)+` |`+S(a) = I⁻¹ a·∂I+` for the unit tangent blade I: the angular velocity of the tangent space along a.
+
+|`+shape_operator(a, normal=None)+` |The tangent part of `+-a·∂N+` for a field N of normal vectors, by default the unit normal of a hypersurface.
+
+|`+principal_curvatures(normal=None)+` |The eigenvalues and eigenvectors of the shape operator. The metric of the surface must be positive definite.
+
+|`+mean_curvature_vector+` (property) |The mean of the second fundamental form, a normal vector. It is zero on a minimal surface.
+
+|`+mean_curvature(normal=None)+` |The mean of the principal curvatures.
+
+|`+curvature_bivector(a, b)+` |The Riemann curvature as a linear map Ω of bivectors: `+(∇_a ∇_b - ∇_b ∇_a) c = Ω(a∧b)·c+` for constant coordinates.
+
+|`+sectional_curvature(a, b)+` |The curvature of the surface in the plane of two tangent vectors. For a surface of dimension 2 it is the Gaussian curvature.
+
+|`+ricci_curvature(a, b=None)+` |The Ricci curvature `+Ric(a, b)+`. The default for b is a.
+
+|`+scalar_curvature()+` |The trace of the Ricci curvature. For a surface of dimension 2 it is twice the Gaussian curvature.
+|===
+
+[[sec-filtering]]
+== Kalman Filters
+
+*Module.* `nuga.filtering` estimates moving vectors, poses, subspaces and round objects from measurements with errors. The Math Guide explains the ideas in its chapter on Kalman filters.
+
+[cols="2,4"]
+|===
+|Your state |Use
+
+|A vector with linear functions |`LinearKalmanFilter`
+
+|A rotation, a rigid motion or a similarity |`MotorFilter` with `MotorStates`
+
+|Rotation, velocity, position, landmarks, sensor biases |`InertialFilter`, or `ExtendedPoseStates` for your own functions
+
+|A subspace that turns |`SubspaceMotionFilter` with `SubspaceMotionStates`
+
+|A circle or a sphere |`RoundFilter` with `RoundStates`
+
+|Something else, or several states together |`KalmanFilter` with a `StateSpace`, such as `ProductStates`
+
+|A vector of a system with a symmetry |`SymmetricKalmanFilter`
+|===
+
+=== Covariances and uncertain objects
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_matrix(matrix)+` (classmethod) |The covariance with a symmetric positive semidefinite matrix.
+
+|`+from_deviations(*deviations)+` (classmethod) |Independent coordinates with these standard deviations.
+
+|`+zero(dimension)+` (classmethod) |The covariance of an exact quantity.
+
+|`+unknown_in(dimension, directions=None)+` (classmethod) |Nothing is known about the coordinates, or about the given directions (the columns of a matrix).
+
+|`+of(value, dimension)+` (classmethod) |A covariance from a `+Covariance+`, a matrix, a list of variances, one variance, or None for zero.
+
+|`+is_finite+` (property) |False if nothing is known about some direction.
+
+|`+matrix+` (property) |`+S Sᵀ+`. Raises `+ValueError+` if a direction is unknown.
+
+|`+deviations+` (property) |The standard deviation of each coordinate, infinite if an unknown direction moves it.
+
+|`+whitening+` (property) |A matrix W with `+\|W e\|² = eᵀ P⁻¹ e+`. It has no rows for unknown directions, which count as zero.
+
+|`+map(matrix)+` |The covariance of `+F x+`.
+
+|`+plus(other)+` |The covariance of the sum of two independent quantities.
+
+|`+block(rows)+` |The covariance of some of the coordinates.
+
+|`+join(*parts)+` (classmethod) |The covariance of independent quantities, one after the other.
+
+|`+normalized_square(error)+` |`+eᵀ P⁻¹ e+`. Unknown directions count as zero. The result is infinite if the error leaves the range of P.
+|===
+
+* An argument with the name `noise` or `covariance` can be a `Covariance`, a matrix, a list of variances, one variance for all coordinates, or `None` for exact. These are variances. Use `Covariance.from_deviations` for standard deviations.
+
+`Gaussian(states, mean, covariance=None)` is an uncertain object. `states` is one of the state spaces below.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+vector(mean, covariance=None)+` (classmethod) |An uncertain vector.
+
+|`+normalized_error_squared(state)+` |`+δᵀ P⁻¹ δ+` for the change δ from the mean to a state. For a correct covariance and the true state it is a sample of the χ² distribution with `+dimension+` degrees of freedom.
+
+|`+distance(state)+` |The distance of a state from the mean in standard deviations.
+
+|`+log_density(state)+` |The logarithm of the density of the coordinates δ of a state.
+
+|`+map(function, to=None, noise=None)+` |The image under a function, which gets the mean as a tangent and returns numbers, vectors or a state of `+to+`.
+
+|`+moved(change)+` |The mean after a change. The covariance goes along with the exact derivative of the move.
+
+|`+with_side(side)+` |The same uncertain versor with its error on the other side. The conversion is exact.
+
+|`+compose(first)+` |The product `+X₁ X₂+` of two independent uncertain versors, which applies `+first+` = X₂ first.
+
+|`+inverse()+` |The inverse of an uncertain versor, with the error on the same side.
+
+|`+fuse(other)+` |The combination of two independent estimates of the same state.
+
+|`+sample(random, count=None)+` |A random state, or a list of them.
+
+|`+sigma_points(center_weight=0.0)+` |States that have the mean and the covariance of this distribution, their weights, and their coordinates (columns).
+
+|`+map_unscented(function, to=None, noise=None, center_weight=0.0)+` |The image under a function of plain states, from sigma points. The function needs no derivative.
+
+|`+quadrature_points(order=5)+` |The points of Gauss's rule with `+order+` points in each direction, their weights, and their coordinates (columns).
+
+|`+map_quadrature(function, to=None, noise=None, order=5)+` |The image under a function of plain states, from `+quadrature_points+`.
+
+|`+best_linear_part(function, to=None, order=5)+` |The linear function of the coordinates that is nearest to a function in the mean square.
+|===
+
+=== The kinds of states
+
+[cols="5,3,4"]
+|===
+|State space |State |Coordinates of a change
+
+|`VectorStates(dimension)` |a vector |its components
+
+|`MotorStates(geometry, group='rigid', side=ErrorSide.BODY)` |a versor of PGA or CGA |translation (3), rotation (3), and a logarithm of the scale for the group `'similarity'`
+
+|`VersorStates(space, generators, side)` |a versor |the coefficients of the bivectors `generators`
+
+|`ExtendedPoseStates(count=2, side)` |a versor for a rotation and `count` vectors |rotation (3), then 3 numbers for each vector
+
+|`SubspaceStates(space, subspace_dimension)` |a unit blade |the angles of a tangent bivector
+
+|`SubspaceMotionStates(space, subspace_dimension)` |the pair (blade, velocity) |those of the blade, then those of the velocity
+
+|`RoundStates(geometry, direction_dimension)` |a `Round(center, direction, radius)` |centre, direction, logarithm of the radius
+
+|`ProductStates(*parts)` |a tuple |those of the parts, one after the other
+|===
+
+All of them have the members of `StateSpace`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+dimension+` (property) |The number of coordinates of a change.
+
+|`+move(x, change)+` |The state after a change.
+
+|`+difference(x, y)+` |The change from x to y. Raises `+ValueError+` if it is not unique.
+
+|`+with_rates(x, rates)+` |The state with its rates. Each column of `+rates+` has the coordinates of one direction.
+
+|`+read_rates(x)+` |The state and the coordinates of its rates, the inverse of `+with_rates+`.
+
+|`+move_derivative(x, change)+` |The matrix J with `+move(x, change + ε) = move(move(x, change), J ε)+` to first order.
+
+|`+move_derivative_at(x, change, end)+` |`+move_derivative+` with the coordinates of the result at `+end+`, another object for `+move(x, change)+`. The coordinates of a subspace belong to the blade object.
+
+|`+start_derivative(x, change)+` |The derivative of `+difference(x, y)+` when x moves and y stays, at `+y = move(x, change)+`.
+
+|`+check(x)+` |The state in the form that the other methods expect.
+|===
+
+*`MotorStates`* has these members in addition:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+change_of(linear=None, angular=None, scale=0.0)+` |The coordinates of a velocity. `+angular+` is a skew-symmetric matrix, or the vector ω in three dimensions.
+
+|`+covariance_of(linear=0.0, angular=0.0, scale=0.0)+` |Independent errors with one standard deviation for each part: lengths, angles in radians, relative lengths.
+
+|`+velocity_of(change)+` |The velocity with these coordinates.
+
+|`+decode(versor)+` |The parts of `+x ↦ s R x + t+` as (R, t, s).
+
+|`+encode(rotation, translation, scale=1.0)+` |The versor of `+x ↦ s R x + t+`.
+
+|`+field_of(tangent)+` |The velocity fields of the moved points, one for each direction.
+|===
+
+*`ExtendedPoseStates`*. The first vector is the velocity and the second one the position.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+slice_of(index)+` |The coordinates of the vector with this index in a change.
+
+|`+covariance_of(angular, *vectors)+` |Independent errors with one standard deviation for the angle in radians and one for each vector.
+
+|`+encode(rotation, *vectors)+` |The versor of a rotation matrix and the vectors.
+
+|`+decode(versor)+` |The rotation matrix, and a matrix with the vectors as columns.
+
+|`+inertial_step(x, angular_velocity, acceleration, time, gravity)+` |The state after a time with a constant angular velocity and a constant measured acceleration, both in the body.
+
+|`+inertial_prediction(angular_velocity, acceleration, time, gravity, noise=None)+` |An inertial step for `+KalmanFilter.predict_with+`. `+noise+` is the covariance of the six measured numbers.
+|===
+
+*`RoundStates`*. The dimension of the direction is 1 for a pair of points, 2 for a circle, and 3 for a sphere, whose direction is `None`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+direction_slice+` (property) |The coordinates of the direction in a change. It is empty for a sphere of the whole space.
+
+|`+covariance_of(center, angular, relative_radius)+` |Independent errors with one standard deviation for the centre, for the angles, and for the relative radius.
+
+|`+encode(x)+` |The outer-product blade of the conformal space.
+
+|`+decode(blade)+` |The round object of an outer-product blade.
+
+|`+frame(x)+` |Orthonormal bases of the direction and of its complement.
+|===
+
+=== The filters
+
+`KalmanFilter(start, mode='iterated', gate=None, keep_history=True, loss=None)` starts from a `Gaussian`. The other filters have the same options. With `gate=0.999` a measurement is ignored if a correct one would be nearer to its prediction in 99.9% of all cases. With a `loss`, a wrong measurement gets a small weight (<<sec-robust-updates>>). The smoother needs the history.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+predict(function, noise=None, unscented=False, quadrature_order=None)+` |One step in time. `+function+` gets the state as a tangent and returns the next state.
+
+|`+predict_with(evaluate)+` |One step in time with a derivative in closed form.
+
+|`+update(measurement, mode=None, gate=None, loss=None)+` |Uses a measurement.
+
+|`+smooth(max_iterations=50, tolerance=1e-09)+` |The estimates at the start and after each step in time, given all measurements up to now.
+|===
+
+* The function of `predict` gets the state as a tangent (<<sec-calculus>>), so its derivative is exact. With `unscented=True` it gets plain states and can be any function.
+* `update` returns an `UpdateResult` with `innovation`, `normalized_innovation`, `log_likelihood`, `is_accepted`, `is_converged`, `weights`, `degrees_of_freedom` and `normalized_innovation_squared`.
+
+[cols="1,4"]
+|===
+|Mode |Update
+
+|`'iterated'` |The most probable state, with several steps. The default. It is much better than the others if the first error is large.
+
+|`'single step'` |One step, the extended Kalman filter.
+
+|`'invariant'` |One step with a derivative that does not depend on the estimate. It needs a measurement with this property, otherwise it raises `ValueError`.
+
+|`'unscented'` |Sample states in place of a derivative.
+|===
+
+`StateMeasurement` describes a measurement by your own function.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+vector(function, value, noise, invariant_side=None, group_size=None)+` (classmethod) |Measured numbers. The values that are NaN are missing.
+
+|`+residual(x)+` |The measured value minus the predicted value, in the coordinates of the measured value.
+
+|`+linearize(states, x)+` |The residual and the derivative of the prediction by the coordinates of the state.
+|===
+
+*`MotorFilter`*. The versor takes the coordinates of the body to those of the world.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+predict_velocity(velocity, time, noise=None, frame=Frame.BODY)+` |A motion with a constant velocity: `+X exp(t v + w)+` for a velocity in the body, `+exp(t v + w) X+` in the world.
+
+|`+predict_motion(motion, frame=Frame.BODY)+` |A measured motion M with its uncertainty: `+X M+` for a motion in the body, `+M X+` in the world.
+|===
+
+`MotorFilter.measurements` is a `MotorMeasurements`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+points(points, measured, noise, seen_from=Frame.BODY)+` |The measured positions of known points. NaN means that a number is missing.
+
+|`+directions(directions, measured, noise, seen_from=Frame.BODY)+` |The measured directions of known directions, such as the vertical or a star. All are used as unit vectors, so for small errors `+noise+` is the variance of the angle in radians.
+
+|`+planes(normals, distances, measured_normals, measured_distances, noise, seen_from=Frame.BODY)+` |The measured planes `+n·x = δ+` of known planes. The numbers of an object are the unit normal and δ.
+
+|`+lines(points, directions, measured_points, measured_directions, noise, seen_from=Frame.BODY)+` |The measured lines of known lines.
+
+|`+spheres(centers, radii, measured_centers, measured_radii, noise, seen_from=Frame.BODY)+` |The measured spheres of known spheres. The numbers of an object are the centre and the radius.
+
+|`+points_on_planes(points, normals, distances, noise, points_of=Frame.BODY)+` |Measured points that belong to known planes `+n·x = δ+`, such as the points of a laser scanner.
+
+|`+motor(measured)+` |A measured pose with its own uncertainty.
+|===
+
+*`InertialFilter`*. The state is the extended pose with the biases of the sensors. Without `bias_covariance` the biases are known.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+create(rotation, velocity, position, covariance, biases=None, bias_covariance=None, **options)+` (classmethod) |The filter with a first estimate.
+
+|`+poses+` (property) |The space of the extended pose. It changes with the number of landmarks.
+
+|`+measurements+` (property) |Makes the measurements for `+update+` with the landmarks that the state has now.
+
+|`+landmarks+` (property) |The positions of the landmarks in the world, one in each row.
+
+|`+biases+` (property) |The biases of the angular velocity (three numbers) and of the acceleration.
+
+|`+pose+` (property) |The extended pose alone.
+
+|`+vector(index)+` |One vector of the state with its covariance in the world: 0 the velocity, 1 the position, then the landmarks.
+
+|`+predict_inertial(angular_velocity, acceleration, time, noise=None, bias_noise=None)+` |A step with the measured angular velocity and acceleration of the body.
+
+|`+add_landmark(seen, noise)+` |Adds a landmark that the body sees at a place for the first time. Returns its index.
+
+|`+add_known_landmark(position, covariance=None)+` |Adds a landmark with an independent estimate of its position in the world. Returns its index.
+
+|`+remove_landmark(index)+` |Removes a landmark. The later ones get the next lower index. The smoother starts again here.
+|===
+
+`InertialFilter.measurements` is an `ExtendedPoseMeasurements`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+function(function, value, noise, invariant_side=None)+` |Measured numbers of an extended pose.
+
+|`+vector(index, value, noise, offset=None)+` |A measured vector of the state in the world. `+offset+` is the place of the sensor in the body, such as the place of a satellite antenna for a measured position.
+
+|`+velocity(value, noise, seen_from=Frame.WORLD)+` |The measured velocity, with the components of the world or of the body.
+
+|`+position(value, noise, offset=None)+` |The measured position in the world of a point of the body, the origin if `+offset+` is not given.
+
+|`+points(points, measured, noise)+` |The positions of known points of the world as the body sees them. NaN means that a number is missing.
+
+|`+directions(directions, measured, noise)+` |Known directions of the world as the body sees them, such as the magnetic field. All are used as unit vectors.
+
+|`+landmarks(indices, measured, noise)+` |The positions of landmarks of the state as the body sees them. The first landmark has the index 0.
+|===
+
+*Subspaces.* `SubspaceMotionFilter.measurements` is a `SubspaceMeasurements`. The metric must be positive definite.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+predict_motion(time, acceleration=0.0)+` |The subspace turns along a geodesic, and its velocity is transported along it.
+|===
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+subspace(measured, noise=None)+` |A measured subspace: a `+Gaussian+` of `+SubspaceStates+`, or a blade with the covariance `+noise+` of its angles. The orientation of the blade does not count.
+
+|`+vectors(vectors, variance)+` |Measured vectors that belong to the subspace, one in each row.
+|===
+
+*Circles and spheres.* `RoundFilter.measurements` is a `RoundMeasurements`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+predict_motion(motion, noise=None)+` |The object moves with a rigid motion or a similarity with an uncertainty, a versor of PGA or CGA.
+|===
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+round(measured)+` |A measured round object. The orientation of its direction does not count.
+
+|`+points(points, variance)+` |Measured points of the object, one in each row.
+|===
+
+*A prior for a fit.* `TransformationFit(space, group, prior=gaussian)` adds an uncertain first estimate to the fits in <<sec-calculus>>. The weights of the fit are then inverse variances.
+
+[[sec-robust-updates]]
+=== Wrong measurements and unknown noise
+
+*Robust losses.* A loss lowers the influence of wrong measurements. `KalmanFilter`, `LinearKalmanFilter`, `PolyphaseTracker` and `RotatingFrameFilter` have the argument `loss`. The Math Guide explains them in its chapter on Kalman filters.
+
+[cols="3,4"]
+|===
+|Loss |Description
+
+|`+HuberLoss(threshold=None)+` |Normal errors up to the threshold in standard deviations. A more distant group pulls with a constant force.
+
+|`+StudentTLoss(degrees_of_freedom=4.0)+` |Errors with Student's t distribution. A very distant group has almost no influence. Use it if many measurements are wrong.
+
+|`+RobustLoss+` |The base class for your own loss, with the methods `+weight+`, `+cost+`, `+log_density+` and `+mean_share+`.
+|===
+
+* Each object of a measurement, such as one marker, gets its own weight. For `StateMeasurement.vector` and for linear filters, `group_size` says how many numbers in a row belong together. Without it, the whole measurement has one weight.
+* `UpdateResult.weights` has the weight of each group. A weight near zero belongs to a wrong measurement.
+* The errors of different groups must be independent, and a robust measurement cannot be exact. A gate and a loss together raise `ValueError`.
+* `LinearKalmanFilter` cannot recognise a wrong value before the state is known. `KalmanFilter.smooth` finds new weights for all measurements.
+
+*Noise estimates.* A `NoiseEstimate(start, structure='full', confidence=1.0, memory=None)` can replace the noise covariance in `predict` and `update`. The filter then changes it with each measurement.
+
+[cols="1,4"]
+|===
+|Argument |Meaning
+
+|`start` |The first guess: a positive definite matrix, a list of variances or one variance.
+
+|`structure` |`'full'`, `'diagonal'`, `'scale'` for one factor of the whole matrix, or a symmetry group.
+
+|`confidence` |The number of samples that the first guess is worth.
+
+|`memory` |The number of measurements after which old ones are forgotten. Without it, the noise is constant.
+|===
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+matrix+` (property) |The present covariance.
+
+|`+variance_deviations+` (property) |The standard deviation of each variance on the diagonal.
+
+|`+through(matrix)+` |The noise `+G w+` for an estimated noise w, as a `+MappedNoise+`.
+
+|`+is_fixed+` |True to use the present value without changing it.
+
+|`+fit_noise(run, estimates, max_iterations=50, tolerance=1e-06)+` (function) |Finds the noise with the largest likelihood for recorded data. `+run()+` makes a filter, gives it all data and returns it. The result has `+log_likelihood+`, `+filter+`, `+iterations+` and `+is_converged+`.
+|===
+
+* One estimate for a single object can serve all objects of a measurement, for example one covariance for every marker.
+* If a first guess is much too small, the estimate needs many measurements to correct it. Start with a value that is too large.
+* `PolyphaseTracker` with unknown frequencies estimates its noise only with `fit_noise`. `SymmetricKalmanFilter` and `RotatingFrameFilter` need known noise.
+
+=== Linear filters
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+estimate+` (property) |The mean and the covariance as a `+Gaussian+`.
+
+|`+predict(matrix, noise=None, offset=None, noise_matrix=None)+` |One step in time, `+x' = F x + c + G w+`. `+noise+` is the covariance of w, and G is 1 if it is not given.
+
+|`+update(measured, matrix, noise, offset=None, gate=None, loss=None, group_size=None)+` |The measurement `+z = H x + c + v+`.
+
+|`+as_blade(measured, matrix, noise)+` |The update with a measurement as a projection, as an `+UpdateGeometry+`. It does not change the filter.
+
+|`+smooth()+` |The estimates at the start and after each step in time, given all measurements up to now.
+|===
+
+* A value of `measured` that is NaN is missing.
+* Exact measurements, singular noise and unknown directions of the start are allowed. An exact measurement that contradicts the state raises `ValueError`.
+
+`as_blade` returns an `UpdateGeometry` with the fields `measurement_vectors`, `state_vectors` and `measurement_blade`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+data_vector+` (property) |The vector y of the measurement blade whose inner products with the measurement vectors are the innovations. It has the most probable values of all random numbers, and `+\|y\|²+` is the normalised innovation squared.
+
+|`+estimate+` (property) |The updated mean.
+
+|`+error_vectors+` (property) |The rejections of the state vectors from the measurement blade, as rows.
+
+|`+covariance+` (property) |The updated covariance, the inner products of the error vectors.
+|===
+
+<<sec-symmetric-systems>> has the filters for systems with a symmetry, for polyphase signals and for rotating frames.
+
+=== Analysis of linear filters
+
+These functions are for analysis. To run a filter, use the classes above.
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+covariance_blade(covariance)+` |The blade of the vectors `+(P y, y)+` in the Euclidean space with 2n dimensions.
+
+|`+covariance_of_blade(blade)+` |The covariance of a blade, the inverse of `+covariance_blade+`.
+
+|`+covariance_distance(first, second)+` |The invariant distance `+√Σ log² λ+` of two covariances, with the eigenvalues λ of `+P₁⁻¹ P₂+`.
+
+|`+observability(matrix, measurement_matrix, tolerance=1e-10)+` |The directions of a state that no measurement shows.
+
+|`+reachability(matrix, noise_matrix, tolerance=1e-10)+` |The directions of a state that the noise never moves.
+|===
+
+`FilterStep(matrix, noise, measurement_matrix=None, measurement_noise=None)` is a measurement and then a step in time.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+apply(blade, count=1)+` |The blade of the covariance after `+count+` steps. The number of operations grows like the logarithm of `+count+`.
+
+|`+steady_state()+` |The covariances after a long time from an unknown start.
+|===
+
+`steady_state` returns `prediction` (the covariance before a measurement), `estimate` (after it), `gain`, `closed_loop` and `is_stable`.
+
+=== Consistency
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+simulate(run, count, seed=0)+` |Runs a filter many times with random data.
+
+|`+check_consistency(normalized_squares, degrees_of_freedom, probability=0.95)+` |The test of independent normalised squares.
+
+|`+chi_squared_quantile(probability, degrees_of_freedom)+` |The number that a sample of the χ² distribution does not exceed with this probability.
+|===
+
+`simulate` returns a `SimulationResult`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+at(time, probability=0.95)+` |The test of the estimates of all runs at one time.
+
+|`+means+` (property) |The mean normalised square at each time, divided by the degrees of freedom.
+|===
+
+A `ConsistencyResult` has the fields `mean` (near 1 for a correct filter), `lower`, `upper` and `p_value`, and the property `is_consistent`.
+
+[[sec-symmetric-systems]]
+== Symmetric Systems and Signals
+
+*Modules.* `nuga.symmetry` has the modes, passivity and margins, and `nuga.filtering` has the filters. The Math Guide explains the ideas in its chapter with the same name.
+
+[cols="3,3"]
+|===
+|Your task |Use
+
+|Split a system with a symmetry |`ModeDecomposition`
+
+|A Kalman filter for such a system |`SymmetricKalmanFilter`, `symmetric_steady_state`
+
+|Does a covariance have a symmetry? |`symmetry_shares`, `symmetry_test`, `estimate_symmetric_covariance`
+
+|Sequences, harmonics and frequency of a polyphase signal |`PolyphaseTracker`
+
+|The size, plane and direction of an ellipse with errors |`UncertainEllipse`
+
+|A machine in the dq frame |`RotatingFrameFilter`
+
+|The frequency response of a filter, Wiener filters |`SteadyResponse`, `wiener_filter`
+
+|Is a device passive? How much unbalance is safe? |`StateSpaceModel`, `StabilityMargin`
+
+|Which errors of a pose are correlated? |`PoseSymmetry`
+|===
+
+=== Modes of a group
+
+`ModeDecomposition(group)` works for every group of `nuga.symmetry`, also for your own `FiniteMatrixGroup(name, generators)`. Two groups for power systems are `phase_permutations(n)`, all permutations of the phases, and `dual_three_phase(reciprocal=False)`, two windings whose axes are 30° apart.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+components+` (property) |The terms of Theorem 1, for `+schur_prediction+`.
+
+|`+dimension+` (property) |The dimension of the operator class, Σ m² dim 𝔻.
+
+|`+blocks(matrix)+` |The transfer block of each mode, for the nearest operator of the class.
+
+|`+operator(blocks)+` |The operator of the class with these transfer blocks.
+
+|`+defect(matrix)+` |The largest entry of a matrix minus its nearest operator of the class, relative to the largest entry of the matrix.
+|===
+
+Its elements are `Mode` objects with the fields `type` and `basis`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+multiplicity+` (property) |The number m of copies of the irreducible piece.
+
+|`+irrep_dimension+` (property) |The real dimension of the irreducible piece.
+
+|`+size+` (property) |The number of rows of `+block+`: m, or 2m for a quaternion mode.
+
+|`+repetitions+` (property) |How often an operator of the class repeats its block.
+
+|`+component+` (property) |The mode as a term of Theorem 1.
+
+|`+analysis+` (property) |The matrices Uᵢ of the coordinates zᵢ = Uᵢ x, with the shape (repetitions, size, D).
+
+|`+coordinates(x)+` |The coordinates of a vector, one column for each repetition.
+
+|`+vector(coordinates)+` |The part of a vector in this mode, from its coordinates.
+
+|`+coefficients(matrix)+` |The matrix over ℝ, ℂ or ℍ of the nearest operator of the class. The last index counts the parts 1, i, j and k.
+
+|`+block(matrix)+` |The transfer block of the nearest operator of the class. It is real, complex, or complex with 2 × 2 quaternion parts.
+
+|`+block_of(coefficients)+` |The transfer block with the given matrix over ℝ, ℂ or ℍ.
+
+|`+operator(block)+` |The operator on the whole space with this block, and zero on the other modes.
+
+|`+projector+` (property) |The orthogonal projection onto the mode.
+
+|`+real_bases+` (property) |The real basis of each repetition. Operators of the class map its span to itself, and no smaller subspace exists.
+|===
+
+=== Filters for symmetric systems
+
+*`SymmetricKalmanFilter(group, mean, covariance)`* has the methods `predict`, `update` and `smooth` of the linear filter and gives the same result. `group` acts on the state, and it can be a `ModeDecomposition`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+bases+` (property) |The real basis of the state of each filter in `+filters+`.
+
+|`+filters+` (property) |Copies of the small filters in real coordinates, one for each repetition of each mode. They have no history.
+
+|`+mode_covariances+` (property) |The covariance of the coordinates of each mode, complex if the mode is not of real type.
+
+|`+predict(matrix, noise=None, offset=None, noise_matrix=None)+` |One step in time, `+x' = F x + c + G w+`.
+
+|`+update(measured, matrix, noise, offset=None, gate=None)+` |The measurement `+z = H x + c + v+`. The noise must not have exact directions, and no value can be missing.
+
+|`+estimate+` (property) |The mean and the covariance as a `+Gaussian+`.
+
+|`+smooth()+` |The estimates at the start and after each step in time, given all measurements up to now.
+|===
+
+* In Python, a step with 180 states took 8.5 ms in place of 11.8 ms. For small systems `LinearKalmanFilter` is faster.
+* `filters` returns copies. To change the state, create a new filter.
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+symmetric_steady_state(group, matrix, noise, measurement_matrix, measurement_noise, tolerance=1e-09)+` |The result of `+FilterStep.steady_state+` for a system with a symmetry, with one small problem for each mode.
+
+|`+average_covariance(covariance, group)+` |The mean of `+g P gᵀ+` over a group, the nearest covariance that has the symmetry.
+
+|`+invariant_subspaces(group)+` |Orthonormal bases of subspaces that every matrix commuting with the group maps to themselves.
+|===
+
+`symmetric_steady_state` returns `prediction`, `estimate`, `gain`, `closed_loop`, `is_stable` and `modes`, a list with the small matrices of each mode.
+
+=== Symmetry of covariances
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+symmetry_shares(covariance, groups)+` |The parts of `+‖P‖²+` that the layers of a chain of symmetries explain. Their sum is 1.
+
+|`+circularity_coefficients(covariance)+` |How far an uncertain phasor vector is from a proper one: n numbers between 0 and 1, largest first.
+
+|`+symmetry_test(samples, group, mean=None, simulations=0, random=None)+` |Tests if the covariance of normal samples, one in each row, commutes with a group.
+
+|`+estimate_symmetric_covariance(samples, group, mean=None)+` |The most likely covariance with a symmetry for normal samples, one in each row.
+
+|`+averaged_filter_report(group, measurement_group, matrix, noise, measurement_matrix, measurement_noise)+` |Compares the filter with averaged noise covariances with the best one.
+|===
+
+* `symmetry_test` returns `statistic`, `degrees_of_freedom` and `p_value`.
+* `averaged_filter_report` returns the steady states `averaged` and `optimal`, the true covariance `actual`, `total_variance` and `loss`.
+
+=== Polyphase signals
+
+`PolyphaseTracker(sampling_rate, frequency, components=None, *, noise, amplitude_noise, phases=3, frequency_deviation=None, frequency_noise=0.0, start=None, keep_history=True, loss=None, group_size=None)`
+
+[cols="2,5"]
+|===
+|Argument |Meaning
+
+|`frequency` |One frequency in Hz, or a list with one for each tone.
+
+|`components` |Tuples (sequence, harmonic, tone). The default has all sequences at the fundamental. With the phase order abc, sequence 0 is the zero sequence, 1 the negative and 2 the positive one.
+
+|`noise` |The variance of one sample, or a covariance for all phases.
+
+|`amplitude_noise` |The variance that the real and imaginary part of a phasor get in one second. A small value gives a smooth result. If it is not known, take the value with the largest `log_likelihood`.
+
+|`frequency_deviation` |The standard deviation of the first frequencies, or `None` if they are known.
+
+|`frequency_noise` |The variance that unknown frequencies get in one second.
+
+|`start` |The first phasors and their covariance. The default is unknown.
+|===
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+log_likelihood+` (property) |The sum of the logarithms of the densities of all samples.
+
+|`+estimate+` (property) |The components at the time of the last sample. The first sample has the time 0.
+
+|`+update(sample, gate=None)+` |Uses the next sample of all phases. The values that are NaN are missing.
+
+|`+track(samples, gate=None)+` |Uses many samples, one in each row, and returns the estimate after each of them.
+
+|`+smooth(max_iterations=10)+` |The estimates at the times of all samples, given all samples up to now.
+|===
+
+Each estimate is a `PolyphaseEstimate`. All phasors are peak values of one phase.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+phasors+` (property) |The complex phasor z of each component. The signal of the phase p is the sum of `+Re(z e^{2πi k p / n})+`.
+
+|`+synchronous_phasors+` (property) |The phasors in frames that turn at the given or first frequency of each component since the first sample. They are constant for a steady signal of this frequency.
+
+|`+amplitudes+` (property) |The amplitude of each component.
+
+|`+amplitude_deviations+` (property) |The standard deviation of each amplitude, to first order. It is not useful for an amplitude that is not larger.
+
+|`+phasor_covariance(index)+` |The covariance of (Re z, Im z) for one component.
+
+|`+frequencies+` (property) |The frequency of each tone.
+
+|`+frequency_deviations+` (property) |The standard deviation of each frequency, zero for known ones.
+
+|`+signal+` (property) |The values of all phases without the noise.
+
+|`+phase_phasors(harmonic=1.0, tone=0)+` |The phasor of each phase at one frequency, and the covariance of (Re, Im) of these n numbers.
+|===
+
+*`UncertainEllipse(phasor, covariance, limit=3.0)`* has the fields `semi_major`, `semi_minor`, `phase`, `major_axis`, `minor_axis`, `axes_covariance`, `has_axes` and `has_plane`. The arguments can come from `phase_phasors`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+semi_axis_deviations+` (property) |The standard deviations of a and b.
+
+|`+phase_deviation+` (property) |The standard deviation of φ in radians.
+
+|`+direction_deviation+` (property) |The standard deviation of the angle of u in the plane, in radians.
+
+|`+tilt_deviations+` (property) |The largest standard deviations of the angles by which u and v leave the plane, in radians. For n = 2 they are zero.
+
+|`+normal+` (property) |For n = 3, the unit vector around which the point turns counterclockwise.
+
+|`+normal_covariance+` (property) |The covariance of the normal vector, if the plane is defined.
+
+|`+sense+` (property) |For n = 2, +1 if the point turns counterclockwise and −1 if it turns clockwise.
+
+|`+sense_probability+` (property) |For n = 2, the probability that `+sense+` is right.
+|===
+
+=== Rotating frames and spectra
+
+*`RotatingFrameFilter(mean, covariance, matrix, noise, measurement_matrix, measurement_noise, rotation, measurement_rotation, uses_steady_gain=False, keep_history=True)`* has constant matrices in a frame that turns by `rotation` in each step.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+steady_state()+` |The covariances and the gain after a long time, in the frame.
+
+|`+predict(offset=None)+` |One step in time. `+offset+` is the vector c in the frame, for example a known input.
+
+|`+update(measured, gate=None, loss=None)+` |Uses a measurement in the frame that stands still. With a steady gain, no values can be missing.
+
+|`+log_likelihood+` (property) |The sum of the logarithms of the densities of all measurements.
+
+|`+frame_estimate+` (property) |The estimate in the turning frame.
+
+|`+frame+` (property) |The rotation from the turning frame to the one that stands still, at the present step.
+
+|`+estimate+` (property) |The estimate in the frame that stands still.
+
+|`+smooth(in_frame=False)+` |The estimates at the start and after each step in time, given all measurements up to now.
+|===
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+frame_rotation(angle, copies=1)+` |The rotation of (Re z, Im z) by `+e^{iφ}+` for `+copies+` complex numbers, such as space vectors in a dq frame.
+
+|`+complex_structure(copies=1)+` |The matrix of the multiplication by i on (Re z, Im z).
+
+|`+mirror_parts(covariance, structure=None)+` |The complex-linear part and the mirror part of a covariance in a turning frame (Theorem 5).
+
+|`+wiener_filter(signal_spectrum, noise_spectrum)+` |The filter `+S (S + N)⁻¹+` for each frequency, which gives the least mean squared error for the signal.
+
+|`+state_space_spectrum(matrix, noise, period, measurement_matrix=None)+` |The spectrum of the signal `+H x+` of a stable system `+x' = F x + w+` at the frequencies m / T, with the shape (T, N, N).
+|===
+
+*`SteadyResponse(step)`* has the transfer matrices of the steady state of a `FilterStep`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+filter(angles)+` |From z to the estimate that uses the measurements up to the same time. The shape is (angles, n, m).
+
+|`+prediction(angles)+` |From z to the estimate of the state that uses the measurements before its time.
+
+|`+smoother(angles)+` |From z to the estimate that uses all measurements before and after. For a stable F it is the Wiener filter.
+
+|`+mode_blocks(responses, modes)+` |The blocks of `+T H+`, the response of the estimate to the true state, for each mode of a symmetry of the system.
+|===
+
+=== Passivity and margins
+
+*`StateSpaceModel(a, b, c, d, is_discrete=False)`*
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+response(frequency)+` |The transfer matrix at a frequency, in radians for each unit of time or for each step.
+
+|`+discretized(rate)+` |The discrete model with `+s = rate · (z − 1) / (z + 1)+`.
+
+|`+passivity(group=None, tolerance=1e-09)+` |Tests if the model is passive, with one small test for each mode of a symmetry of the ports.
+
+|`+storage()+` |The smallest matrix X for which `+½ xᵀ X x+` is a storage function: it never grows by more than the supplied `+uᵀ y+`.
+|===
+
+`passivity` returns a `CausalPassivity` with `is_passive`, `margin`, `worst` and `modes`. Each mode has the fields `mode`, `margin`, `frequency` and `is_passive`.
+
+*`StabilityMargin(matrix, group=None, is_discrete=False)`* has the properties `margin`, `eigenvalue_margin`, `is_stable`, `worst` and `modes`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+worst+` (property) |The mode with the smallest margin.
+
+|`+eigenvalue_margin+` (property) |The distance of the eigenvalues from the boundary.
+
+|`+certifies(perturbation)+` |True if the perturbation is smaller than the margin.
+
+|`+smallest_perturbation()+` |A complex matrix Δ with `+‖Δ‖₂ = margin+` for which A + Δ has an eigenvalue on the boundary.
+|===
+
+=== Poses and linear parts
+
+*`PoseSymmetry(states, markers, kinds=None)`* has the fields `center`, `rotations`, `modes`, `to_center` and `pattern`, a matrix that is false where the covariance at the centre must be zero.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+group+` (property) |The action on the coordinates at the centre.
+
+|`+center_covariance(covariance)+` |The covariance of the coordinates at the centre.
+
+|`+defect(covariance)+` |The largest entry of a covariance at the centre that does not have the symmetry, relative to its largest entry.
+
+|`+average(covariance)+` |The nearest covariance at the centre with the symmetry, in the coordinates of the states.
+|===
+
+[cols="3,4"]
+|===
+|Function |Result
+
+|`+marker_symmetries(markers, kinds=None, tolerance=1e-09)+` |The orthogonal matrices, also with reflections, that map a set of points to itself.
+|===
+
+`Gaussian.best_linear_part` returns a `LinearPart` with `mean`, `gain`, `distortion`, `covariance` and `linear_share`.
+
 [[sec-symmetry]]
 == The symmetry package
 
@@ -5320,6 +6690,12 @@ cga-geometric-space-validations: 0 unexpected failures
 
 |`api-coverage` |No C# counterpart. About 9,200 checks (at stem:[n=2..6]) of the public members that no ported C# validation runs, each against an independent NumPy/SciPy reference or a closed form: space predicates, factories and signatures across families, conversions and coordinate maps, type closure, principal-angle extremes, alignment, complements, the four converters, `GrassmannBivector`, `AffineSubspace`, `PGaGeometricSpace` (against Euclidean rigid motions), and every CGA `+decode_*+`, `+normalize_*+` and `+is_same_*+` member (`nuga.validations.api_coverage`).
 
+|`calculus` |No C# counterpart by name; the C# evaluators are `SpaceCalculusAccuracyEvaluator` and `MultivectorCalculusAccuracyEvaluator`. Every derivative rule of <<sec-calculus>> against 60-digit central differences or closed formulas, for six kinds of metric; complex and multicomplex steps; Hitzer's identities; the multivector rules against the rules of the spaces; and dimensions up to 256.
+
+|`geometry-calculus` |The C# counterpart is `GeometryCalculusAccuracyEvaluator`. The rates in CGA and PGA, geodesics, adjoint derivatives, fitted objects and curved surfaces of <<sec-calculus>>, against 60-digit differences of elementary formulas.
+
+|`filtering` |The C# counterpart is `FilterEvaluator`. The linear filter and smoother of <<sec-filtering>> against the solution of the whole problem with 100 digits, the steady state, the passivity and stability margins of <<sec-symmetric-systems>>, and the covariances of all filters against simulated errors.
+
 |`large-dimensions` |No C# counterpart. The core pipeline (inner products, projections, outer products, intersections, complements, exp and log, decomposition, similitudes, optimal isometries) for eight metric configurations at stem:[n=2,3,4,5,8,16,\ldots,256] within `--min`/`--max`, with `--trials` trials each (`nuga.validations.large_dimensions`). `python -m nuga.validations large-dimensions --max 256 --trials 1` takes a few minutes.
 |===
 
@@ -5330,6 +6706,7 @@ The known deviations from C# are documented in the sources themselves (for examp
 == Usage examples
 
 Each example below was run against this version of the library; the output block is what it printed. The examples share one namespace, in order, so later examples reuse names defined earlier (`np`, `show`, the spaces `sta` and `e3`, and so on). `show` rounds an array for printing.
+
 === Creating a space and computing metric quantities
 
 [source,python]
@@ -5750,6 +7127,727 @@ True
 True
 ----
 
+=== Derivatives of multivector functions
+
+[source,python]
+----
+import numpy as np
+from nuga import calculus as gc
+from nuga.algebra import GeometricAlgebra
+
+ga = GeometricAlgebra.euclidean(3)
+x, a = ga.vector(1, 2, 3), ga.vector(0, 1, 0)
+print(gc.differential(lambda x: x * x * x, x, a))            # the derivative of x³ along a
+print(gc.gradient(lambda x: gc.log(x.norm()), x))            # x / (x·x)
+print(gc.divergence(lambda x: x * (x * x).scalar_part, x))   # 5 x²
+
+m = 1 + ga.blade_term([0, 1], 0.5)                           # a multivector of mixed grades
+print(gc.derivative(lambda y: y * y.reverse(), m).drop_small_terms())
+print(gc.higher_differential(lambda y: y.inverse(), m, a, 2).drop_small_terms())
+----
+
+Output:
+
+----
+Multivector(4*e0 + 22*e1 + 12*e2)
+Multivector(0.0714286*e0 + 0.142857*e1 + 0.214286*e2)
+Multivector(70)
+Multivector(8 + -4*e01)
+Multivector(1.28 + -0.64*e01)
+----
+
+=== Derivatives with respect to bivectors and blades
+
+[source,python]
+----
+import numpy as np
+from nuga import CanonicalQuadraticSpace
+from nuga.calculus import spaces as qc
+
+space = CanonicalQuadraticSpace.minkowski(4)
+p = np.array([1.0, 2.0, 0.5, 3.0])
+b = space.bivector_from_outer_product([1, 0, 0, 0], [0, 0, 0, 0.3])    # a boost
+db = space.bivector_from_outer_product([0, 1, 0, 0], [0, 0, 0, 1])     # its rate of change
+
+value, rate = qc.value_and_differential(lambda u: u.exp().map_vector(p), b, db)
+print(value.round(4), rate.round(4))
+
+# A function of two variables: the projection of a moving point on a moving plane.
+plane = space.subspace(np.array([[1.0, 0], [0, 1], [1, 0], [0, 0]]))
+turn = qc.QuadraticSubspaceRate(plane, 0.0, np.array([[0.0, 0], [0, 0], [0, 1], [0, 0]]))
+velocity = np.array([0.0, 1.0, 0.0, 0.0])
+print(qc.differential(lambda a, x: a.project_vector(x), (plane, p), (turn, velocity)).round(4))
+----
+
+Output:
+
+----
+[0.1318 2.     0.5    2.8315] [ 0.3023 -2.8941  0.     -2.0301]
+[-1.    0.75  1.    0.  ]
+----
+
+=== Fitting a rotation with the Jacobian matrix
+
+The coordinates of a rate make every class usable in a standard least-squares method. `move` follows a rate for a given time, so each step stays on the group.
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace
+from nuga.calculus import spaces as qc
+
+# Fit a rotation to pairs of points by Gauss-Newton steps on the group.
+space = EuclideanQuadraticSpace.euclidean(3)
+rng = np.random.default_rng(4)
+points = rng.normal(size=(5, 3))
+true = space.bivector([[0, 0.7, -0.2], [-0.7, 0, 0.4], [0.2, -0.4, 0]]).exp()
+images = np.array([true.map_vector(x) for x in points])
+
+s = space.similitude_from_isometry_matrix(np.eye(3), 1.0)
+for step in range(5):
+    residual = np.concatenate([s.map_vector(x) for x in points]) - images.ravel()
+    print(step, f"{np.linalg.norm(residual):.1e}")
+    jacobian = np.vstack([qc.jacobian(lambda u: u.map_vector(x), s) for x in points])
+    change = -np.linalg.lstsq(jacobian, residual, rcond=None)[0]
+    change[0] = 0.0                                     # coordinate 0 is the rate of the scale
+    s = qc.rate_from_coordinates(s, change).move(1.0)
+----
+
+Output:
+
+----
+0 2.2e+00
+1 4.5e-01
+2 1.0e-02
+3 2.1e-06
+4 1.3e-13
+----
+
+=== Moving bodies and circles in PGA and CGA
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace
+from nuga.calculus import ScalarJet, spaces as qc
+from nuga.geometry import CanonicalCGaGeometricSpace, PGaGeometricSpace
+
+space = EuclideanQuadraticSpace.euclidean(3)
+pga, cga = PGaGeometricSpace.create(3), CanonicalCGaGeometricSpace.create(3)
+
+# A body turns by 0.8 rad about a moving axis. The rate of the angle is 2 rad/s.
+axis_point = qc.VectorTangent(space, np.array([1.0, 0, 0]), np.array([0, 0.5, 0]))
+angle = ScalarJet.from_rates(0.8, [2.0])
+motor = pga.screw_motion_3d(axis_point, np.array([0, 0, 1.0]), angle, 0.3)
+corner = pga.decode_point(motor.map_subspace(pga.point(np.array([2.0, 1, 0]))))
+print(corner.value.round(4), corner.derivative().round(4))
+
+twist = pga.get_velocity(motor)
+print(twist.angular_velocity.round(4), twist.axis_point.round(4), round(twist.pitch, 4))
+print(twist.at(corner.value).round(4))                       # the same velocity of the corner
+
+# The circle through three points, one of which moves.
+def circle(p):
+    c = cga.decode_opns_round(cga.opns_real_round(space, p, np.array([0, 1.0, 0]), np.array([-1.0, 0, 0])))
+    return c.center
+
+print(qc.differential(circle, np.array([1.0, 0, 0]), np.array([1.0, 0, 0]), space=space).round(4))
+----
+
+Output:
+
+----
+[0.9794 1.4141 0.3   ] [-2.4694  0.1103  0.    ]
+[0. 0. 2.] [ 0.9242  0.1793 -0.    ] 0.0
+[-2.4694  0.1103  0.    ]
+[ 0.5 -0.5  0. ]
+----
+
+=== Fitting a motor and a plane
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace
+from nuga.calculus import spaces as qc
+from nuga.estimation import TransformationFit, fit_flat
+from nuga.geometry import PGaGeometricSpace
+
+rng = np.random.default_rng(3)
+pga = PGaGeometricSpace.create(3)
+motor = pga.screw_motion_3d(np.array([0.5, 0, 0]), np.array([1.0, 1, 1]), 0.9, 0.4)
+rotation, translation, _ = pga.decode_motion(motor)
+
+# Move measured points to planes. Each pair gives one distance.
+points, normals = rng.normal(size=(12, 3)), rng.normal(size=(12, 3))
+on_planes = points @ rotation.T + translation + 0.001 * rng.normal(size=(12, 3))
+fit = TransformationFit(pga, "rigid").points_to_planes(points, on_planes, normals)
+found = pga.decode_motion(fit.transformation)
+print(fit.is_converged, f"{fit.error:.4f}", f"{np.linalg.norm(found.rotation - rotation):.4f}")
+
+# The best plane through points, and its velocity when one point moves up.
+space = EuclideanQuadraticSpace.euclidean(3)
+cloud = [np.array(p, dtype=float) for p in [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]]
+cloud[3] = qc.VectorTangent(space, cloud[3], np.array([0, 0, 1.0]))
+plane = fit_flat(cloud, 2)
+print(plane.center.derivative())
+print(plane.attitude.to_bivector().derivative().coefficients_matrix.round(4))
+----
+
+Output:
+
+----
+True 0.0029 0.0008
+[0.   0.   0.25]
+[[ 0.   0.   0.5]
+ [ 0.   0.  -0.5]
+ [-0.5  0.5  0. ]]
+----
+
+=== Geodesics and sensitivity
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace
+from nuga.calculus import spaces as qc
+
+space = EuclideanQuadraticSpace.euclidean(4)
+a = space.subspace(np.array([[1.0, 0], [0, 1], [0, 0], [0, 0]]))
+b = space.subspace(np.array([[1.0, 0], [0, 1], [0.5, 0], [0, 0.2]]))
+
+w = qc.geodesic_logarithm(a, b)                               # turns a to b along the shortest path
+middle = qc.geodesic_exponential(a, w * 0.5)
+print(np.round(a.get_principal_angles(b), 4), np.round(a.get_principal_angles(middle), 4))
+
+# How the distance changes when the first vector of b moves.
+def distance(v):
+    return v.to_subspace().ga_op(np.array([0, 1.0, 0, 0.2])).get_geodesic_distance(a)
+
+print(qc.gradient(distance, np.array([1.0, 0, 0.5, 0]), space=space).round(4))
+
+# How many digits the logarithm loses when a double rotation comes near two half turns.
+for angle in (1.0, 3.0, 3.14):
+    turn = space.bivector([[0, angle, 0, 0], [-angle, 0, 0, 0], [0, 0, 0, angle], [0, 0, -angle, 0]]).exp()
+    print(angle, f"{qc.logarithm_condition(turn):.3g}")
+----
+
+Output:
+
+----
+[0.1974 0.4636] [0.0987 0.2318]
+[-0.2602  0.      0.5205  0.    ]
+1.0 1.19
+3.0 7.09
+3.14 628
+----
+
+=== Curvature and derivatives on a surface
+
+[source,python]
+----
+import numpy as np
+from nuga.algebra import GeometricAlgebra
+from nuga.calculus import VectorManifold, cos, sin
+
+ga = GeometricAlgebra.euclidean(3)
+e1, e2, e3 = ga.vectors(np.eye(3))
+
+torus = VectorManifold.from_parametrization(
+    lambda u, v: (2 + 0.5 * cos(v)) * (cos(u) * e1 + sin(u) * e2) + 0.5 * sin(v) * e3, 2)
+p = torus.at(0.3, 1.0)
+print(p.principal_curvatures().values.round(4))
+print(round(p.sectional_curvature(*p.tangent_vectors), 4), round(np.cos(1.0) / (0.5 * (2 + 0.5 * np.cos(1.0))), 4))
+
+# The same surface from an equation, and the derivatives of a field on it.
+surface = VectorManifold.from_equations(lambda x: ((x[0] ** 2 + x[1] ** 2).sqrt() - 2) ** 2 + x[2] ** 2)
+q = surface.at(p.position)
+print(round(p.laplacian(lambda x: x[0] * x[2]), 6), round(q.laplacian(lambda x: x[0] * x[2]), 6))
+print(q.divergence(lambda x: x[0] * e2 - x[1] * e1).drop_small_terms())       # a rotation about the axis
+----
+
+Output:
+
+----
+[-0.238 -2.   ]
+0.476 0.476
+-5.438952 -5.438952
+Multivector(0)
+----
+
+=== Following a body with known points
+
+The first attitude is wrong by 66 degrees. The iterated update finds the right one with the first measurement, and the outlier test ignores the wrong measurement at step 3.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import Covariance, Gaussian, MotorFilter, MotorStates
+from nuga.geometry import PGaGeometricSpace
+
+poses = MotorStates(PGaGeometricSpace.create(3))
+landmarks = np.array([[4.0, 0, 0], [0, 5, 0], [0, 0, 3], [-3, 2, 1]])
+velocity = poses.change_of([0.5, 0, 0], [0, 0, 0.3])   # forward, and a turn
+noise = poses.covariance_of(0.02, 0.02)                # of each step
+
+rng = np.random.default_rng(1)
+start = poses.exp(np.zeros(6))
+f = MotorFilter(Gaussian(poses, start, poses.covariance_of(1.0, 0.7)))
+true = poses.move(start, np.array([0.8, -1.0, 0.5, 0.9, -0.6, 0.4]))
+
+path = []
+for k in range(5):
+    if k:
+        error = noise.root @ rng.normal(size=6)
+        true = poses.move(true.compose(poses.exp(velocity)), error)
+        f.predict_velocity(velocity, 1.0, noise)
+    r, t, _ = poses.decode(true)
+    seen = (landmarks - t) @ r + 0.1 * rng.normal(size=(4, 3))  # what the body sees
+    if k == 3:
+        seen[0] += 2.0  # a wrong measurement
+    result = f.update(f.measurements.points(landmarks, seen, 0.01), gate=0.999)
+    path.append(true)
+    position = poses.decode(f.mean)[1]
+    print(k, result.is_accepted, round(f.estimate.distance(true), 2), position.round(2))
+
+# The distance is in standard deviations. The smoother also uses the later measurements.
+smooth = f.smooth()
+for x in (0, 3):
+    error = poses.decode(smooth[x].mean)[1] - poses.decode(path[x])[1]
+    print(x, error.round(3), smooth[x].covariance.deviations[:3].round(3))
+----
+
+Output:
+
+----
+0 True 1.76 [ 1.17 -0.57 -0.03]
+1 True 3.15 [ 1.36 -0.09 -0.08]
+2 True 1.84 [ 1.42  0.41 -0.08]
+3 False 1.33 [1.38 0.9  0.01]
+4 True 1.85 [1.22 1.33 0.2 ]
+0 [-0.018  0.016  0.004] [0.038 0.032 0.04 ]
+3 [-0.021 -0.014  0.022] [0.033 0.033 0.035]
+----
+
+=== An inertial sensor with unknown errors
+
+The filter finds the errors of the angular velocity and the vertical error of the acceleration. A constant error of the horizontal acceleration has the same effect as a small tilt while the body does not turn, so these two errors keep a large deviation.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import Covariance, InertialFilter
+
+start = Covariance.from_deviations(np.repeat([0.05, 0.1, 0.1], 3))  # angle, v, x
+biases = Covariance.from_deviations(np.repeat([0.05, 0.2], 3))
+f = InertialFilter.create(np.eye(3), [0, 0, 0], [0, 0, 0], start,
+                          bias_covariance=biases)
+mark = f.add_landmark([3.0, 1.0, 0.0], 0.01)      # its place in the world is unknown
+
+# The body rests, but its sensors have constant errors.
+gyro = np.array([0.02, -0.01, 0.03])
+accelerometer = np.array([0.1, 0.0, 9.80665 - 0.05])
+for second in range(20):
+    for _ in range(10):
+        f.predict_inertial(gyro, accelerometer, 0.1, np.repeat([1e-7, 1e-5], 3))
+    f.update(f.measurements.position([0, 0, 0], 1e-4))
+    f.update(f.measurements.landmarks([mark], [[3.0, 1.0, 0.0]], 1e-4))
+
+print(f.biases.round(3), f.velocity.round(3))
+print(f.covariance.deviations[-6:].round(3))     # the deviations of the biases
+----
+
+Output:
+
+----
+[ 0.02  -0.01   0.03   0.014 -0.002 -0.05 ] [ 0. -0.  0.]
+[0.    0.    0.    0.185 0.181 0.002]
+----
+
+=== Wrong markers
+
+In each step, each of five markers can be wrong with a probability of 10%. The filter with Student's t distribution gives such a marker a weight of almost zero.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import Gaussian, HuberLoss, MotorFilter, MotorStates, StudentTLoss
+from nuga.geometry import PGaGeometricSpace
+
+poses = MotorStates(PGaGeometricSpace.create(3))
+marks = np.array([[4.0, 0, 0], [0, 5, 0], [0, 0, 3], [-3, 2, 1], [2, -3, 1]])
+velocity, noise = poses.change_of([0.5, 0, 0], [0, 0, 0.3]), poses.covariance_of(0.02, 0.02)
+start = Gaussian(poses, poses.exp(np.zeros(6)), poses.covariance_of(1.0, 0.3))
+filters = {"normal": MotorFilter(start), "Huber": MotorFilter(start, loss=HuberLoss()),
+           "Student t": MotorFilter(start, loss=StudentTLoss())}
+
+rng = np.random.default_rng(3)
+true, errors = poses.move(start.mean, 0.3 * rng.normal(size=6)), {n: [] for n in filters}
+for k in range(60):
+    if k:
+        true = poses.move(true.compose(poses.exp(velocity)), noise.root @ rng.normal(size=6))
+    r, t, _ = poses.decode(true)
+    seen = (marks - t) @ r + 0.05 * rng.normal(size=(5, 3))
+    wrong = rng.random(5) < 0.1
+    seen[wrong] += 2.0 * rng.normal(size=(wrong.sum(), 3))
+    for name, f in filters.items():
+        if k:
+            f.predict_velocity(velocity, 1.0, noise)
+        result = f.update(f.measurements.points(marks, seen, 0.05 ** 2))
+        errors[name].append(poses.decode(f.mean)[1] - t)
+    if wrong.any() and k < 12:
+        print("sample", k, "wrong", wrong.astype(int), "weights", result.weights.round(2))
+for name, e in errors.items():
+    print(f"{name:10}error of the position {np.sqrt(np.mean(np.sum(np.square(e), 1))):.3f}")
+----
+
+Output:
+
+----
+sample 2 wrong [1 0 0 0 0] weights [0.   1.7  1.1  0.99 1.55]
+sample 5 wrong [0 0 1 0 0] weights [1.3  0.68 0.   1.73 1.  ]
+sample 11 wrong [0 1 0 0 0] weights [1.25 0.   1.27 1.34 1.67]
+normal    error of the position 0.323
+Huber     error of the position 0.041
+Student t error of the position 0.037
+----
+
+=== Learning the noise
+
+The noise of the steps and of the measurements is unknown. The filter finds both while it runs, and `fit_noise` finds the values with the largest likelihood.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import Covariance, LinearKalmanFilter, NoiseEstimate, fit_noise
+
+# A position with random accelerations. The errors of its two sensors belong together.
+time, rng = 0.1, np.random.default_rng(5)
+f, g = np.array([[1, time], [0, 1]]), np.array([[time ** 2 / 2], [time]])
+h, true_noise = np.array([[1.0, 0], [1, 0]]), np.array([[0.04, 0.02], [0.02, 0.09]])
+x, data = np.zeros(2), []
+for _ in range(1000):
+    x = f @ x + g[:, 0] * 0.5 * rng.normal()
+    data.append(h @ x + rng.multivariate_normal([0, 0], true_noise))
+
+def run():
+    track = LinearKalmanFilter([0, 0], Covariance.unknown_in(2))
+    for z in data:
+        track.predict(f, q, noise_matrix=g)
+        track.update(z, h, r)
+    return track
+
+# The estimates learn from each measurement. The true variance of the acceleration is 0.25.
+q, r = NoiseEstimate(1.0), NoiseEstimate([1.0, 1.0])
+run()
+print("running", q.matrix.round(3), r.matrix.round(3).tolist())
+
+# With all data at once, the likelihood has its largest value.
+q, r = NoiseEstimate(1.0), NoiseEstimate([1.0, 1.0])
+fit = fit_noise(run, [q, r])
+print("fitted ", q.matrix.round(3), r.matrix.round(3).tolist(), fit.is_converged)
+print("deviations", q.variance_deviations.round(3), r.variance_deviations.round(3))
+----
+
+Output:
+
+----
+running [[0.361]] [[0.039, 0.021], [0.021, 0.093]]
+fitted  [[0.326]] [[0.039, 0.022], [0.022, 0.092]] True
+deviations [0.068] [0.002 0.004]
+----
+
+=== A linear filter, its steady state and a symmetric system
+
+The unknown velocity has an infinite deviation until the second measurement. The velocity alone never shows the position. The symmetric filter splits the ring into five small filters.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import (Covariance, FilterStep, LinearKalmanFilter,
+                            SymmetricKalmanFilter, covariance_blade, covariance_distance,
+                            covariance_of_blade, observability)
+from nuga.symmetry.groups import FiniteMatrixGroup, cyclic_shift_matrix
+
+# A position and a velocity. Nothing is known at the start.
+f, h = np.array([[1.0, 0.1], [0, 1]]), np.array([[1.0, 0]])      # h measures the position
+q = Covariance([[0.0], [0.05]])
+track = LinearKalmanFilter([0, 0], Covariance.unknown_in(2))
+for z in (1.02, 1.09, 1.23):
+    track.update([z], h, 0.01)
+    print(track.mean.round(3), track.covariance.deviations.round(3))
+    track.predict(f, q)
+
+step = FilterStep(f, q, h, 0.01)
+steady = step.steady_state()
+print(steady.gain.ravel().round(4), steady.is_stable)
+later = covariance_of_blade(step.apply(covariance_blade(track.covariance), 20))
+print(round(covariance_distance(steady.prediction, track.covariance), 2),
+      round(covariance_distance(steady.prediction, later), 2))
+print(observability(f, [[0, 1.0]]).missing.basis_matrix.ravel())  # hidden direction
+
+# A ring of 8 coupled channels that all have a position and a velocity.
+shift = cyclic_shift_matrix(8)
+ring = np.kron(np.eye(8), f) + np.kron(shift + shift.T, [[0, 0], [0.02, 0]])
+group = FiniteMatrixGroup("ring", [np.kron(shift, np.eye(2))])
+filters = SymmetricKalmanFilter(group, np.zeros(16), 1.0)
+filters.update(np.arange(8.0), np.kron(np.eye(8), h), 0.01)
+filters.predict(ring, 0.001)
+print([small.dimension for small in filters.filters], filters.mean[:4].round(3))
+----
+
+Output:
+
+----
+[1.02 0.  ] [0.1 inf]
+[1.09 0.7 ] [0.1   1.415]
+[1.218 1.05 ] [0.091 0.709]
+[0.2716 0.4267] True
+3.49 0.0
+[-1.  0.]
+[4, 4, 2, 4, 2] [0.    0.158 0.99  0.04 ]
+----
+
+=== A circle and a turning plane
+
+The filter of the circle knows that its points cover only a part of the circle, so the centre is less certain in one direction.
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace
+from nuga.filtering import (Covariance, Gaussian, MotorStates, Round, RoundFilter,
+                            RoundStates, SubspaceMotionFilter, SubspaceMotionStates)
+from nuga.geometry import CanonicalCGaGeometricSpace
+
+# A circle from noisy points, and then its image under an uncertain motion.
+cga, rng = CanonicalCGaGeometricSpace.create(3), np.random.default_rng(2)
+circles = RoundStates(cga, 2)
+first = Round([0.5, 0, 0], circles.space.subspace(np.eye(3)[:, :2]), 1.5)
+f = RoundFilter(Gaussian(circles, first, circles.covariance_of(1.0, 0.5, 0.3)))
+a = np.linspace(0, 2, 12)  # points on a third of the circle
+points = np.column_stack([2 * np.cos(a), 2 * np.sin(a), 0 * a])
+points += 0.02 * rng.normal(size=(12, 3))
+f.update(f.measurements.points(points, 0.02 ** 2))
+print(f.mean.center.round(3), round(f.mean.radius, 3), f.covariance.deviations.round(3))
+motions = MotorStates(cga)
+up = motions.encode(np.eye(3), [0, 0, 1])
+shift = Gaussian(motions, up, motions.covariance_of(0.05, 0))
+f.predict_motion(shift)
+print(f.mean.center.round(3), f.covariance.deviations[:3].round(3))
+
+# A plane in four dimensions that turns by 0.1 in each step. The velocity is unknown.
+space = EuclideanQuadraticSpace.euclidean(4)
+planes = SubspaceMotionStates(space, 2)
+plane = space.subspace(np.eye(4)[:, :2])
+turn = space.bivector([[0, 0, 0.1, 0], [0, 0, 0, 0], [-0.1, 0, 0, 0], [0, 0, 0, 0]])
+start = Covariance.from_deviations(np.repeat([0.1, 0.2], 4))
+g = SubspaceMotionFilter(Gaussian(planes, (plane, turn * 0.0), start))
+for k in range(8):
+    if k:
+        g.predict_motion(1.0)
+    true = (turn * float(k)).exp().map_subspace(plane)
+    data = rng.normal(size=(20, 2)) @ true.basis_matrix.T
+    data += 0.02 * rng.normal(size=(20, 4))
+    g.update(g.measurements.vectors(data, 0.02 ** 2))
+print(round(float(g.mean[0].get_geodesic_distance(true)), 4))
+print(g.mean[1].coefficients_matrix.round(3)[0])
+----
+
+Output:
+
+----
+[0.005 0.014 0.001] 1.982 [0.021 0.031 0.03  0.011 0.015 0.015]
+[0.005 0.014 1.001] [0.054 0.059 0.058]
+0.0009
+[ 0.  -0.   0.1  0. ]
+----
+
+=== A voltage sag with error bars
+
+Phase a falls to 40% for 0.1 s. The tracker follows the three sequences sample by sample. The smoother also uses the later samples.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import PolyphaseTracker, UncertainEllipse
+from nuga.symmetry import analytic_signal
+
+rng, rate = np.random.default_rng(2), 2000.0
+time = np.arange(800) / rate
+sag = (time >= 0.1) & (time < 0.2)                       # phase a falls to 40%
+size = np.where(sag[:, None], [0.4, 1.0, 1.0], 1.0)
+angle = 2 * np.pi * (50 * time[:, None] - np.arange(3) / 3)
+volts = size * np.cos(angle) + 0.05 * rng.normal(size=(800, 3))
+
+# The sequences 0 (zero), 1 (negative) and 2 (positive) at 50 Hz.
+tracker = PolyphaseTracker(rate, 50.0, noise=0.05**2, amplitude_noise=1.0)
+live = tracker.track(volts)
+later = tracker.smooth()
+for t in (0.09, 0.15, 0.25):
+    e = live[round(t * rate)]
+    print(t, e.amplitudes.round(2), "deviation", e.amplitude_deviations[2].round(3))
+
+# The errors of all amplitudes, compared with an analytic signal.
+true = np.where(sag[:, None], [0.2, 0.2, 0.8], [0.0, 0.0, 1.0])
+turns = np.exp(2j * np.pi * np.outer(np.arange(3), np.arange(3)) / 3)
+classic = np.abs(analytic_signal(volts) @ turns.conj()) / 3
+for name, a in (("analytic signal", classic),
+                ("tracker", np.array([e.amplitudes for e in live])),
+                ("smoother", np.array([e.amplitudes for e in later]))):
+    print(f"{name:16}{np.sqrt(np.mean((a - true)[100:700] ** 2)):.3f}")
+
+# The ellipse of the three voltages during the sag.
+ellipse = UncertainEllipse(*later[300].phase_phasors())
+print("semi-axes", round(ellipse.semi_major, 3), round(ellipse.semi_minor, 3),
+      "+-", ellipse.semi_axis_deviations.round(3))
+print("normal", ellipse.normal.round(2), "tilt +-", ellipse.tilt_deviations[1].round(3))
+----
+
+Output:
+
+----
+0.09 [0.01 0.01 0.99] deviation 0.045
+0.15 [0.17 0.23 0.82] deviation 0.045
+0.25 [0.02 0.02 0.98] deviation 0.045
+analytic signal 0.036
+tracker         0.026
+smoother        0.018
+semi-axes 1.248 0.805 +- [0.071 0.031]
+normal [0.86 0.37 0.35] tilt +- 0.038
+----
+
+=== Modes of dual three-phase windings and of equal devices
+
+The first part shows the modes of a group. The second part computes a steady filter for four devices that can change places, and the covariance of their noise from only ten samples.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import (estimate_symmetric_covariance, symmetric_steady_state,
+                            symmetry_test)
+from nuga.symmetry import ModeDecomposition, dual_three_phase, phase_permutations
+
+# Two three-phase windings: the modes are three planes of complex type.
+modes = ModeDecomposition(dual_three_phase())
+for m in modes.modes:
+    print(m.type.name, "dimension", m.irrep_dimension, "copies", m.multiplicity)
+
+# The defect tells whether a matrix has the symmetry.
+rng = np.random.default_rng(3)
+symmetric = modes.group.average(rng.normal(size=(6, 6)))
+print("defect", f"{modes.defect(symmetric):.0e}", round(modes.defect(np.diag(range(6))), 2))
+
+# Four equal devices that influence each other: one filter for the mean, one for the rest.
+devices = phase_permutations(4)
+f = 0.9 * np.eye(4) + 0.02 * np.ones((4, 4))
+steady = symmetric_steady_state(devices, f, 0.01 * np.eye(4), np.eye(4),
+                                0.04 * np.eye(4))
+print("gain", steady.gain[0].round(4))
+for s in steady.modes:
+    print("mode of dimension", s.mode.irrep_dimension, "closed loop", s.closed_loop.real.round(4))
+
+# The covariance of the noise from ten samples, without and with the symmetry.
+truth = 0.04 * (np.eye(4) + 0.5)
+x = rng.normal(size=(10, 4)) @ np.linalg.cholesky(truth).T
+for name, c in (("plain", np.cov(x.T)),
+                ("symmetric", estimate_symmetric_covariance(x, devices).matrix)):
+    print(name, round(np.linalg.norm(c - truth) / np.linalg.norm(truth), 2))
+print("p-value", round(symmetry_test(x, devices, simulations=2000, random=rng).p_value, 2))
+----
+
+Output:
+
+----
+COMPLEX dimension 2 copies 1
+COMPLEX dimension 2 copies 1
+COMPLEX dimension 2 copies 1
+defect 2e-15 0.5
+gain [0.3554 0.0086 0.0086 0.0086]
+mode of dimension 1 closed loop [[0.6064]]
+mode of dimension 3 closed loop [[0.5879]]
+plain 0.76
+symmetric 0.2
+p-value 0.21
+----
+
+=== Passivity and the margin of a loop
+
+The eigenvalues of the loop are far from the boundary, but a perturbation of the size 0.05 makes it unstable.
+
+[source,python]
+----
+import numpy as np
+from nuga.symmetry import StabilityMargin, StateSpaceModel
+from nuga.symmetry.groups import cyclic_channel_shift
+
+# A loop whose eigenvalues are at -1. A small unbalance makes it unstable.
+a = np.array([[-1.0, 20.0], [0.0, -1.0]])
+margin = StabilityMargin(a)
+print("eigenvalues", round(margin.eigenvalue_margin, 3), "margin", round(margin.margin, 4))
+worst = margin.smallest_perturbation()
+print("size", np.linalg.norm(worst, 2).round(4), "largest real part",
+      f"{np.max(np.linalg.eigvals(a + worst).real):.0e}")
+
+# Three coupled lines with R = 0.1, L = 1 and mutual inductance 0.3, seen as admittances.
+inductance = 0.7 * np.eye(3) + 0.3 * np.ones((3, 3))
+inverse = np.linalg.inv(inductance)
+lines = StateSpaceModel(-0.1 * inverse, inverse, np.eye(3), np.zeros((3, 3)))
+print("lines", lines.passivity(cyclic_channel_shift(3)).is_passive)
+
+# A controller with a delay is not passive.
+# The frequency shows where it gives back energy.
+delay = StateSpaceModel([[0.0, 0.0], [1.0, 0.0]], [[1.0], [0.0]], [[0.0, 1.0]], [[0.9]],
+                        is_discrete=True)
+worst = delay.passivity().worst
+print("controller", worst.is_passive, round(worst.margin, 4), round(worst.frequency, 4))
+----
+
+Output:
+
+----
+eigenvalues 1.0 margin 0.0499
+size 0.0499 largest real part 3e-16
+lines True
+controller False -0.1 -1.5708
+----
+
+=== A salient machine in the dq frame
+
+The filter has a constant gain in the frame, and the measurements come from the fixed frame.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import Covariance, RotatingFrameFilter, frame_rotation, mirror_parts
+
+# The current of a salient machine. Its matrices are constant in the dq frame,
+# which turns by 0.1 in each step.
+turn = frame_rotation(0.1)
+f = np.array([[0.95, 0.08], [-0.12, 0.97]])
+noise = Covariance(np.diag([0.02, 0.05]))
+k = RotatingFrameFilter([0, 0], 1.0, f, noise, np.eye(2), 0.01, turn, turn,
+                        uses_steady_gain=True)
+rng = np.random.default_rng(4)
+x = np.zeros(2)
+for step in range(200):
+    if step:
+        x = f @ x + [0.05, 0.1] + noise.root @ rng.normal(size=2)
+        k.predict([0.05, 0.1])                         # the voltage in the frame
+    k.update(k.frame @ x + 0.1 * rng.normal(size=2))  # measured in the fixed frame
+print("dq", k.frame_estimate.mean.round(2), "true", x.round(2),
+      "deviations", k.frame_estimate.covariance.deviations.round(3))
+linear, mirror = mirror_parts(k.steady_state().prediction)
+print("complex-linear part", linear[0].round(5), "mirror part", mirror[0].round(5))
+----
+
+Output:
+
+----
+dq [0.87 0.13] true [0.89 0.1 ] deviations [0.039 0.061]
+complex-linear part [0.00394 0.     ] mirror part [-0.00209  0.00022]
+----
+
 === Conformal blades in the null basis
 
 [source,python]
@@ -5882,6 +7980,10 @@ Inner products and Gram matrices use one fixed summation order (four interleaved
 |OPNS, IPNS |Outer and inner product null space: the two encodings of a CGA blade.
 |Attitude, normal |The Euclidean direction blade of a CGA element, and its dual.
 |Multivector |A sum of terms coefficient × basis blade of any grades (`nuga.algebra`).
+|Mode |All copies of one smallest invariant piece of a symmetry group (`nuga.symmetry`).
+|Gaussian |An uncertain object: a mean and the covariance of its small changes (`nuga.filtering`).
+|Jet |A multivector with its derivatives along a direction, `MultivectorJet` (`nuga.calculus`).
+|Rate, tangent |The derivative of a blade or similitude in factored form; a tangent is an object with its rate (`nuga.calculus.spaces`).
 |Operator class |All real-linear operators that commute with a symmetry group (`nuga.symmetry`).
 |Motor |A proper rigid motion (a PGA or CGA similitude in the identity component).
 |===

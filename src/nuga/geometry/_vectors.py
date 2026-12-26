@@ -14,11 +14,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..kernels.utils import real_array
 from ..linalg.quaternions import Quaternion
 
 
 def vec(v, n: int | None = None) -> np.ndarray:
-    x = np.asarray(v, dtype=np.float64).reshape(-1)
+    x = real_array(v).reshape(-1)
     if n is not None and x.shape[0] != n:
         raise ValueError(f"expected a {n}-vector, got {x.shape[0]} entries")
     return x

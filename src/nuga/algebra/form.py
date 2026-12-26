@@ -12,6 +12,8 @@ from typing import NamedTuple, Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ..kernels.utils import real_array
+
 FloatArray = NDArray[np.float64]
 
 
@@ -66,7 +68,7 @@ class QuadraticForm:
     __slots__ = ("_metric", "_tolerances", "_signature", "_is_diagonal")
 
     def __init__(self, metric: ArrayLike, tolerances: Tolerances | None = None) -> None:
-        m = np.array(metric, dtype=np.float64)
+        m = real_array(metric, copy=True)
         if m.ndim != 2 or m.shape[0] != m.shape[1]:
             raise ValueError(f"metric must be a square matrix, got shape {m.shape}")
         n = m.shape[0]
@@ -93,7 +95,7 @@ class QuadraticForm:
     @classmethod
     def from_diagonal(cls, diagonal: Sequence[float], tolerances: Tolerances | None = None) -> "QuadraticForm":
         """A space with metric ``diag(diagonal)``."""
-        return cls(np.diag(np.asarray(diagonal, dtype=np.float64)), tolerances)
+        return cls(np.diag(real_array(diagonal)), tolerances)
 
     @classmethod
     def from_signature(cls, p: int, q: int = 0, r: int = 0) -> "QuadraticForm":
@@ -270,13 +272,13 @@ class QuadraticForm:
         return Signature(int(np.sum(eig > cut)), int(np.sum(eig < -cut)), int(np.sum(np.abs(eig) <= cut)))
 
     def _vec(self, v: ArrayLike) -> FloatArray:
-        x = np.asarray(v, dtype=np.float64)
+        x = real_array(v)
         if x.shape != (self.dimension,):
             raise ValueError(f"expected a vector of length {self.dimension}, got shape {x.shape}")
         return x
 
     def _columns(self, b: ArrayLike) -> FloatArray:
-        x = np.asarray(b, dtype=np.float64)
+        x = real_array(b)
         if x.ndim == 1:
             x = x[:, None]
         if x.ndim != 2 or x.shape[0] != self.dimension:

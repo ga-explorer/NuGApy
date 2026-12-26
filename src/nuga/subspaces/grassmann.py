@@ -666,6 +666,8 @@ class GrassmannSubspace:
         return self.negative()
 
     def __add__(self, other):
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         if isinstance(other, GrassmannSubspace):
             return self.add_subspace(other)
         if isinstance(other, (int, float, np.floating, np.integer)):
@@ -675,6 +677,8 @@ class GrassmannSubspace:
     __radd__ = __add__
 
     def __sub__(self, other):
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         if isinstance(other, GrassmannSubspace):
             return self.subtract_subspace(other)
         if isinstance(other, (int, float, np.floating, np.integer)):
@@ -697,6 +701,8 @@ class GrassmannSubspace:
         return self.divide(float(scalar))
 
     def __xor__(self, other):
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         return self.ga_op(other)
 
     def __invert__(self):

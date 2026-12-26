@@ -130,10 +130,14 @@ class GrassmannBivector:
     # ---------------------------------------------------------------- operators
 
     def __add__(self, other: "GrassmannBivector") -> "GrassmannBivector":
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         self._same(other)
         return self._copy_of(self._c + other._c)
 
     def __sub__(self, other: "GrassmannBivector") -> "GrassmannBivector":
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         self._same(other)
         return self._copy_of(self._c - other._c)
 

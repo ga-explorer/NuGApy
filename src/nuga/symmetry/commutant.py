@@ -137,8 +137,12 @@ def cyclic_with_quarter_turn_decomposition(n: int) -> Sequence[IsotypicComponent
 
 
 def cyclic_with_quarter_turn_and_conjugation_decomposition(n: int) -> Sequence[IsotypicComponent]:
-    """ℤₙ × U(1)_J × ⟨K⟩: n inequivalent real-type blocks."""
-    return [IsotypicComponent(f"sequence block {k}", IrreducibleType.REAL, 2, 1) for k in range(n)]
+    """ℤₙ × U(1)_J × ⟨K⟩, whose class is the real circulants. K maps the sequence k to n − k, so these two form one block of
+    complex type. The zero sequence and, for even n, the alternating sequence are of real type."""
+    parts = [IsotypicComponent("zero sequence", IrreducibleType.REAL, 2, 1)]
+    if n % 2 == 0:
+        parts.append(IsotypicComponent("alternating sequence", IrreducibleType.REAL, 2, 1))
+    return parts + [IsotypicComponent(f"sequence pair ({k}, {n - k})", IrreducibleType.COMPLEX, 4, 1) for k in range(1, (n - 1) // 2 + 1)]
 
 
 def special_orthogonal_decomposition(n: int) -> Sequence[IsotypicComponent]:

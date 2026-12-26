@@ -18,7 +18,7 @@ Companion document: The NuGApy API Guide (system design and API reference).
 
 [abstract]
 .Abstract
-This document is the mathematical reference of NuGApy, a Python numerical library (imported as `nuga`) for computing with real quadratic spaces of arbitrary signature. A quadratic space of dimension stem:[n] is stem:[R^n] equipped with a symmetric, possibly singular metric matrix stem:[M]; the library realises Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, and Witt-layout metrics as special cases. The paper develops the underlying theory in full: the classification of metrics by Sylvester's law of inertia and the Witt reduction; the isometry group stem:[O(M)], its Lie algebra stem:[o(M)] of metric-skew generators, and the exponential image; blades as weighted subspace representatives, with their geometric algebra products, involutions, and duality; bivectors as skew coefficient matrices forming the Lie algebra of the isometry group; and similitudes as scaled versors, i.e. products of reflections. It then states every algorithm the library implements, with its numerical tolerances and its leading computational cost: real Schur spectral analysis with eigenvalue clustering, factorisation of isometries into reflections, closed-form and generic plane exponentials, logarithms of isometries with a degenerate radical, the exp-image test for indefinite metrics, determinant-scaled Newton iteration for optimal frame maps, metric Gram–Schmidt orthogonalisation, and the Sylvester and Witt coordinate reductions that turn each metric-specific computation into a conjugation of a canonical one. Compensated and error-free kernels are treated as first-class numerical objects. A final part builds Euclidean geometry on top of the quadratic spaces: projective geometric algebra (PGA) over the Galilean metric, conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces; it gives the encodings of points, flats, rounds, and tangents, their classification and decoding, and the versors of the conformal group. The last part covers full multivectors in any metric, symmetry classes of operators on vector-valued signals, and quaternions and dual quaternions. The companion NuGApy stem:[API] Guide documents the software system and its public classes.
+This document is the mathematical reference of NuGApy, a Python numerical library (imported as `nuga`) for computing with real quadratic spaces of arbitrary signature. A quadratic space of dimension stem:[n] is stem:[R^n] equipped with a symmetric, possibly singular metric matrix stem:[M]; the library realises Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, and Witt-layout metrics as special cases. The paper develops the underlying theory in full: the classification of metrics by Sylvester's law of inertia and the Witt reduction; the isometry group stem:[O(M)], its Lie algebra stem:[o(M)] of metric-skew generators, and the exponential image; blades as weighted subspace representatives, with their geometric algebra products, involutions, and duality; bivectors as skew coefficient matrices forming the Lie algebra of the isometry group; and similitudes as scaled versors, i.e. products of reflections. It then states every algorithm the library implements, with its numerical tolerances and its leading computational cost: real Schur spectral analysis with eigenvalue clustering, factorisation of isometries into reflections, closed-form and generic plane exponentials, logarithms of isometries with a degenerate radical, the exp-image test for indefinite metrics, determinant-scaled Newton iteration for optimal frame maps, metric Gram–Schmidt orthogonalisation, and the Sylvester and Witt coordinate reductions that turn each metric-specific computation into a conjugation of a canonical one. Compensated and error-free kernels are treated as first-class numerical objects. A final part builds Euclidean geometry on top of the quadratic spaces: projective geometric algebra (PGA) over the Galilean metric, conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces; it gives the encodings of points, flats, rounds, and tangents, their classification and decoding, and the versors of the conformal group. The last part covers full multivectors in any metric, symmetry classes of operators on vector-valued signals, and quaternions and dual quaternions. A chapter on geometric calculus gives exact derivative rules for all of these objects, for moving bodies, fits and curved surfaces, and a chapter on Kalman filters explains the estimation of uncertain objects. Another chapter treats systems and signals with a symmetry. The companion NuGApy stem:[API] Guide documents the software system and its public classes.
 
 == Introduction: scope and notation
 
@@ -28,7 +28,7 @@ Throughout, stem:[V=R^n] is a real vector space with a symmetric, possibly singu
 
 The numerical backend is NumPy and SciPy. Vectors and matrices are dense `float64` arrays; the decompositions are `numpy.linalg` (`eigh`, `svd`, `qr`, `det`) and `scipy.linalg` (`schur`, `expm`, `lu_factor`), with LAPACK's `trsen` for reordering a real Schur form. Project-internal kernels live in `nuga.kernels`: `kernels.linalg` re-implements the dense helpers the C# code took from its host library (real Schur form and reordering, skew-symmetric exponentials, pseudo-inverses, null spaces, Procrustes frame alignment, and Björck–Golub principal angles), `kernels.utils` holds the fixed-lane-order dot and Gram kernels, `kernels.accuracy` holds the error-free and compensated kernels, `kernels.reflections` holds the reflection factorisation, and `kernels.orthogonal` decomposes an orthogonal matrix into invariant planes with their angles and at most one reflection. Determinants are `kernels.determinants.DeterminantData` values: a mantissa with a separate power-of-two exponent, so products neither overflow nor lose digits. They still unpack as `(sign, log_abs, value)`. Angles are plain floats in radians, or `nuga.geometry.PolarAngle` in the geometry layer; 2D, 3D and 4D vectors are NumPy arrays; exact reference arithmetic in the validation code uses `fractions.Fraction`. Objects are immutable: every operation returns a new object.
 
-The material is organised as follows. <<sec-foundations>> develops the algebra of quadratic spaces: metric classification, isometry groups, metric-skew generators, bivectors, blades, reflections, rotations, exponentials, logarithms, frames, spectral theory, affine geometry, and the Sylvester and Witt reductions. <<sec-blades>> develops the blade layer: representation, geometric algebra products, involutions, duality, projections, principal angles, and interpolation on the Grassmannian. <<sec-bivectors>> develops the bivector layer: the Lie algebra structure, simple-blade tests, plane decomposition, and the six exponential methods, including the complete derivation of the plane exponential. <<sec-similitudes>> develops the similitude layer: versor algebra, the identity component and logarithm, the principal rotation angle, actions, and the compensated accuracy kernels. <<sec-algorithms>> states the shared numerical algorithms: spectral analysis, reflection factorisation, exponentials, the degenerate logarithm, the exp-image test, the Newton polar iteration, Gram–Schmidt, the metric decompositions, and the deterministic dot kernel. <<sec-complexity>> covers computational cost, memory, determinism, error behaviour, and random generation. <<sec-geometry>> builds Euclidean geometry on the quadratic spaces: projective geometric algebra, conformal geometric algebra in the canonical and Witt layouts, and affine subspaces. <<sec-multivectors>> covers full multivectors in a general metric, operators that commute with a symmetry group, and quaternions. <<sec-validation>> collects the invariant identities that serve as a test suite for the mathematics.
+The material is organised as follows. <<sec-foundations>> develops the algebra of quadratic spaces: metric classification, isometry groups, metric-skew generators, bivectors, blades, reflections, rotations, exponentials, logarithms, frames, spectral theory, affine geometry, and the Sylvester and Witt reductions. <<sec-blades>> develops the blade layer: representation, geometric algebra products, involutions, duality, projections, principal angles, and interpolation on the Grassmannian. <<sec-bivectors>> develops the bivector layer: the Lie algebra structure, simple-blade tests, plane decomposition, and the six exponential methods, including the complete derivation of the plane exponential. <<sec-similitudes>> develops the similitude layer: versor algebra, the identity component and logarithm, the principal rotation angle, actions, and the compensated accuracy kernels. <<sec-algorithms>> states the shared numerical algorithms: spectral analysis, reflection factorisation, exponentials, the degenerate logarithm, the exp-image test, the Newton polar iteration, Gram–Schmidt, the metric decompositions, and the deterministic dot kernel. <<sec-complexity>> covers computational cost, memory, determinism, error behaviour, and random generation. <<sec-geometry>> builds Euclidean geometry on the quadratic spaces: projective geometric algebra, conformal geometric algebra in the canonical and Witt layouts, and affine subspaces. <<sec-multivectors>> covers full multivectors in a general metric, operators that commute with a symmetry group, and quaternions. <<sec-calculus>> develops the derivatives of functions of multivectors, vectors, bivectors, blades, and similitudes. <<sec-filtering>> uses them for Kalman filters. <<sec-symmetric-systems>> shows what a symmetry does to filters, signals and stability. <<sec-validation>> collects the invariant identities that serve as a test suite for the mathematics.
 
 [[sec-foundations]]
 == Foundations of numerical quadratic spaces
@@ -1554,7 +1554,7 @@ Every conformal transformation is a similitude of the Minkowski space whose norm
 
 |Inversion in a sphere |stem:[\sigma(c,\rho^2)] |`spherical_inversion(c, rho_sq)`
 
-|Scaling by stem:[s] about stem:[c] |stem:[\sigma(c,1)] then stem:[\sigma(c,s)] (two concentric spheres) |`scaling(s)`, `scaling(c, s)`, `dilation(s, c)`
+|Scaling by stem:[s] about stem:[c] |stem:[\sigma(c,\varrho^2)] then stem:[\sigma(c,s\varrho^2)] with stem:[\varrho^2=1+c^2] (two concentric spheres) |`scaling(s)`, `scaling(c, s)`, `dilation(s, c)`
 
 |Transversion by stem:[v] |stem:[\hat v] and stem:[\hat v-\Vert v\Vert e_o] |`transversion(v)`
 
@@ -1569,7 +1569,7 @@ Because a similitude stores its normals, applying a versor to a blade uses the c
 
 === Canonical and Witt layouts
 
-The two CGA classes have the same 275 public members and the same algorithms: in the Python code the full implementation lives in the shared base class `_CGaGeometricSpaceCore`, of which both classes are subclasses, and `WittCGaGeometricSpace` overrides only what depends on coordinates: where the stem:[e_o] coefficient and the Euclidean coordinates sit, the column writers for points, spheres, and planes, the reflection-vector writers of the versors, the musical isomorphism, and the IPNS hypersphere and hyperplane decoders. The change of basis between the layouts is
+The two CGA classes have the same 277 public members and the same algorithms: in the Python code the full implementation lives in the shared base class `_CGaGeometricSpaceCore`, of which both classes are subclasses, and `WittCGaGeometricSpace` overrides only what depends on coordinates: where the stem:[e_o] coefficient and the Euclidean coordinates sit, the column writers for points, spheres, and planes, the reflection-vector writers of the versors, the musical isomorphism, and the IPNS hypersphere and hyperplane decoders. The change of basis between the layouts is
 
 [stem]
 ++++
@@ -1671,6 +1671,686 @@ So an operator of the class is given by one small matrix over stem:[\mathbb D_i]
 
 *Factored maps.* An orthogonal matrix of stem:[\mathbb R^n] is a product of rotations in at most stem:[n/2] orthogonal planes and at most one reflection, and also a product of at most stem:[n] reflections (Cartan–Dieudonné). Both factorisations come from the invariant planes of the matrix (`kernels.orthogonal`): each plane gives two reflections. The number of reflections is the rank of stem:[I-R], which is the smallest possible number.
 
+
+[[sec-calculus]]
+== Geometric calculus
+
+This section gives the derivative rules of the packages `nuga.calculus` and `nuga.estimation`. The first part covers functions of multivectors, and follows Hestenes and Sobczyk (chapter 2) and Hitzer. The second part covers the factored blades, bivectors and similitudes of the previous sections, for which no array of stem:[2^n] numbers is needed. The last part uses these rules for geodesics, moving objects of CGA and PGA, fits to measured data, and curved surfaces.
+
+All derivatives are exact up to rounding. There is no step size: each operation has its own rule, and the rules are applied together with the operation (forward-mode differentiation). The complex step and finite differences appear only in the validations.
+
+[[sec-multivector-derivative]]
+=== The multivector derivative
+
+Let stem:[F(X)] be a function of a multivector in the algebra of a non-degenerate metric. Its *differential* in the direction stem:[A] is
+
+[stem]
+++++
+\underline{F}(A)=A*\partial_X F(X)=\frac{d}{dt}F(X+tA)\Big|_{t=0}.
+++++
+
+The differential is linear in stem:[A], and it exists in every metric. Let stem:[a_J] be the basis blades of a frame, and stem:[a^J] the reciprocal blades with stem:[a^J*a_K=\delta^J_K], where stem:[X*Y=\langle XY\rangle] is the scalar product. The *multivector derivative* and the *adjoint* are
+
+[stem]
+++++
+\partial_X F(X)=\sum_J a^J\,(a_J*\partial_X)F(X),\qquad \overline{F}(B)=\sum_J a^J\,\langle \underline{F}(a_J)\,B\rangle,\qquad \overline{F}(B)*A=B*\underline{F}(A).
+++++
+
+They do not depend on the frame. If the variable has only some grades, the sum runs over the blades of these grades. For a vector variable stem:[x], the derivative splits into the divergence and the curl, stem:[\partial F=\partial\cdot F+\partial\wedge F], and stem:[\partial^2] is the Laplacian. Some values that serve as tests, in dimension stem:[n]:
+
+[stem]
+++++
+\partial_X X=2^n,\qquad \partial_X\langle XA\rangle=A,\qquad \partial_x\cdot x=n,\qquad \partial_x\,x^2=2x,\qquad \partial\wedge(\partial\varphi)=0.
+++++
+
+The reciprocal blades need the inverse of the metric. In a degenerate metric, such as that of projective geometric algebra, the derivative does not exist and an error is raised, unless the Euclidean pairing of the coefficients is requested. For a metric that is dense and nearly degenerate, the reciprocal vectors of the coordinate frame are nearly parallel, and their outer products lose digits. The sums then use the eigenvectors of the metric as the frame, for which this loss does not occur.
+
+*Simplicial derivative.* For a function stem:[L(a_1,\ldots,a_r)] of stem:[r] vectors, stem:[\partial_{(r)}L=\tfrac{1}{r!}\,\partial_{a_r}\wedge \cdots \wedge \partial_{a_1}L]. For the outermorphism of a linear map stem:[f], stem:[\partial_{(r)}\cdot(f(a_1)\wedge \cdots \wedge f(a_r))] is the coefficient stem:[r] of the characteristic polynomial.
+
+[[sec-jets]]
+=== Truncated polynomials
+
+A *jet* holds the value of a function and its scaled derivatives along a direction, stem:[X(t)=X_0+X_1\,t+\cdots+X_p\,t^p], where stem:[X_k] is the derivative of order stem:[k] divided by stem:[k!]. For every bilinear product, and for the inverse,
+
+[stem]
+++++
+(X\circ Y)_k=\sum_{i+j=k}X_i\circ Y_j,\qquad Y_k=-Y_0\sum_{i=1}^k X_i\,Y_{k-i}\quad\text{for } Y=X^{-1},\;Y_0=X_0^{-1}.
+++++
+
+The rule of the inverse needs one inverse only, also for high orders. The exponential is computed by scaling and squaring of the whole polynomial, so no assumption about stem:[X\,X_1=X_1\,X] is needed. A mixed derivative stem:[A_1*\partial\cdots A_r*\partial F] uses one nilpotent variable for each direction, stem:[t_i^2=0]. With several first-order variables, whose products are dropped, one evaluation gives the derivatives along many directions.
+
+[[sec-rates]]
+=== Rates of factored objects
+
+The derivative of a factored object is stored in factored form too.
+
+[cols="2,4,2"]
+|===
+|Object |Derivative |Parameters
+
+|Vector stem:[x] |A vector |stem:[n]
+|Bivector with coefficients stem:[C] |A skew matrix stem:[C'] |stem:[n(n-1)/2]
+|Blade stem:[A=w\,q_1\wedge \cdots \wedge q_k] |The relative rate stem:[\rho=w'/w] of the weight, and an stem:[n\times k] matrix stem:[N] with stem:[Q^TN=0] |stem:[k(n-k)+1]
+|Similitude stem:[S=s\,R] |The relative rate stem:[\sigma=s'/s] of the scale, and a skew matrix stem:[W] (the angular velocity) |stem:[n(n-1)/2+1]
+|===
+
+They stand for
+
+[stem]
+++++
+A'=\rho\,A+w\sum_{j=1}^k q_1\wedge \cdots \wedge n_j\wedge \cdots \wedge q_k,\qquad S'=(\sigma\,I+W\,M)\,S .
+++++
+
+stem:[N] is the horizontal tangent vector of the Grassmannian: a turn of the basis inside the subspace changes neither the span nor the weight, so it is left out. The metric matrix stem:[M] is not inverted in stem:[W\,M], so the similitudes of a degenerate metric need no special case. In that case stem:[W] is not unique, but stem:[W\,M] is.
+
+[[sec-blade-rates]]
+=== Derivative rules for blades
+
+*Blade from vectors.* Let stem:[A=c\;a_1\wedge \cdots \wedge a_k] with the columns stem:[a_j] in the matrix stem:[F], and let stem:[Q] be the stored basis. With stem:[X=F'\,(Q^TF)^{-1}],
+
+[stem]
+++++
+N=(I-QQ^T)\,X,\qquad \rho=\frac{c'}{c}+\operatorname{tr}(Q^TX).
+++++
+
+For nearly dependent vectors stem:[Q^TF] is nearly singular, and the weight stem:[w=c\det(Q^TF)] has a large relative error. The code therefore uses stem:[X=F'\,\operatorname{adj}(Q^TF)\,c/w] with the stored weight, which keeps stem:[w\,N] and stem:[w\,\rho] accurate. The outer product, images under linear maps, and all projections of blades reduce to this rule.
+
+*Scalar product.* With stem:[K=Q_A^TMQ_B], the scalar product of two blades of grade stem:[k] is stem:[\pm w_Aw_B\det K], and stem:[(\det K)'=\operatorname{tr}(\operatorname{adj}(K)\,K')]. The adjugate exists for a singular stem:[K] too, so the derivative is correct at stem:[A*B=0].
+
+*Contraction.* Let stem:[k_A\le k_B] and let stem:[K=Q_A^TMQ_B] have full row rank, with the pseudo-inverse stem:[K^+]. The basis of stem:[A\rfloor B] is stem:[Q=Q_BY], where the columns of stem:[Y] span the null space of stem:[K]. Then
+
+[stem]
+++++
+N=N_BY-Q_B\,K^+K'\,Y,\qquad \rho=\rho_A+\rho_B+\operatorname{tr}(K^+K').
+++++
+
+*Dual.* If stem:[V] is an orthonormal basis of the Euclidean complement of stem:[Q], its rate is stem:[-Q\,N^TV], and the weight keeps its relative rate. The metric dual applies this rule to the image stem:[M\,Q].
+
+*Projection.* Let stem:[U] be an orthonormal basis of the image stem:[M\,Q]. The projection of stem:[x] on a blade without null directions is stem:[P\,x=Q\,(U^TQ)^{-1}U^Tx]. With the coefficients stem:[c=(U^TQ)^{-1}U^Tx] and stem:[y=Q\,c],
+
+[stem]
+++++
+y'=N\,c+Q\,(U^TQ)^{-1}\bigl(N_U^T(x-y)+U^T(x'-N\,c)\bigr).
+++++
+
+The condition number of stem:[U^TQ] is smaller than that of the Gram matrix stem:[Q^TMQ]. For a blade with null directions the pseudo-inverse of the Gram matrix is used, and the derivative exists only along directions in which the number of null directions stays the same.
+
+*Join and meet.* With the orthogonal projections stem:[P_A] and stem:[P_B] on the spans, the join has the rate of the span of stem:[[Q_A\;Q_B]], and the meet is the complement of the join of the complements. Both exist only where the dimension of the result stays the same, and an error is raised otherwise.
+
+*Principal angles.* If stem:[u] and stem:[v] are the singular vectors of stem:[Q_A^TQ_B] for a single angle stem:[\theta], and stem:[a=Q_Au], stem:[b=Q_Bv], then stem:[\sin\theta\;\theta'=-(N_Au)^Tb-a^T(N_Bv)]. The code divides by the length of the rejection of stem:[a] from stem:[B] and not by stem:[\sin(\arccos)], which keeps small angles accurate. Equal angles have no derivative as single functions.
+
+[[sec-versor-rates]]
+=== Derivative rules for bivectors and similitudes
+
+*Exponential.* Let stem:[L=C\,M] be the generator of a bivector and stem:[R=\exp L]. The rate of stem:[R] along stem:[C'] is stem:[R'=W\,M\,R] with
+
+[stem]
+++++
+W=\int_0^1 e^{\tau L}\,C'\,e^{\tau L^T}\,d\tau=\sum_{k\ge0}\frac{T_k}{(k+1)!},\qquad T_0=C',\quad T_{k+1}=L\,T_k+T_kL^T .
+++++
+
+Every term is skew-symmetric. The series is applied to stem:[L/2^m] with norm at most stem:[1/2], followed by stem:[m] doublings stem:[W(2h)=W(h)+e^{hL}\,W(h)\,e^{hL^T}]. No inverse of stem:[M] and no eigenvectors are needed, so equal angles and null planes are no special cases.
+
+*Logarithm.* The steps are reversed: stem:[m] equations stem:[W(h)+e^{hL}\,W(h)\,e^{hL^T}=W(2h)] are solved in the Schur basis of stem:[L], and the series is inverted with the Bernoulli numbers. An equation is singular exactly when stem:[R] has the eigenvalue −1. At such a half turn the logarithm jumps, and an error is raised.
+
+*Reflections.* The reflection stem:[H(x)=I-f\,x\,m^T] with stem:[m=M\,x] and stem:[f=2/(x^Tm)] has the velocity stem:[W_x=f\,(x'x^T-x\,x'^T)]. For a product stem:[H(x)\,S] the velocities add as stem:[W=W_x+H\,W_S\,H^T]. Since stem:[m^TW_Sm=0] for a skew matrix,
+
+[stem]
+++++
+H\,W_S\,H^T=W_S+f\,(x\,a^T-a\,x^T),\qquad a=W_S\,m .
+++++
+
+No term has the factor stem:[f^2], which would lose digits for a normal that is nearly null. The normals are therefore processed from the last one to the first.
+
+*Composition and maps.* The remaining rules follow from the product rule:
+
+[stem]
+++++
+\begin{aligned}
+S_1S_2:&\quad \sigma=\sigma_1+\sigma_2,\quad W=W_1+R_1W_2R_1^T, &\qquad S^{-1}:&\quad -\sigma,\quad -R^{-1}\,W\,R^{-T},\\
+S\,x:&\quad (\sigma\,I+W\,M)\,S\,x+S\,x', &\qquad R\,C\,R^T:&\quad W\,M\,C_R+C_R\,(W\,M)^T+R\,C'R^T .
+\end{aligned}
+++++
+
+Here stem:[C_R=R\,C\,R^T]. A blade is mapped through its columns with the rule for blades from vectors.
+
+[[sec-calculus-fields]]
+=== Gradients, fields and second derivatives
+
+The *gradient* of a real function stem:[\varphi(x)] is the vector stem:[g] with stem:[\langle g,a\rangle_M=\underline{\varphi}(a)] for all stem:[a], so stem:[g=M^{-1}\nabla\varphi] in coordinates. The gradient with respect to a blade or a similitude is a rate, for the inner product stem:[\rho_1\rho_2+\operatorname{tr}(N_1^TN_2)] or stem:[\sigma_1\sigma_2+\tfrac12\operatorname{tr}(W_1^TW_2)]. For a vector field stem:[F] with the Jacobian matrix stem:[J], stem:[\partial\cdot F=\operatorname{tr}J] in every metric, and the curl is the bivector with the coefficients stem:[M^{-1}J^T-J\,M^{-1}].
+
+*Second derivatives.* For multivectors they are exact. For factored objects, the exact first derivative is evaluated along a curve: for a blade the geodesic of the Grassmannian in the direction stem:[N] with the weight stem:[w\,e^{\rho t}], and for a similitude stem:[S(t)=e^{\sigma t}\exp(tWM)\,S]. Then central differences with Richardson extrapolation give the derivative of the result, with an error estimate. About 10 digits are correct. The same extrapolation is available for functions that do not accept the types of the calculus, applied to their values.
+
+[[sec-geodesics]]
+=== Geodesics of subspaces
+
+The subspaces of dimension stem:[k] form the Grassmannian. For a positive definite metric it is a curved space with a distance, and its shortest paths are rotations of the blade. The direction of a path at the blade stem:[A] is a bivector that is *tangent* at stem:[A]: each of its planes has one vector in stem:[A] and one vector orthogonal to stem:[A]. In coordinates with stem:[M=I], let stem:[Q] be the orthonormal basis of stem:[A] and stem:[P=QQ^T]. A tangent bivector has the matrix
+
+[stem]
+++++
+W=H\,Q^T-Q\,H^T,\qquad Q^TH=0,\qquad \text{tangent part of any } C:\quad (I-P)\,C\,P+P\,C\,(I-P).
+++++
+
+*Exponential and logarithm.* The geodesic is stem:[A(t)=e^{tW}A\,e^{-tW}]. The logarithm is the tangent bivector stem:[W] that turns stem:[A] to a given blade stem:[B]. With the singular value decomposition stem:[Q_A^TQ_B=U\cos(\Theta)\,V^T],
+
+[stem]
+++++
+H=\bigl(Q_BV-Q_AU\cos\Theta\bigr)\,(\sin\Theta)^{-1}\,\Theta\;U^T .
+++++
+
+The diagonal of stem:[\Theta] has the principal angles, computed from both the sines and the cosines. The product of the reflections in both subspaces is stem:[e^{2W}=(2P_B-I)(2P_A-I)], which the validations use as an independent definition. At a right angle the shortest path is not unique, and an error is raised.
+
+*Derivative of the logarithm.* Move stem:[A] and stem:[B] with the rates stem:[N_A] and stem:[N_B]. The rotation with the velocity stem:[N_AQ^T-QN_A^T] accounts for the motion of stem:[A], and the logarithm turns with it. The rest of the motion of stem:[B] is turned back along the geodesic to stem:[A], which gives a matrix stem:[X]. The rate of stem:[H] solves the equation of Jacobi fields. In the singular vectors of stem:[H], with the angles stem:[\theta_i], the symmetric and the antisymmetric part of stem:[X] are multiplied separately:
+
+[stem]
+++++
+\frac{X_{ij}+X_{ji}}2\;\longrightarrow\;\cdot\,\frac{\theta_i-\theta_j}{\sin(\theta_i-\theta_j)},\qquad
+\frac{X_{ij}-X_{ji}}2\;\longrightarrow\;\cdot\,\frac{\theta_i+\theta_j}{\sin(\theta_i+\theta_j)},\qquad
+X_{lj}\;(l>k)\;\longrightarrow\;\cdot\,\frac{\theta_j}{\sin\theta_j}.
+++++
+
+No difference of angles is a divisor, so equal angles need no special case.
+
+*Transport and curvature.* Parallel transport along the geodesic is the rotation stem:[V\mapsto e^{W}V\,e^{-W}] of a tangent bivector. For two tangent bivectors with stem:[|X|^2=\tfrac12\operatorname{tr}(X^TX)] the sectional curvature is
+
+[stem]
+++++
+K(X,Y)=\frac{|XY-YX|^2}{|X|^2|Y|^2-(X\cdot Y)^2},\qquad 0\le K\le 2 .
+++++
+
+For lines stem:[K=1], as on a sphere of radius 1.
+
+[[sec-sensitivity]]
+=== Sensitivity of the exponential and the logarithm
+
+Let stem:[L_B(C')] be the derivative of stem:[\exp B] along stem:[C']. Its *adjoint* stem:[L_B^*] satisfies stem:[\langle Y,L_B(C')\rangle=\langle L_B^*(Y),C'\rangle] for the sum stem:[\langle\cdot,\cdot\rangle] of the products of the entries. From the integral for stem:[W] in <<sec-versor-rates>>,
+
+[stem]
+++++
+L_B^*(Y)=\int_0^1 e^{\tau L^T}\,\operatorname{skew}\bigl(Y\,(MR)^T\bigr)\,e^{\tau L}\,d\tau ,\qquad \operatorname{skew}(Z)=\tfrac12(Z-Z^T).
+++++
+
+This is the rule of the forward derivative with stem:[L^T] in place of stem:[L], so the same code computes it. The adjoint of the logarithm solves the same equations in reverse order.
+
+The relative condition number of the exponential is stem:[\kappa=\|L_B\|\,\|C\|\,/\,\|\exp B\|], in the Frobenius norm. The largest singular value stem:[\|L_B\|] comes from the power iteration with stem:[L_B^*L_B], which needs a few products and not the matrix with stem:[n(n-1)/2] columns. The estimate is a lower bound. The iteration stops when the value changes by less than stem:[10^{-4}] of its size.
+
+[[sec-geometry-rates]]
+=== Rates of geometric objects and moving bodies
+
+An element of CGA or PGA is an image of simple data: centre, attitude, radius, weight. The general rule for blades from vectors would give correct rates. However, the vectors that span an object far from the origin are nearly parallel, and in a test with a centre at the distance 100 this rule lost two more digits than the encoder itself. The library therefore describes every change of an object as a *velocity field* of the space,
+
+[stem]
+++++
+v(x)=a+\Omega\,x+\lambda\,x+2(x\cdot b)\,x-x^2\,b ,
+++++
+
+with a translation stem:[a], a rotation stem:[\Omega], a scaling stem:[\lambda] and a transversion stem:[b]. Each part belongs to one bivector of the model. The rate of the element is the image of the element under that bivector, applied to the orthonormal basis that the library stores.
+
+*Motors.* Let the motor stem:[V(t)] move the point stem:[X] to stem:[x=R\,X+c]. The velocity in the fixed frame is stem:[v(x)=a+\Omega\,x] with stem:[\Omega=R'R^T] and stem:[a=c'-\Omega\,c]. In the frame of the body it is stem:[\Omega_b=R^T\Omega R] and stem:[a_b=R^Tc']. In three dimensions stem:[\Omega\,x=\omega\times x], and the motion is a screw:
+
+[stem]
+++++
+\text{point of the axis nearest to the origin: } \frac{\omega\times a}{|\omega|^2},\qquad \text{pitch: } \frac{\omega\cdot a}{|\omega|^2}.
+++++
+
+PGA and both CGA models give the same velocities to rounding.
+
+[[sec-fits]]
+=== Fits with derivatives
+
+*Transformations.* The unknown is a versor stem:[S], and the residuals stem:[r(S)] are Euclidean numbers: coordinates of differences, distances from a plane, or differences of unit directions. The Levenberg-Marquardt method solves
+
+[stem]
+++++
+\bigl(J^TJ+\mu\,D\bigr)\,\delta=-J^Tr,\qquad S\;\leftarrow\;\exp(B(\delta))\,S,
+++++
+
+where stem:[B(\delta)] is a bivector of the chosen group, with one number for each degree of freedom, and stem:[D] is a positive diagonal matrix. The result of each step is a versor, so no correction is needed afterwards. The iteration stops when the matrix stem:[J] can explain only a very small part of the residuals.
+
+For pairs of points the best translation, rotation, rigid motion or similarity is known in closed form. With the weighted means stem:[\bar x,\bar y] and stem:[\sum_i w_i(y_i-\bar y)(x_i-\bar x)^T=U\Sigma V^T],
+
+[stem]
+++++
+R=U\,\operatorname{diag}(1,\ldots,1,\det(UV^T))\,V^T,\qquad s=\frac{\operatorname{tr}(R^TU\Sigma V^T)}{\sum_i w_i|x_i-\bar x|^2},\qquad c=\bar y-s\,R\,\bar x .
+++++
+
+It serves as the result, or as the start for other fits. A conformal map starts from the linear equations stem:[Y_i\wedge(T X_i)=0] for the matrix stem:[T] in null coordinates. A fit of points to planes has no such start, so it runs from several rotations of a fixed set and returns the best result. This makes a wrong local minimum rare but not impossible.
+
+*Subspaces and flats.* The best subspace of dimension stem:[k] for the rows of a matrix stem:[A] is spanned by the first stem:[k] right singular vectors stem:[V_1]. Let stem:[V_2] be the others. Then
+
+[stem]
+++++
+N=V_2\,Z,\qquad Z_{ij}=\frac{\bigl(V_2^T(A'^TA+A^TA')V_1\bigr)_{ij}}{\sigma_j^2-\sigma_{k+i}^2}.
+++++
+
+Only differences between a kept and a discarded singular value are divisors. Equal values inside one part cause no problem, although the single vectors have no derivative there. A flat is the same problem for the points minus their mean.
+
+*Rounds.* The best sphere minimises stem:[\sum_i w_i(|x_i-c|-\varrho)^2]. At the minimum the gradient stem:[g(c,\varrho;x)] is zero, so the rates follow from the implicit function theorem: stem:[(c',\varrho')=-(\partial g/\partial(c,\varrho))^{-1}\,(\partial g/\partial x)\,x'].
+
+[[sec-manifolds]]
+=== Curved surfaces
+
+This part follows Hestenes and Sobczyk, chapters 4 and 5. A surface of dimension stem:[m] is a set of vectors in a space with any metric. At each point the tangent vectors span the unit blade stem:[I], and stem:[P(a)=(a\rfloor I)\,I^{-1}] is the projection onto the tangent space. The tangent space must not be degenerate.
+
+*Two descriptions.* For a parametrisation stem:[x(u_1,\ldots,u_m)], the tangent vectors are stem:[x_i=\partial x/\partial u_i], and the second derivatives stem:[x_{ij}] split into a tangent and a normal part. For equations stem:[f_c(x)=\text{const}], the tangent vectors are orthogonal to the gradients stem:[n_c]. A curve in the surface keeps stem:[f_c] constant, and a second derivative along it gives the normal part. With stem:[g_{ij}=x_i\cdot x_j] and stem:[G_{cd}=n_c\cdot n_d],
+
+[stem]
+++++
+x_{ij}=\sum_k\Gamma^k_{ij}\,x_k+I\!I_{ij},\qquad I\!I_{ij}=-\sum_{c,d}(G^{-1})_{cd}\;\partial^2\!f_c(x_i,x_j)\;n_d .
+++++
+
+*Shape.* The *second fundamental form* stem:[I\!I(a,b)] is the normal part of the derivative along stem:[a] of a tangent field with the value stem:[b]. The *shape bivector* stem:[S(a)=I^{-1}\,(a\cdot\partial)I] is the angular velocity of the tangent space, and stem:[I\!I(a,b)=b\cdot S(a)]. For a normal vector stem:[N], the shape operator stem:[a\mapsto-P\bigl((a\cdot\partial)N\bigr)] has the inner products stem:[N\cdot I\!I(a,b)]. Its eigenvalues are the principal curvatures. The mean curvature vector is stem:[\tfrac1m\sum g^{ij}I\!I_{ij}]. For the outward normal of a sphere the principal curvatures are negative.
+
+*Curvature.* The equation of Gauss gives the inner curvature from the shape:
+
+[stem]
+++++
+K(a,b)=\frac{I\!I(a,a)\cdot I\!I(b,b)-I\!I(a,b)^2}{a^2b^2-(a\cdot b)^2},\qquad
+\operatorname{Ric}(a,b)=\sum_{i,j}g^{ij}\bigl(I\!I(a,b)\cdot I\!I_{ij}-I\!I(a,x_i)\cdot I\!I(b,x_j)\bigr).
+++++
+
+The scalar curvature is the trace of stem:[\operatorname{Ric}]. A sphere of radius stem:[r] has stem:[K=1/r^2], and the hyperboloid stem:[x^2=-1] in Minkowski space has stem:[K=-1].
+
+*Fields.* The vector derivative on the surface is stem:[\partial F=\sum_i x^i\,\partial_iF] with the reciprocal vectors stem:[x^i], and stem:[\nabla F=P(\partial F)] is the covariant derivative. It splits into the divergence stem:[\nabla\cdot F] and the curl stem:[\nabla\wedge F]. The Laplacian is
+
+[stem]
+++++
+\nabla\cdot\nabla F=P\sum_{i,j}g^{ij}\Bigl(\partial_i\bigl(P(\partial_jF)\bigr)-\sum_k\Gamma^k_{ij}\,\partial_kF\Bigr),
+++++
+
+where the derivative of stem:[P] follows from the shape. For a real function this is the Laplace-Beltrami operator. All derivatives come from jets with two nilpotent variables, so there is no step size.
+
+[[sec-calculus-accuracy]]
+=== Accuracy
+
+The errors are measured relative to stem:[\kappa\,\varepsilon], where stem:[\kappa] is the condition number of the derivative for small changes of the operands. For every operation, in Euclidean, Minkowski, degenerate, Witt and dense metrics, the 95th percentile of the error is at most stem:[10\,\kappa\,\varepsilon], also for nearly dependent vectors, nearly null vectors, nearly equal angles and scales from stem:[10^{-3}] to stem:[10^3]. The references are computed with 60 digits by a program that has no derivative rules. The C# library is checked in the same way with a reference in 128-bit arithmetic that does have such rules, and the two libraries agree to stem:[10^{-10}] on the same data.
+
+The rates of geometric objects, the geodesics, the adjoint derivatives, the fits and the curvatures are checked in the same way, with elementary formulas as references. In this check stem:[\kappa] also contains small changes of the numbers that the library stores between two operations. So it is large for an object far from the origin, because its conformal coordinates grow with the square of the distance.
+
+[[sec-filtering]]
+== Kalman Filters
+
+A Kalman filter keeps an estimate of a state and the covariance of its error. It changes both in steps of time and with each measurement. In this library the state can be a vector, a versor, a subspace with its velocity, a circle, or several of them together. This chapter explains how each part is a known operation of geometric algebra: the covariance belongs to a bivector, the update is a projection, a step in time is a composition of versors, and the covariance itself is a blade.
+
+[[sec-uncertain]]
+=== Uncertain objects
+
+*Changes.* Every state stem:[X] has coordinates stem:[\delta] for small changes. For a vector the new state is stem:[x+\delta]. For a versor it is
+
+[stem]
+++++
+X\,\exp\Bigl(\sum_k\delta_kG_k\Bigr)\quad\text{(body side)}\qquad\text{or}\qquad\exp\Bigl(\sum_k\delta_kG_k\Bigr)\,X\quad\text{(world side)},
+++++
+
+where the bivectors stem:[G_k] are a basis of the group: six for the rigid motions of three dimensions. For a subspace, stem:[\delta] are the coordinates of a tangent bivector (<<sec-geodesics>>), and the new subspace is the end of the geodesic. An uncertain object is a mean stem:[\hat X] together with a covariance stem:[P] of stem:[\delta]. So an uncertain motor is always a motor. No correction such as a new normalisation is ever needed.
+
+*Square roots.* The covariance is stored as stem:[P=SS^T] with a matrix stem:[S], and with a matrix stem:[D] of directions about which nothing is known:
+
+[stem]
+++++
+\delta=S\,u+D\,c ,
+++++
+
+where the numbers stem:[u] are independent with the variance 1 and the numbers stem:[c] are completely unknown. Zero columns of stem:[S] stand for exact directions. So exact and unknown states need no very small or very large numbers.
+
+*Moving a covariance.* When the mean moves by stem:[\delta_0], the same uncertain object has another set of coordinates stem:[\varepsilon], with stem:[\exp(\delta_0+\delta)=\exp(\delta_0)\exp(J\delta)] to first order. For a versor and the body side,
+
+[stem]
+++++
+J=\varphi(-L),\qquad \varphi(A)=\frac{e^A-1}{A},\qquad L=\text{the matrix of }B\mapsto[\delta_0,B].
+++++
+
+This is the integral stem:[W] of <<sec-versor-rates>> in another frame. The change between the two sides is exact: stem:[\delta_{\text{world}}] is the image stem:[\hat X\,\delta_{\text{body}}\,\hat X^{-1}]. For a subspace the matrix follows from the eigenvalues of the curvature along the geodesic.
+
+[[sec-filter-update]]
+=== The update is a projection
+
+*The linear case.* Let stem:[z=Hx+v], where stem:[v] has the covariance stem:[R=EE^T]. Take a Euclidean space with one basis vector for each independent random number, those of the state and those of the noise. Every random number with mean zero is a vector in this space, and the covariance of two of them is their inner product. The error of stem:[x_i] is the vector stem:[s_i], the stem:[i]-th row of stem:[(S\;0)], and the error of the prediction of stem:[z_j] is the vector stem:[m_j], the stem:[j]-th row of stem:[(HS\;E)]. The *measurement blade* is stem:[M=m_1\wedge\cdots\wedge m_m]. Then
+
+[stem]
+++++
+y=\sum_j(z-H\hat x)_j\,m^j,\qquad \hat x_i^+=\hat x_i+s_i\cdot y,\qquad P^+_{ij}=s_i^\perp\cdot s_j^\perp,
+++++
+
+where stem:[m^j] are the reciprocal vectors in the span of stem:[M], and stem:[s^\perp=s-(s\rfloor M)\,M^{-1}] is the rejection of stem:[s] from stem:[M]. So a measurement removes the part of each error that lies in the measurement blade. The logarithm of the density of the measurement is
+
+[stem]
+++++
+-\tfrac12\bigl(y^2+m\log 2\pi\bigr)-\log|M| .
+++++
+
+The square stem:[y^2] is the normalised innovation squared, and the weight stem:[|M|] is the square root of the determinant of its covariance. `LinearKalmanFilter.as_blade` returns these objects.
+
+*Reflections.* The program does not form stem:[P]. Reflections turn the space until the vectors stem:[m_j] use only the first basis vectors. The other components of the state vectors are then the rows of the new stem:[S]. Nothing is subtracted, so the covariance cannot get a negative eigenvalue. The common formula stem:[P-PH^T(HPH^T+R)^{-1}HP] squares the numbers first. For two nearly equal, very precise measurements it lost all but two digits in a test, and the reflections kept nine.
+
+*Unknown directions.* If stem:[HD\ne0], the measurement determines some of the numbers stem:[c]. A singular value decomposition of stem:[HD] separates the combinations of stem:[z] that do this from the others, and only the others can be compared with the prediction.
+
+*The smoother.* The next state is an exact measurement of the present one, with the noise of the step as its error: stem:[x_{k+1}=Fx_k+w]. So the same operation, applied backwards in time, gives the estimates that use all measurements.
+
+[[sec-filter-nonlinear]]
+=== Large errors and curved states
+
+For a function stem:[z=h(X)+v] the most probable state minimises
+
+[stem]
+++++
+\bigl|S^{-1}\delta\bigr|^2+\bigl|E^{-1}\bigl(z-h(\hat X\exp\delta)\bigr)\bigr|^2 ,
+++++
+
+where unknown directions do not appear in the first term. The *iterated* update is the Gauss-Newton method for this sum. Each step is one linear update as in <<sec-filter-update>> with the exact derivative of stem:[h] at the present state, and so it also accepts singular stem:[S] and stem:[E]. If a full step does not lower the sum, the library halves it. The *single step* is the first of these steps and is known as the extended Kalman filter.
+
+A measured pose or subspace stem:[Z] has its own curved coordinates. Its residual is the logarithm of stem:[Z] relative to the prediction, and its noise is moved to the prediction with the matrix stem:[J] of <<sec-uncertain>>. Without this correction the covariance is too small for large residuals.
+
+*The invariant update.* A measurement of known points from the body, stem:[z=X^{-1}(p)], has a derivative by the world side error that does not depend on the estimate, and a point of the body seen from the world has one by the body side error. The invariant filter uses this. After an exact move of the covariance both sides are only two sets of coordinates for the same estimate, so for one step the side makes no difference. The invariant mode of the library therefore takes the constant derivative and leaves out the move of the covariance. It needs measurements with this property. Points on known planes do not have it.
+
+*The unscented update* uses no derivative. It takes stem:[2n] or stem:[2n+1] states stem:[\hat X\exp(\pm\sqrt n\,s_i)], maps each of them, and computes the mean and the covariance of the images. A mean of versors or subspaces is the state from which the weighted sum of the logarithms is zero.
+
+*The quadrature update* takes a grid of stem:[q^n] states with the weights of Gauss's rule. It is exact for functions that are polynomials of a low degree (<<sec-best-linear-part>>), and it is only useful for a few coordinates.
+
+The following table has the mean angle between the estimated and the true attitude in degrees, after the first and after the twelfth measurement, for 400 simulated bodies. The first attitude has an error with a standard deviation of 40° about each axis, and the first position one of 1.
+
+[cols="3,2,2,2,2"]
+|===
+|Measurement |Iterated |Single step |Invariant |Unscented
+
+|Four points at the distance 3 to 5 |1.7 / 1.1 |20.5 / 1.5 |20.5 / 1.3 |28.9 / 1.2
+
+|Four points at the distance 30 to 50 |0.17 / 0.15 |20.3 / 0.29 |20.3 / 0.26 |28.9 / 0.20
+
+|Three marks on the body |8.3 / 3.2 |24.1 / 3.5 |24.1 / 3.3 |37.8 / 3.5
+
+|Measured poses with 29° errors |38.2 / 4.8 |38.3 / 5.0 |no such update |38.2 / 4.9
+|===
+
+The iterated update is the default. The others are close to it after many measurements, or when the first error is small. The program `python -m nuga.validations filtering` and the C# class `FilterEvaluator` contain this simulation.
+
+*Limits.* A Gaussian has one maximum. If the measurements allow several separate poses, all updates can end at a wrong one. An example is a body that measures points on a few planes without knowing which side it sees.
+
+[[sec-filter-robust]]
+=== Wrong measurements
+
+Some measurements are wrong by much more than their noise says, for example a point that a camera matched with another one. The square in the sum above gives them a large influence. A gate ignores a whole measurement. A *robust loss* changes the sum instead. The numbers of a measurement form groups, such as the coordinates of one point. A group of stem:[m] numbers with the residual stem:[v] has the squared distance stem:[s=v^TR^{-1}v], and the sum gets stem:[\rho(s)] in place of stem:[s]:
+
+[stem]
+++++
+\bigl|S^{-1}\delta\bigr|^2+\sum_j\rho(s_j),\qquad w(s)=\rho'(s).
+++++
+
+At the smallest sum, the derivative is the same as for normal errors with the noise stem:[R_j/w(s_j)]. So the library repeats the update of <<sec-filter-update>> with this noise until the weights stem:[w] agree with the solution. Each repetition makes the sum smaller. The covariance of the result belongs to the last weights.
+
+[cols="2,4,3,4"]
+|===
+|Loss |stem:[\rho(s)] |stem:[w(s)] |Influence of a distant group
+
+|Normal |stem:[s] |stem:[1] |Grows with the distance.
+
+|Huber |stem:[s] up to stem:[s=k^2], then stem:[2k\sqrt s-k^2] |stem:[1], then stem:[k/\sqrt s] |Constant.
+
+|Student's t |stem:[(\nu+m)\log(1+s/\nu)] |stem:[(\nu+m)/(\nu+s)] |Goes to zero.
+|===
+
+Huber's loss has one best state for a linear model. The default threshold stem:[k] is 1.345 for one number, and for larger groups the same share of the correct ones, 17.9%, is beyond it. Student's t distribution can have several best states. The update finds the one near the prediction, so a good prediction is important. Both sums belong to a real probability density, and its logarithm is in the likelihood of the filter.
+
+The smoother computes all weights again at the new path. So it can also find a wrong measurement that the filter accepted at the start, when the state was still unknown.
+
+The following table has the root mean square errors of the angle in rad and of the position for simulated bodies that see four markers in each step. The wrong markers have large random errors.
+
+[cols="3,3,3,3,3"]
+|===
+|Wrong markers |No protection |Gate for the whole measurement |Huber |Student's t, stem:[\nu=4]
+
+|None |0.032 / 0.012 |0.032 / 0.012 |0.032 / 0.012 |0.033 / 0.013
+
+|10% |0.261 / 0.115 |0.039 / 0.039 |0.040 / 0.021 |0.035 / 0.014
+
+|30% |0.455 / 0.194 |0.064 / 0.089 |0.062 / 0.058 |0.044 / 0.020
+|===
+
+[[sec-filter-extended]]
+=== Extended poses
+
+A body with an inertial sensor needs its rotation stem:[R], velocity stem:[v] and position stem:[p], and perhaps the positions of landmarks. These stem:[k] vectors together with stem:[R] form one versor in the space with the signature stem:[(3,0,k)], that is with stem:[k] null vectors stem:[n_i] orthogonal to everything:
+
+[stem]
+++++
+X=\Bigl(1+\tfrac12\sum_i t_i\wedge n_i\Bigr)R,\qquad e_j\mapsto R\,e_j\ \text{ up to multiples of the } n_i .
+++++
+
+For stem:[k=1] this is a motor of PGA. For stem:[k=2] it is known as the group stem:[SE_2(3)]. The program computes the exponential with the same versor code as everywhere else, and the adjoint in closed form.
+
+*The inertial step.* In a time stem:[t] with the constant angular velocity stem:[\omega] and the constant measured acceleration stem:[a] of the body, and with the gravity stem:[g],
+
+[stem]
+++++
+R\leftarrow R\,e^{\omega t},\quad v\leftarrow v+gt+R\,\Gamma_1a\,t,\quad p\leftarrow p+vt+\tfrac12gt^2+R\,\Gamma_2a\,t^2 ,
+++++
+
+with stem:[\Gamma_1=\varphi(\omega t)] and the similar integral stem:[\Gamma_2]. The coordinates stem:[\delta] of the difference between two such paths with the same sensor data obey a *linear* law without any remainder, also for large differences. After 100 steps a test found a difference of stem:[4\cdot10^{-14}]. With unknown sensor errors, called biases, the law is only right to first order. The biases are six more numbers of the state.
+
+[[sec-filter-tracking]]
+=== Subspaces, circles and spheres
+
+*Subspaces.* The state is a unit blade stem:[A] and the tangent bivector stem:[V] with which it turns. In a step stem:[A] goes along the geodesic and stem:[V] is transported parallel to it. Random accelerations with a constant power make both uncertain, with the covariance of an integral of white noise. The change of stem:[(A,V)] is another pair of tangent bivectors: the first moves stem:[A], and the second is added to stem:[V] before the transport. The metric of the space must be positive definite, because other metrics have no distances for a covariance.
+
+Vectors of the subspace with errors are a measurement too. Only the part of a vector across the subspace says something about it, so the residual is the rejection of the vector from stem:[A].
+
+*Round objects.* A sphere, a circle or a pair of points has a centre, a direction and a radius. The change of the radius is relative, stem:[\varrho\,e^{\delta}], so it stays positive. The derivative by the motion comes from the rates of the CGA blade in <<sec-geometry-rates>>. The residual of a measured point has the component across the plane of the object and the difference between the radius and the distance from the centre inside the plane.
+
+[[sec-filter-consistency]]
+=== Is the covariance right?
+
+If the model is right, stem:[\delta^TP^{-1}\delta] for the true error stem:[\delta] is a sample of the stem:[\chi^2] distribution with stem:[n] degrees of freedom, and its mean is stem:[n]. With many simulated runs, the sum has narrow limits. A filter that trusts itself too much is above them. The normalised innovation squared has the same property and needs no true state, so it can also be used to reject wrong measurements (<<sec-filter-robust>>). In 2000 simulated runs of the pose, navigation and circle filters of the validation program, the mean was between 0.98 and 1.04 times stem:[n].
+
+[[sec-filter-noise]]
+=== Unknown noise
+
+A filter needs the covariances stem:[Q] and stem:[R] of the noise, but they are often unknown. The library estimates them from the innovations stem:[e_t=z_t-H\hat x_t]. If the filter is right, stem:[e_t] has the covariance stem:[C_t=HP_tH^T+R], and different innovations are independent. So the logarithm of the likelihood of all data is
+
+[stem]
+++++
+\ell=-\tfrac12\sum_t\bigl(e_t^TC_t^{-1}e_t+\log\det C_t+m\log2\pi\bigr).
+++++
+
+*Coordinates.* A noise covariance changes as stem:[R=S(1+\Theta)S^T] with a symmetric matrix stem:[\Theta]. Its coordinates are relative changes, so their size does not depend on the units. A structure limits stem:[\Theta] to a subspace: diagonal matrices, one factor for the whole matrix, or the matrices that commute with a group (<<sec-covariance-symmetry>>). A small number of parameters needs less data.
+
+*Derivatives.* The filter also carries the derivatives stem:[\hat x_a] and stem:[P_a] of its estimate by each parameter stem:[\theta_a]. With stem:[e_a=-H\hat x_a] and stem:[C_a=HP_aH^T+R_a], each measurement gives the score and Fisher's information
+
+[stem]
+++++
+g_a=\tfrac12e^TC^{-1}C_aC^{-1}e-\tfrac12\operatorname{tr}(C^{-1}C_a)-e_a^TC^{-1}e,\qquad I_{ab}=\tfrac12\operatorname{tr}(C^{-1}C_aC^{-1}C_b)+e_a^TC^{-1}e_b .
+++++
+
+*While the filter runs*, each measurement changes the parameters by stem:[I_{\text{sum}}^{-1}g], where stem:[I_{\text{sum}}] is the sum of the information so far. The first terms of this sum come from a bad noise, so their influence decays. With a memory of stem:[N] measurements, all old terms decay, and the estimate follows a noise that changes slowly.
+
+*For recorded data*, `fit_noise` repeats the filter with fixed noise and changes the parameters with the sum of all scores until the likelihood is largest. The derivatives are exact for a linear filter. For the other ones they leave out the change of the linearisation: the score of a pose filter was right to about 1%, and the one of an unscented update to 5%. The inverse of the information gives the deviations of the variances.
+
+*What the data can tell.* The innovations determine all parameters only if the sensors show the state and there are not too many parameters. `variance_deviations` shows which ones remain uncertain. If the first guess is more than 100 times too small, the running estimate needs many measurements to correct it. It is better to start with a value that is too large.
+
+*Robust updates and unknown noise* work together. The weights lower the squares of the residuals, also for correct measurements, and the library divides by the mean of this effect. If many measurements are wrong, Huber's loss still gives a noise that is too large. In a test with 10% wrong values of 15 standard deviations, the estimated stem:[R] was 22 times too large without protection, 5.7 times with Huber's loss, and 1.5 times with Student's t. For Student's t distribution, stem:[R] is the scale matrix, and the covariance of the errors is larger by stem:[\nu/(\nu-2)].
+
+[[sec-covariance-blade]]
+=== The covariance as a blade
+
+The covariance stem:[P] of stem:[n] numbers is a linear map. Its graph is a subspace with the dimension stem:[n] of a space with stem:[2n] dimensions:
+
+[stem]
+++++
+\mathcal P=\{(Py,\,y)\} .
+++++
+
+An exact state is the subspace of the vectors stem:[(0,y)], and a completely unknown one is the subspace of the vectors stem:[(x,0)]. The principal angles between stem:[\mathcal P] and the first of them have the eigenvalues of stem:[P] as tangents. So the infinite covariance is an ordinary blade, at 90° from zero.
+
+*A filter step* maps the blades by a linear relation, a set of pairs of vectors before and after:
+
+[stem]
+++++
+\text{measurement: }(x,\,y)\to(x,\;y+H^T\mu)\ \text{with}\ R\mu=Hx,\qquad\text{time: }(x,\,F^Ty)\to(Fx+Qy,\;y).
+++++
+
+If all matrices are invertible, this is a linear map that keeps the skew form stem:[x_1\cdot y_2-x_2\cdot y_1]. As a relation it also exists for exact measurements and a singular stem:[F]. Two steps are again one relation of the same size.
+
+*The steady state* is the blade that a step does not change. The library doubles the relation: 1, 2, 4, 8, … steps. The last digits come from Newton's method, in which each covariance is a sum of squares. Directions that no measurement shows and that do not decay stay unknown.
+
+*Distance.* The number stem:[d(P_1,P_2)=\sqrt{\sum\log^2\lambda_i}] with the eigenvalues stem:[\lambda_i] of stem:[P_1^{-1}P_2] does not depend on the coordinates. No step of a filter makes it larger. This is why a filter forgets its start.
+
+*Observability.* stem:[n] measurements with the variance 1 turn the blade of an unknown first state by the angles stem:[\arctan\sigma_i^2], with the singular values stem:[\sigma_i] of the matrix with the blocks stem:[H,HF,\ldots,HF^{n-1}]. A zero angle is a direction that no measurement shows. The same test with stem:[F^T] and the noise matrix stem:[G^T] finds directions that the noise does not reach.
+
+[[sec-filter-symmetric]]
+=== Symmetric systems
+
+Let a group act on the state by orthogonal matrices stem:[g], and let stem:[F], stem:[Q], stem:[H^TR^{-1}H] and the first covariance commute with all of them. Then all covariances of the filter commute with stem:[g] too, and they have a block form. The library finds the blocks from the group alone. A symmetric sum of products of the matrices stem:[g] commutes with every matrix of the system, so its eigenspaces are invariant. Random coefficients give the smallest ones.
+
+Each block is an independent small filter. <<sec-mode-filters>> and the other sections of <<sec-symmetric-systems>> develop this idea.
+
+[[sec-filter-accuracy]]
+=== Accuracy
+
+The linear filter with its smoother is compared with the solution of the whole problem in 100-digit arithmetic, in which all states and measurements have one joint distribution. The problems include unknown starts, exact measurements, nearly equal measurements with errors of stem:[10^{-6}], and units between stem:[10^{-4}] and stem:[10^4]. The median error is below stem:[5\,\kappa\,\varepsilon] for all kinds. For the very precise measurements some errors are larger, because the state is also rounded between the steps. The largest of 400 problems was stem:[6\cdot10^{-10}] standard deviations. The steady state agrees with the solver of SciPy to a relative error of stem:[4\cdot10^{-11}] on 299 random systems with up to 8 states. The C# library and this library agree to stem:[10^{-10}] on the same data for all filters.
+
+[[sec-symmetric-systems]]
+== Symmetric Systems and Signals
+
+Many systems do not change if their channels change places: the phases of a transmission line, equal machines on one bus, the antennas of a ring. A group stem:[G] of orthogonal matrices describes this, and the operators that commute with all of stem:[G] are its *class* stem:[\mathcal A(G)]. This chapter shows what the symmetry does to Kalman filters, covariances, signals and stability. The theorem numbers are those of the paper _Symmetry-Indexed Operator Theory for Vector-Valued Signals_ (v6).
+
+[[sec-modes]]
+=== The modes of a group
+
+The space splits into *modes* (Theorem 1). A mode has stem:[m] copies of one smallest invariant subspace, and in the right bases all copies look the same. An operator of the class cannot mix two modes. Inside a mode it is one stem:[m\times m] matrix, the *transfer block*, over the real numbers, the complex numbers or the quaternions:
+
+[stem]
+++++
+A=\sum_i\sum_{r}U_{i,r}^\dagger\,A_i\,U_{i,r},\qquad \dim\mathcal A(G)=\sum_i m_i^2\,\dim\mathbb D_i .
+++++
+
+The rows of stem:[U_{i,r}] give the coordinates of the mode stem:[i], one set for each repetition stem:[r]. The type stem:[\mathbb D_i] says which matrices commute with the smallest piece: only the numbers for a real piece, also a quarter turn for a complex one, and three quarter turns for a quaternion one.
+
+*Computation.* A random symmetric matrix, averaged over the group, commutes with the group. Its eigenspaces are the smallest pieces. Two pieces belong to the same mode if the average of a random map between them is not zero, and this average is also the map that matches their bases. So the library needs only the averages, and it works for every finite group and for the circle, rotation and torus groups.
+
+[[sec-mode-filters]]
+=== One filter for each mode
+
+If stem:[F], stem:[Q], stem:[H^TR^{-1}H] and the first covariance belong to the class, then so do all covariances of the filter. In the coordinates of the modes the filter becomes one small filter for each mode, with the matrices stem:[F_i] and stem:[Q_i]. All repetitions share one covariance, because it does not depend on the data. A complex mode has a Hermitian covariance.
+
+The gain and the steady state belong to the class as well. So a steady Kalman filter of a symmetric system is itself a symmetric operator, and stem:[F(1-KH)] has one small block for each mode. For a ring of 60 channels with 3 states each, a step in C# took 1.3 ms in place of 90 ms.
+
+[[sec-covariance-symmetry]]
+=== The symmetry of a covariance
+
+*Averaging.* The mean stem:[\bar P=\int gPg^T\,dg] is the nearest covariance in the class. For a chain of groups the layers are orthogonal, so the squares of their sizes add up to stem:[\|P\|^2]. `symmetry_shares` returns these parts.
+
+*Proper errors.* The errors of a phasor vector stem:[z] are proper if stem:[z] and stem:[e^{i\varphi}z] have the same distribution. The covariances stem:[C=E[zz^\dagger\]] and stem:[C'=E[zz^T\]] measure the difference: the singular values of stem:[C^{-1/2}C'C^{-T/2}] are numbers between 0 and 1. If all are 0, a complex filter loses nothing.
+
+*A test.* For stem:[N] normal samples with the covariance stem:[\hat P], the statistic
+
+[stem]
+++++
+N\,\bigl(\log\det\bar{\hat P}-\log\det\hat P\bigr)
+++++
+
+has nearly a stem:[\chi^2] distribution if the true covariance has the symmetry. For few samples this approximation is bad. But the exact distribution is the same for all covariances of the class, so simulated samples give an exact answer.
+
+*Few samples.* If the symmetry is known, stem:[\bar{\hat P}] is the most likely covariance. It has fewer unknown numbers, and so a smaller error.
+
+*Noise without the symmetry.* A filter can use the averaged noise stem:[\bar Q] although the true one is stem:[Q]. Its gain then belongs to the class, and the average of its true covariance is the covariance that it reports. The trace does not change in an average. So the filter reports the right total variance, and only the parts are wrong. `averaged_filter_report` computes the loss against the best filter.
+
+[[sec-polyphase]]
+=== Polyphase signals
+
+The phase stem:[p] of stem:[n] phases has the signal
+
+[stem]
+++++
+x_p(t)=\sum_c\operatorname{Re}\bigl(z_c(t)\,e^{2\pi i\,k_cp/n}\bigr)+\text{noise},\qquad z_c(t+\tau)=e^{2\pi i\,h_cf\tau}\,z_c(t)+\text{small steps},
+++++
+
+where the component stem:[c] has the sequence stem:[k_c] and the harmonic stem:[h_c]. If the frequency stem:[f] is known, this model is linear, so the Kalman filter gives the best estimate of all phasors after each sample, and the smoother gives the best one with all samples. The shift of the phases multiplies stem:[z_c] by stem:[e^{2\pi i\,k_c/n}]. So the filter splits by sequence if the noise is the same in all phases. The sequences stem:[k] and stem:[n-k] of a real signal share one filter, because one sample cannot tell them apart. All other sequences are independent.
+
+An unknown frequency is one more state, and then the model is not linear. The first samples say little about both, and a linear model at a bad estimate can lead to a wrong frequency. The tracker therefore solves the whole problem again after 4, 8, 16, … samples, until the errors are small. In 60 simulated signals the filter still ended at a wrong frequency in 3 cases, and the smoother in none.
+
+*Example.* A voltage sag with the noise 0.05: the phase stem:[a] falls to 40% for 0.1 s. The mean error of the three amplitudes was 0.036 for the analytic signal, 0.026 for the tracker and 0.018 for its smoother. The process noise is a setting. If it is not known, the largest likelihood gives a good value.
+
+[[sec-uncertain-ellipse]]
+=== The ellipse of an uncertain phasor
+
+The point stem:[\operatorname{Re}(z\,e^{i\theta})] with stem:[z\in\mathbb C^n] runs through an ellipse with the semi-axes stem:[a\ge b]:
+
+[stem]
+++++
+z=e^{i\varphi}(a\,u-i\,b\,v),\qquad a^2+b^2=|z|^2,\quad a^2-b^2=|z\cdot z|,\quad a\,b\;u\wedge v=\operatorname{Im}z\wedge\operatorname{Re}z .
+++++
+
+The blade stem:[u\wedge v] is the plane with the sense of the rotation. A covariance of stem:[z] gives the errors of stem:[a], stem:[b], stem:[\varphi], of the direction of stem:[u] in the plane, and of the tilt of the plane. The errors of stem:[\varphi] and of the direction grow like stem:[1/(a^2-b^2)], and the tilt of stem:[v] grows like stem:[1/b]. So a circle has no axes and a line has no plane, and the library says so when stem:[a-b] or stem:[b] is less than three standard deviations.
+
+[[sec-rotating-filter]]
+=== Filters in a rotating frame
+
+The matrices of a salient machine depend on the angle of the rotor, but they are constant in the frame of the rotor. Let the frame turn by the orthogonal matrix stem:[T] in each step. The filter runs in the frame with constant matrices, and the results are turned back: the mean is stem:[T^k\hat x] and the covariance is stem:[T^kPT^{-k}]. So there is a steady state although the system seen from outside never repeats.
+
+With the quarter turn stem:[J] the covariance splits into two parts (Theorem 5):
+
+[stem]
+++++
+P=\tfrac12(P+JPJ^T)+\tfrac12(P-JPJ^T).
+++++
+
+The first is complex-linear and looks the same from every frame. The second, the *mirror part*, turns twice as fast as the frame. It couples the frequencies stem:[\omega] and stem:[2\omega_0-\omega]. If it is zero, a complex filter is enough.
+
+[[sec-spectral-filters]]
+=== Filters and spectra
+
+For periodic signals with the spectra stem:[S(\omega)] of the signal and stem:[N(\omega)] of the noise, the best filter that may use the whole signal is the Wiener filter stem:[S(S+N)^{-1}], one matrix for each frequency. If the signal is balanced, it is one real number between 0 and 1 for each pair of sequence and harmonic.
+
+A Kalman filter in its steady state is a filter with the transfer matrix
+
+[stem]
+++++
+T(\omega)=\bigl(1-e^{-i\omega}(1-KH)F\bigr)^{-1}K .
+++++
+
+If its smoother also reaches a steady state, the transfer matrix of the smoother is the one of the Wiener filter for the spectrum of the state-space model. The two agree to stem:[10^{-15}] in the tests.
+
+[[sec-causal-passivity]]
+=== Passivity and stability margins
+
+*Passivity.* A device with the transfer matrix stem:[H] never gives back more energy than it got if stem:[H] is stable and
+
+[stem]
+++++
+\gamma=\min_\omega\lambda_{\min}\Bigl(\tfrac12\bigl(H(i\omega)+H(i\omega)^\dagger\bigr)\Bigr)\ge0 .
+++++
+
+With a symmetry of the ports there is one such test for each mode (Theorem 19). A grid of frequencies can miss the minimum. For a state-space model the frequencies at which an eigenvalue has a given value stem:[\gamma] are eigenvalues of a matrix pencil. The library therefore goes from one level to a lower one until no such frequency exists. Then the minimum is exact. Poles on the boundary of the stability region are lossless parts if they are simple and their residues are positive semidefinite, and they are split off first. A strictly passive model has a storage function stem:[\tfrac12x^TXx], which comes from the Riccati equation of a Kalman filter.
+
+*Margins.* A loop stem:[x'=Ax] stays stable for every unbalance stem:[\Delta] with
+
+[stem]
+++++
+\|\Delta\|_2<\min_\omega\sigma_{\min}(A-i\omega),
+++++
+
+and for complex stem:[\Delta] no larger number is possible. If stem:[A] is normal, this is the distance of its eigenvalues from the axis, as in Theorem 21. Otherwise it can be much smaller. For stem:[A=\begin{pmatrix}-1&20\\0&-1\end{pmatrix}] the eigenvalues have the distance 1, and the margin is 0.05. For real stem:[\Delta] the true margin can be larger. The same search by levels finds the minimum, again for each mode.
+
+[[sec-pose-symmetry]]
+=== The symmetry of a measured pose
+
+Let a sensor measure points of a body with errors that are equal in all directions. An orthogonal map that takes the set of points to itself acts on the bivectors of the small motions about the centre of the points. The information of the measurement commutes with this action, for every pose. So some entries of the covariance are zero. For four points at the corners of a square, the errors of the position and of the angles about the centre are not correlated, and the errors for the two axes in the plane are equal.
+
+[[sec-best-linear-part]]
+=== The best linear part of a function
+
+For an uncertain state with the small change stem:[\delta] and a function with the change stem:[y] of its value, the matrix stem:[G=E[y\,\delta^T\]\,P^{-1}] gives the best linear approximation:
+
+[stem]
+++++
+y=G\,\delta+e,\qquad E[e\,\delta^T]=0,\qquad E[ee^T]=E[yy^T]-GPG^T .
+++++
+
+This is Bussgang's rule for amplifiers. The remainder stem:[e] is the distortion. If the function commutes with a group and the distribution of stem:[\delta] has the symmetry, then stem:[G] belongs to the class. The library computes the mean values with Gauss quadrature, stem:[q] points for each of the stem:[n] coordinates. That is exact for polynomials, with a degree up to stem:[2q-1] for the products. The number of points is stem:[q^n], so this is for few coordinates. The update mode `'quadrature'` uses the same points for a measurement.
+
+[[sec-symmetric-accuracy]]
+=== Checks
+
+The filters for the modes are compared with the full linear filter, and the types and dimensions with Table 3 of the paper. The margins agree with 100-digit minima to a few stem:[\kappa\,\varepsilon], and a fine sweep of 200 random systems found no smaller value. Each stability margin is confirmed by a perturbation of this size that brings an eigenvalue to the boundary. The simulated errors of the tracker have the covariance that it reports, with a known and with an unknown frequency. The C# library and this library agree to stem:[10^{-10}] on the same data.
 
 [[sec-validation]]
 == Validation: invariants that serve as tests
@@ -1875,6 +2555,20 @@ A seeded test harness draws random isometries and generators for each metric fam
 |Cayley transform |stem:[R=(I+L)^{-1}(I-L)].
 
 |Multivector |A sum of terms of any grades.
+
+|Mode |All copies of one smallest invariant piece of a symmetry group, with the transfer block of an operator on it.
+
+|Innovation |The difference between a measurement and its prediction by a filter.
+
+|Jet |A multivector with the coefficients of its Taylor polynomial along a direction.
+
+|Rate stem:[(\rho,N)] |Derivative of a blade: relative rate stem:[\rho] of the weight and velocity stem:[N] of the basis, orthogonal to the span.
+
+|Geodesic |A shortest path between two subspaces; a rotation of the blade with constant velocity.
+
+|Shape bivector |The angular velocity of the tangent space of a surface along a tangent direction.
+
+|Rate stem:[(\sigma,W)] |Derivative of a similitude: relative rate stem:[\sigma] of the scale and skew matrix stem:[W], its angular velocity.
 
 |stem:[\mathcal A(G)] |The operators that commute with the group stem:[G] (its commutant).
 

@@ -31,10 +31,10 @@ class BladeFactoryMixin:
         return self._create_subspace(basis, weight, assume_orthonormal)
 
     def subspace_from_rows(self, rows, weight: float = 1.0, assume_orthonormal: bool = False) -> "GrassmannSubspace":
-        return self.subspace(np.asarray(rows, dtype=float).T, weight, assume_orthonormal)
+        return self.subspace(U.real_array(rows).T, weight, assume_orthonormal)
 
     def subspace_from_columns(self, cols, weight: float = 1.0, assume_orthonormal: bool = False) -> "GrassmannSubspace":
-        return self.subspace(np.asarray(cols, dtype=float), weight, assume_orthonormal)
+        return self.subspace(U.real_array(cols), weight, assume_orthonormal)
 
     def subspace_from_blade_terms(self, blade_terms: Mapping) -> "GrassmannSubspace":
         """A blade from its outer-product coordinates ``{index tuple: coefficient}``.

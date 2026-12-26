@@ -61,7 +61,7 @@ class CircularComponent:
 
     @property
     def radius(self) -> float:
-        """``sqrt(|ρ²|)`` of an IPNS sphere."""
+        """The radius of the circle."""
         return abs(self.coefficient) / math.sqrt(2)
 
     @property

@@ -11,8 +11,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from nuga import calculus as gc
 from nuga import symmetry
 from nuga.algebra import GeometricAlgebra
+from nuga.calculus import spaces as qc
 from nuga.geometry.canonical_cga import CanonicalCGaGeometricSpace
 from nuga.linalg import DualQuaternion, Quaternion
 from nuga.spaces.canonical import CanonicalQuadraticSpace
@@ -155,3 +157,58 @@ def test_symmetry_operators():
         "steered": symmetry.SteeredConvolution(kernel, symmetry.steered.minimal_rotor).apply(signal).T,
         "steered_algebra": symmetry.SteeredConvolution(kernel, symmetry.steered.left_multiplication).apply(signal).T,
     })
+
+
+@pytest.mark.parametrize("family", ["canonical", "euclidean", "witt", "degenerate", "sylvester"])
+def test_space_calculus(family):
+    inputs, outputs = load(f"calculus-{family}")
+    space = make_space(family, inputs["signature"][0], inputs["metric"])
+    x, dx = inputs["x"][0], inputs["dx"][0]
+
+    def blade(name):
+        columns = zip(inputs[name].T, inputs["d" + name].T)
+        return qc.SubspaceTangent.from_vectors([qc.VectorTangent(space, v, d) for v, d in columns])
+
+    def span(t):
+        half = t.derivative().basis_rate @ t.value.basis_matrix.T
+        return half + half.T
+
+    a, b, vector = blade("a"), blade("b"), qc.VectorTangent(space, x, dx)
+    bivector = qc.BivectorTangent(space.bivector_from_coefficients_matrix(inputs["c"]), inputs["dc"])
+    turn = bivector.exp().with_scaling_factor(vector[0] + 3.0)
+    results = {
+        "blade": a.to_bivector().derivative().coefficients_matrix,
+        "outer_span": span(a.ga_op(vector.to_subspace())),
+        "contraction": a.left_contraction(b).to_vector().derivative(),
+        "scalar_product": a.inner_product(space.subspace(inputs["b"][:, :2])).derivative(),
+        "projection": a.project_vector(vector).derivative(),
+        "reflection": b.reflect_vector(vector).derivative(),
+        "similarity": turn.derivative().similarity_matrix_rate(),
+        "log": turn.get_logarithm_bivector().derivative().coefficients_matrix,
+        "image_vector": turn.map_vector(vector).derivative(),
+        "image_blade": turn.map_subspace(a).to_bivector().derivative().coefficients_matrix,
+        "euclidean_gradient": qc.gradient(lambda v: v.norm_squared() * v[0], x, space=space, pairing="euclidean"),
+        "divergence": qc.divergence(lambda v: v * v.norm_squared(), x, space=space),
+    }
+    if "curl" in outputs:
+        results["curl"] = qc.curl(lambda v: v * v[1], x, space=space).coefficients_matrix
+    check(outputs, results)
+
+
+def test_multivector_calculus():
+    inputs, outputs = load("calculus-multivectors")
+    ga = GeometricAlgebra.from_metric(inputs["metric"])
+    n = len(inputs["metric"])
+    x, a, b = (ga.multivector(dict(enumerate(inputs[k][0].tolist()))) for k in "xab")
+    v = ga.vector(inputs["v"][0])
+    results = {
+        "product": gc.differential(lambda y: y * b * y, x, a),
+        "inverse": gc.differential(lambda y: y.inverse(), x, a),
+        "second_inverse": gc.higher_differential(lambda y: y.inverse(), x, a, 2),
+        "exp": gc.differential(lambda y: (y * 0.25).exp(), x, a),
+        "derivative": gc.derivative(lambda y: y * b * y, x),
+        "adjoint": gc.adjoint(lambda y: y * y, x, b),
+        "vector_derivative": gc.vector_derivative(lambda y: y * b * y, v),
+        "laplacian": gc.laplacian(lambda y: y * b * y, v),
+    }
+    check(outputs, {key: value.to_array(n) for key, value in results.items()})

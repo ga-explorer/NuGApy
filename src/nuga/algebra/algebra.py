@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from ..kernels.utils import real_array
 from . import basis as _b
 from .form import QuadraticForm
 
@@ -182,14 +183,14 @@ class GeometricAlgebra:
 
     def vector(self, *coordinates) -> "Multivector":
         """``vector(1, 2, 3)`` or ``vector([1, 2, 3])``."""
-        x = np.asarray(coordinates[0] if len(coordinates) == 1 and np.ndim(coordinates[0]) else coordinates, dtype=np.float64)
+        x = real_array(coordinates[0] if len(coordinates) == 1 and np.ndim(coordinates[0]) else coordinates)
         if x.ndim != 1:
             raise ValueError("vector coordinates must be one-dimensional")
         return self.multivector({1 << i: c for i, c in enumerate(x.tolist())})
 
     def vectors(self, matrix) -> list["Multivector"]:
         """One vector for each column of a matrix."""
-        return [self.vector(c) for c in np.asarray(matrix, dtype=np.float64).T]
+        return [self.vector(c) for c in real_array(matrix).T]
 
     def vector_term(self, i: int, value: float = 1.0) -> "Multivector":
         """``value * e_i``."""
@@ -205,7 +206,7 @@ class GeometricAlgebra:
 
     def bivector(self, matrix) -> "Multivector":
         """From a skew matrix C, ``Σ_{i<j} C[i, j] e_i ∧ e_j``."""
-        c = np.asarray(matrix, dtype=np.float64)
+        c = real_array(matrix)
         if c.ndim != 2 or c.shape[0] != c.shape[1]:
             raise ValueError("a bivector needs a square skew-symmetric matrix")
         if np.any(np.abs(c + c.T) > 1e-12 * max(1.0, float(np.max(np.abs(c), initial=0.0)))):

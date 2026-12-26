@@ -109,7 +109,7 @@ class CanonicalQuadraticSpace(QuadraticSpace):
     # ---------------------------------------------------------------------------- factories
     @classmethod
     def canonical(cls, metric_matrix_diagonal, tolerances=None) -> "CanonicalQuadraticSpace":
-        eta = np.array(metric_matrix_diagonal, dtype=np.float64).ravel()
+        eta = U.real_array(metric_matrix_diagonal, copy=True).ravel()
         return cls(eta, _tolerances(eta.shape[0], tolerances))
 
     @classmethod
@@ -163,7 +163,7 @@ class CanonicalQuadraticSpace(QuadraticSpace):
 
     # ---------------------------------------------------------------------------- construction
     def __init__(self, metric_matrix_diagonal, tolerances: NumericalLinearAlgebraTolerances) -> None:
-        eta = np.array(metric_matrix_diagonal, dtype=np.float64).ravel()
+        eta = U.real_array(metric_matrix_diagonal, copy=True).ravel()
         # The canonical family stores a signature, not a general diagonal metric: every algorithm
         # (M⁺ = M, the reflection kernels, the null tests) assumes η_i ∈ {−1, 0, +1}. Other diagonals
         # belong to SylvesterQuadraticSpace.diagonal, which keeps |d_i| as a scaling vector.

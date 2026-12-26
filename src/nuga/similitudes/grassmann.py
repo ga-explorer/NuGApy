@@ -42,7 +42,7 @@ class GrassmannSimilitude:
         if not math.isfinite(scaling_factor):
             raise ValueError("Scaling factor must be finite.")
         n = space.dimensions
-        m = np.array(normal_vectors, dtype=np.float64)
+        m = U.real_array(normal_vectors, copy=True)
         if m.size == 0 and m.ndim != 2:  # keep the row count of an empty 2-D matrix so the row check applies
             m = np.zeros((n, 0))
         if m.ndim == 1:
@@ -101,9 +101,13 @@ class GrassmannSimilitude:
     # ------------------------------------------------------------------ operators
 
     def __mul__(self, other: "GrassmannSimilitude") -> "GrassmannSimilitude":
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         return self.compose(other)
 
     def __truediv__(self, other: "GrassmannSimilitude") -> "GrassmannSimilitude":
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         return self.compose(other.get_inverse())
 
     # --------------------------------------------------------------------- maps

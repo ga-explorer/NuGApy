@@ -17,6 +17,7 @@ from typing import Callable, Iterable, Iterator, Mapping
 
 import numpy as np
 
+from ..kernels.utils import real_array
 from . import basis as _b
 from .algebra import GeometricAlgebra, as_algebra
 
@@ -41,9 +42,11 @@ class Multivector:
         algebra = as_algebra(space)
         n = algebra.dimension
         if isinstance(terms, Mapping):
+            if any(isinstance(v, (complex, np.complexfloating)) for v in terms.values()):
+                raise TypeError("complex input is not supported. For derivatives use nuga.calculus instead of a complex step.")
             t = {int(k): float(v) for k, v in terms.items() if v != 0.0}
         else:
-            c = np.asarray(terms, dtype=np.float64)
+            c = real_array(terms)
             if c.ndim != 1 or c.size == 0 or c.size & (c.size - 1):
                 raise ValueError(f"expected a one-dimensional array of 2**n coefficients, got shape {c.shape}")
             if n is not None and c.size != 1 << n:
@@ -87,7 +90,7 @@ class Multivector:
     def vector(cls, space, coordinates) -> "Multivector":
         """The vector with the given coordinates."""
         algebra = as_algebra(space)
-        x = np.asarray(coordinates, dtype=np.float64)
+        x = real_array(coordinates)
         if x.ndim != 1 or (algebra.dimension is not None and x.size != algebra.dimension):
             raise ValueError(f"expected {algebra.dimension} coordinates, got shape {x.shape}")
         return algebra.vector(x)

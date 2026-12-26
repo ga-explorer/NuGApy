@@ -64,7 +64,7 @@ class QuadraticBivector:
     def __init__(self, space: "QuadraticSpace", coefficient_matrix) -> None:
         if space is None:
             raise ValueError("space")
-        c = np.array(coefficient_matrix, dtype=np.float64)
+        c = U.real_array(coefficient_matrix, copy=True)
         n = space.dimensions
         if c.shape != (n, n):
             raise ValueError(f"Bivector coefficient matrix must be {n}×{n}.")
@@ -127,11 +127,15 @@ class QuadraticBivector:
     # ---------------------------------------------------------------- operators
 
     def __add__(self, other: "QuadraticBivector") -> "QuadraticBivector":
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         if not self._space.is_same_metric(other._space):
             raise ValueError("Cannot add bivectors from different metric spaces.")
         return self._copy_of(self._c + other._c)
 
     def __sub__(self, other: "QuadraticBivector") -> "QuadraticBivector":
+        if getattr(other, "is_tangent", False):  # nuga.calculus.spaces handles these
+            return NotImplemented
         if not self._space.is_same_metric(other._space):
             raise ValueError("Cannot subtract bivectors from different metric spaces.")
         return self._copy_of(self._c - other._c)

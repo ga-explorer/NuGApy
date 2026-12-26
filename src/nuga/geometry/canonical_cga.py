@@ -16,11 +16,14 @@ from ..similitudes.canonical import CanonicalSimilitude
 from ..spaces.canonical import CanonicalQuadraticSpace
 from ..spaces.euclidean import EuclideanQuadraticSpace
 from ..subspaces.canonical import CanonicalSubspace
-from . import _rounds
+from . import _rates, _rounds
 from ._vectors import (DualQuaternion, angle as _angle, quaternion as as_quaternion, quaternion_rotation_matrix,
                        rotation_translation, vec)
 from .cga_components import CanonicalCGaBladeComponents
+from ._rates import has_rates, plain, weighted, with_rates
 from .enums import CGaBladeEncoding, CGaBladeKind
+from .motions import RigidVelocity
+from .pga import EuclideanMotion
 
 from ..kernels.utils import INV_SQRT2 as _INV_SQRT2   # A28: single kernel constant
 DEFAULT_TOLERANCE = 1e-12  # Float64Utils.DefaultTolerance
@@ -40,10 +43,16 @@ class WeightAndCenter(NamedTuple):
     center: np.ndarray
 
 
+def _array(v):
+    """A vector as an array. A vector with rates stays as it is."""
+    return v if has_rates(v) else np.asarray(v, dtype=float)
+
+
 def _is_even(k: int) -> bool:
     return k % 2 == 0
 
 
+@with_rates("cga")
 class _CGaGeometricSpaceCore:
     """Shared CGA encoder/decoder logic; subclasses fix the coordinate layout.
 
@@ -101,6 +110,10 @@ class _CGaGeometricSpaceCore:
     def _eo_coefficient(self, v) -> float:
         """The ``e_o`` coefficient of a CGA vector: ``v₋ - v₊``."""
         return v[self._e_minus_index] - v[self._e_plus_index]
+
+    def _euclidean_rows(self) -> slice:
+        """The rows of the Euclidean coordinates."""
+        return slice(0, self.euclidean_space_base.dimensions)
 
     def _euclidean_coordinates(self, v) -> np.ndarray:
         return np.asarray(v, dtype=float)[: self.euclidean_space_base.dimensions]
@@ -427,10 +440,16 @@ class _CGaGeometricSpaceCore:
 
     @classmethod
     def _write_dilation_pair(cls, m: np.ndarray, j: int, dim: int, center, scale: float) -> None:
+        """Two concentric spheres of squared radius ``scale·ρ²`` and ``ρ²`` (applied first), with ``ρ² = 1 + |c|²``.
+
+        Every ρ gives the same versor. A small sphere far from the origin is nearly a null vector and loses digits, and
+        this ρ keeps the Euclidean size of the normals close to their metric size.
+        """
+        rho_sq = 1.0 + sum(float(x) * float(x) for x in center)
         col0 = np.zeros(dim)
         col1 = np.zeros(dim)
-        cls._write_ipns_sphere(col0, center, scale, dim)
-        cls._write_ipns_sphere(col1, center, 1.0, dim)
+        cls._write_ipns_sphere(col0, center, scale * rho_sq, dim)
+        cls._write_ipns_sphere(col1, center, rho_sq, dim)
         m[:, j] = col0
         m[:, j + 1] = col1
 
@@ -467,6 +486,30 @@ class _CGaGeometricSpaceCore:
     def _check_dim(self, n_required: int, message: str) -> None:
         if self._dim - 2 != n_required:
             raise RuntimeError(message)
+
+    # ------------------------------------------------------------------ motions
+    def decode_motion(self, similitude) -> EuclideanMotion:
+        """The map ``x ↦ s R x + t`` of a versor that keeps ``e_∞`` up to a factor."""
+        n = self.euclidean_space_base.dimensions
+        s = np.asarray(similitude.get_similarity_matrix(), dtype=np.float64)
+        eye = self._from_null_coordinates(np.eye(n), np.zeros(n), np.zeros(n))
+        v, w, _ = self._to_null_coordinates(s @ np.column_stack([self._cga_eo_vector, -self._cga_ei_neg_vector, eye]))
+        if float(np.linalg.norm(v[:, 1])) > self.tolerances.geometric * float(np.linalg.norm(s)):
+            raise ValueError("the versor does not map planes to planes, so it is not a Euclidean similarity")
+        return EuclideanMotion(v[:, 2:] * float(np.sign(w[0])), v[:, 0] / w[0], 1.0 / abs(float(w[0])))
+
+    def get_velocity(self, similitude, direction: int = 1, in_body: bool = False) -> RigidVelocity:
+        """The velocity of a moving body along a direction, from a versor with rates that is a Euclidean similarity.
+
+        The result is in the fixed frame, or in the frame of the body if ``in_body`` is true.
+        """
+        field = _rates.cga_velocity_field(self, similitude)
+        k = direction - 1
+        size = max(float(np.max(np.abs(x[k]), initial=0.0)) for x in field)
+        if float(np.max(np.abs(field.special[k]))) > self.tolerances.geometric * size:
+            raise ValueError("the map does not stay a Euclidean similarity in this direction")
+        velocity = RigidVelocity(field.linear[k], field.angular[k], field.scale[k])
+        return velocity.in_body(*self.decode_motion(similitude.value)) if in_body else velocity
 
     # ------------------------------------------------------------------ versors
     def translation(self, vga_translation_vector) -> CanonicalSimilitude:
@@ -533,15 +576,7 @@ class _CGaGeometricSpaceCore:
         if abs(s - 1.0) < self.tolerances.geometric:
             return self._identity()
         normals = np.zeros((dim, 2))
-        c_sq = 0.0
-        for i in range(n):
-            c_sq += c[i] * c[i]
-        normals[:n, 0] = c
-        normals[:n, 1] = c
-        e1 = 0.5 * (c_sq - 1.0)
-        normals[n, 1], normals[n + 1, 1] = e1 - 0.5, e1 + 0.5
-        e2 = 0.5 * (c_sq - s)
-        normals[n, 0], normals[n + 1, 0] = e2 - 0.5, e2 + 0.5
+        self._write_dilation_pair(normals, 0, dim, c, s)
         return self._space.similitude(normals)
 
     def euclidean_similitude(self, euclidean_versor) -> CanonicalSimilitude:
@@ -1116,7 +1151,7 @@ class _CGaGeometricSpaceCore:
         return self._space.vector(v, weight=weight)
 
     def dilation(self, alpha: float, euclidean_center) -> CanonicalSimilitude:
-        """``x ↦ c + α(x - c)``: sphere radius² = 1 applied first, then radius² = α."""
+        """``x ↦ c + α(x - c)``: reflections in two concentric spheres, as in :meth:`scaling`."""
         if euclidean_center is None:
             raise ValueError("euclidean_center")
         if not (alpha > 0.0) or not math.isfinite(alpha):
@@ -1345,7 +1380,7 @@ class _CGaGeometricSpaceCore:
         if cga_att.grade % 2 == 1:
             att = att.negative()
         q = self._cga_eo_vector if probe_point is None else self._point_vector(probe_point)
-        v = np.asarray(b.project_vector(q), dtype=float)
+        v = _array(b.project_vector(q))
         w = self._eo_coefficient(v)
         center = self._extract_euclidean_point(v, w)
         return self._components.flat_from_attitude(self, att, center)
@@ -1383,7 +1418,7 @@ class _CGaGeometricSpaceCore:
         return self._components.direction_from_normal(self, normal)
 
     def decode_ipns_hyper_plane(self, b, probe_point=None) -> CanonicalCGaBladeComponents:
-        s = np.asarray(b.to_vector(), dtype=float)
+        s = _array(b.to_vector())
         return self._components.flat_from_normal(
             self, self._ipns_hyper_plane_vga_normal_core(s), self._ipns_hyper_plane_center_core(s, probe_point))
 
@@ -1475,8 +1510,8 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_tangent_cga_attitude(self, b):
         if b.subspace_dimensions == 1:
-            s = np.asarray(b.to_vector(), dtype=float)
-            return self.euclidean_pseudoscalar(-(self._eo_coefficient(s)))
+            s = _array(b.to_vector())
+            return weighted(self.euclidean_pseudoscalar, -(self._eo_coefficient(s)))
         normal = self.get_cga_euclidean_part(self._contract_ei(b).times(self._ipw()))
         if (self.euclidean_space_base.dimensions & 2) == 0:
             normal = normal.negative()
@@ -1484,7 +1519,7 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_hyper_sphere_cga_attitude(self, b):
         w = self._space.inner_product(self._cga_ei_neg_vector, b.to_vector())
-        return self.euclidean_pseudoscalar(-w)
+        return weighted(self.euclidean_pseudoscalar, -w)
 
     def decode_ipns_round_cga_attitude(self, b):
         return self.euclidean_subspace(self.decode_ipns_round_vga_attitude(b))
@@ -1516,10 +1551,10 @@ class _CGaGeometricSpaceCore:
 
     def decode_opns_tangent_vga_attitude(self, b):
         if b.subspace_dimensions == self._dim - 1:
-            s = np.asarray(b.ga_undual().to_vector(), dtype=float)
+            s = _array(b.ga_undual().to_vector())
             w = self._eo_coefficient(s)
             sign = float((self.euclidean_space_base.dimensions & 2) - 1)
-            return self.euclidean_space_base.pseudoscalar(sign * w)
+            return weighted(self.euclidean_space_base.pseudoscalar, sign * w)
         return self.get_cga_euclidean_part(self._contract_ei(b))
 
     def decode_opns_hyper_sphere_vga_attitude(self, b):
@@ -1545,15 +1580,15 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_hyper_plane_vga_attitude(self, b):
         """The (n-1)-blade dual to the normal."""
-        return self._ipns_hyper_plane_vga_normal_core(np.asarray(b.to_vector(), dtype=float)).ga_undual()
+        return self._ipns_hyper_plane_vga_normal_core(_array(b.to_vector())).ga_undual()
 
     def decode_ipns_flat_vga_attitude(self, b):
         return self.decode_ipns_flat_vga_normal(b).ga_undual()
 
     def decode_ipns_tangent_vga_attitude(self, b):
         if b.subspace_dimensions == 1:
-            s = np.asarray(b.to_vector(), dtype=float)
-            return self.euclidean_space_base.pseudoscalar(-(self._eo_coefficient(s)))
+            s = _array(b.to_vector())
+            return weighted(self.euclidean_space_base.pseudoscalar, -(self._eo_coefficient(s)))
         normal = self.get_cga_euclidean_part(self._contract_ei(b).times(self._ipw()))
         if (self.euclidean_space_base.dimensions & 2) == 0:
             normal = normal.negative()
@@ -1561,7 +1596,7 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_hyper_sphere_vga_attitude(self, b):
         w = self._space.inner_product(self._cga_ei_neg_vector, b.to_vector())
-        return self.euclidean_space_base.pseudoscalar(-w)
+        return weighted(self.euclidean_space_base.pseudoscalar, -w)
 
     def decode_ipns_round_vga_attitude(self, b):
         return self.decode_ipns_round_vga_normal(b).ga_undual()
@@ -1590,10 +1625,10 @@ class _CGaGeometricSpaceCore:
 
     def decode_opns_tangent_cga_normal(self, b):
         if b.subspace_dimensions == self._dim - 1:
-            s = np.asarray(b.ga_undual().to_vector(), dtype=float)
+            s = _array(b.ga_undual().to_vector())
             w = self._eo_coefficient(s)
             sign = float((self.euclidean_space_base.dimensions & 2) - 1)
-            return self._space.scalar(sign * w)
+            return weighted(self._space.scalar, sign * w)
         return self.euclidean_subspace(self.get_cga_euclidean_part(self._contract_ei(b)).ga_dual())
 
     def decode_opns_hyper_sphere_cga_normal(self, b):
@@ -1627,8 +1662,8 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_tangent_cga_normal(self, b):
         if b.subspace_dimensions == 1:
-            s = np.asarray(b.to_vector(), dtype=float)
-            return self._space.scalar(-(self._eo_coefficient(s)))
+            s = _array(b.to_vector())
+            return weighted(self._space.scalar, -(self._eo_coefficient(s)))
         normal = self.get_cga_euclidean_part(self._contract_ei(b).times(self._ipw()))
         if (self.euclidean_space_base.dimensions & 2) == 0:
             normal = normal.negative()
@@ -1636,7 +1671,7 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_hyper_sphere_cga_normal(self, b):
         w = self._space.inner_product(self._cga_ei_neg_vector, b.to_vector())
-        return self._space.scalar(-w)
+        return weighted(self._space.scalar, -w)
 
     def decode_ipns_round_cga_normal(self, b):
         return self.euclidean_subspace(self.decode_ipns_round_vga_normal(b))
@@ -1665,10 +1700,10 @@ class _CGaGeometricSpaceCore:
 
     def decode_opns_tangent_vga_normal(self, b):
         if b.subspace_dimensions == self._dim - 1:
-            s = np.asarray(b.ga_undual().to_vector(), dtype=float)
+            s = _array(b.ga_undual().to_vector())
             w = self._eo_coefficient(s)
             sign = float((self.euclidean_space_base.dimensions & 2) - 1)
-            return self.euclidean_space_base.scalar(sign * w)
+            return weighted(self.euclidean_space_base.scalar, sign * w)
         return self.get_cga_euclidean_part(self._contract_ei(b)).ga_dual()
 
     def decode_opns_hyper_sphere_vga_normal(self, b):
@@ -1695,7 +1730,7 @@ class _CGaGeometricSpaceCore:
         return normal.negative() if k % 2 == 1 else normal
 
     def decode_ipns_hyper_plane_vga_normal(self, b):
-        return self._ipns_hyper_plane_vga_normal_core(np.asarray(b.to_vector(), dtype=float))
+        return self._ipns_hyper_plane_vga_normal_core(_array(b.to_vector()))
 
     def decode_ipns_flat_vga_normal(self, b):
         normal = self.get_cga_euclidean_part(b)
@@ -1704,8 +1739,8 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_tangent_vga_normal(self, b):
         if b.subspace_dimensions == 1:
-            s = np.asarray(b.to_vector(), dtype=float)
-            return self.euclidean_space_base.scalar(-(self._eo_coefficient(s)))
+            s = _array(b.to_vector())
+            return weighted(self.euclidean_space_base.scalar, -(self._eo_coefficient(s)))
         normal = self.get_cga_euclidean_part(self._contract_ei(b).times(self._ipw()))
         if (self.euclidean_space_base.dimensions & 2) == 0:
             normal = normal.negative()
@@ -1713,7 +1748,7 @@ class _CGaGeometricSpaceCore:
 
     def decode_ipns_hyper_sphere_vga_normal(self, b):
         w = self._space.inner_product(self._cga_ei_neg_vector, b.to_vector())
-        return self.euclidean_space_base.scalar(-w)
+        return weighted(self.euclidean_space_base.scalar, -w)
 
     def decode_ipns_round_vga_normal(self, b):
         sign = float((self.euclidean_space_base.dimensions & 2) - 1)
@@ -1733,7 +1768,7 @@ class _CGaGeometricSpaceCore:
 
     # ------------------------------------------------------------------ weights
     def _euclidean_norm_of_vector(self, b) -> float:
-        s = np.asarray(b.to_vector(), dtype=float)
+        s = _array(b.to_vector())
         sq = 0.0
         for i in range(self.euclidean_space_base.dimensions):
             sq += s[i] * s[i]
@@ -1783,7 +1818,7 @@ class _CGaGeometricSpaceCore:
         return self._contract_ei(b).magnitude()
 
     def decode_ipns_hyper_sphere_weight(self, b) -> float:
-        return abs(b.get_cga_vector_eo_scalar())
+        return abs(self._eo_coefficient(b.to_vector()) if has_rates(b) else b.get_cga_vector_eo_scalar())
 
     def decode_ipns_round_weight(self, b) -> float:
         return self._contract_ei(b).magnitude()
@@ -1835,7 +1870,7 @@ class _CGaGeometricSpaceCore:
 
     def decode_opns_flat_center(self, b, probe_point=None) -> np.ndarray:
         q = self._cga_eo_vector if probe_point is None else self._point_vector(probe_point)
-        v = np.asarray(b.project_vector(q), dtype=float)
+        v = _array(b.project_vector(q))
         return self._extract_euclidean_point(v, self._eo_coefficient(v))
 
     def decode_opns_tangent_center(self, b) -> np.ndarray:
@@ -1860,13 +1895,13 @@ class _CGaGeometricSpaceCore:
         raise ValueError("Invalid or undefined OPNS subspace kind.")
 
     def decode_ipns_hyper_plane_center(self, b, probe_point=None) -> np.ndarray:
-        return self._ipns_hyper_plane_center_core(np.asarray(b.to_vector(), dtype=float), probe_point)
+        return self._ipns_hyper_plane_center_core(_array(b.to_vector()), probe_point)
 
     def decode_ipns_flat_center(self, b, probe_point=None) -> np.ndarray:
         if b.subspace_dimensions == 1:
-            return self._ipns_hyper_plane_center_core(np.asarray(b.to_vector(), dtype=float), probe_point)
+            return self._ipns_hyper_plane_center_core(_array(b.to_vector()), probe_point)
         q = self._cga_eo_vector if probe_point is None else self._point_vector(probe_point)
-        v = np.asarray(b.reject_vector(q), dtype=float)
+        v = _array(b.reject_vector(q))
         return self._extract_euclidean_point(v, self._eo_coefficient(v))
 
     def decode_ipns_tangent_center(self, b) -> np.ndarray:
@@ -2235,34 +2270,34 @@ class _CGaGeometricSpaceCore:
         return True, w, center, sq_r
 
     def decode_ipns_hyper_sphere(self, b) -> CanonicalCGaBladeComponents:
-        ok, w, center, sq_r = self._try_decode_ipns_hyper_sphere_core(np.asarray(b.to_vector(), dtype=float))
+        ok, w, center, sq_r = self._try_decode_ipns_hyper_sphere_core(_array(b.to_vector()))
         if not ok:
             raise RuntimeError("Degenerate hypersphere: its e_o coefficient is zero.")
-        att = self.euclidean_space_base.pseudoscalar(-w)
-        if sq_r == 0.0:
+        att = weighted(self.euclidean_space_base.pseudoscalar, -w)
+        if plain(sq_r) == 0.0:
             return self._components.tangent_from_attitude(self, att, center)
         return self._components.round_from_attitude(self, att, center, sq_r)
 
     def decode_ipns_hyper_sphere_center(self, b) -> np.ndarray:
-        ok, _, center, _ = self._try_decode_ipns_hyper_sphere_core(np.asarray(b.to_vector(), dtype=float))
+        ok, _, center, _ = self._try_decode_ipns_hyper_sphere_core(_array(b.to_vector()))
         if not ok:
             raise RuntimeError("Degenerate hypersphere: cannot extract center from zero weight.")
         return center
 
     def decode_ipns_hyper_sphere_weight_and_center(self, b):
-        ok, w, center, _ = self._try_decode_ipns_hyper_sphere_core(np.asarray(b.to_vector(), dtype=float))
+        ok, w, center, _ = self._try_decode_ipns_hyper_sphere_core(_array(b.to_vector()))
         if not ok:
             raise RuntimeError("Degenerate hypersphere: weight is zero.")
         return WeightAndCenter(abs(w), center)
 
     def decode_ipns_hyper_sphere_center_and_squared_radius(self, b):
-        ok, _, center, sq_r = self._try_decode_ipns_hyper_sphere_core(np.asarray(b.to_vector(), dtype=float))
+        ok, _, center, sq_r = self._try_decode_ipns_hyper_sphere_core(_array(b.to_vector()))
         if not ok:
             raise RuntimeError("Degenerate hypersphere: weight is zero.")
         return CenterAndSquaredRadius(center, sq_r)
 
     def decode_ipns_hyper_sphere_squared_radius(self, b) -> float:
-        ok, _, _, sq_r = self._try_decode_ipns_hyper_sphere_core(np.asarray(b.to_vector(), dtype=float))
+        ok, _, _, sq_r = self._try_decode_ipns_hyper_sphere_core(_array(b.to_vector()))
         return sq_r if ok else 0.0
 
     def _decode_round(self, b, is_ipns: bool = False, is_tangent: bool = False) -> tuple[np.ndarray, float]:

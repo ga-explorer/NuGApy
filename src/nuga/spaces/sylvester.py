@@ -103,7 +103,7 @@ class SylvesterQuadraticSpace(QuadraticSpace):
         {-1, 0, +1} (C# ``Debug.Assert``), so any other value breaks M, M⁺, weighting and validity.
         Here the signs go to the canonical base and |d| (1 on zero entries) to the scaling vector, so
         M = diag(s∘η) = diag(d) exactly; for d in {-1, 0, +1} the result is identical to C#."""
-        d = np.asarray(metric_matrix_diagonal, dtype=np.float64).ravel()
+        d = U.real_array(metric_matrix_diagonal).ravel()
         if not np.all(np.isfinite(d)):
             raise ValueError("Metric diagonal entries must be finite.")
         n = d.shape[0]
@@ -125,7 +125,7 @@ class SylvesterQuadraticSpace(QuadraticSpace):
                 return cls(base, np.ones(n), U.as_matrix(args[1]), base.tolerances if tolerances is None else _tol(n, tolerances))
             s, q = args[1], args[2]
             tol = args[3] if len(args) > 3 else tolerances
-            return cls(base, np.asarray(s, dtype=np.float64), U.as_matrix(q), _tol(base.dimensions, tol))
+            return cls(base, U.real_array(s), U.as_matrix(q), _tol(base.dimensions, tol))
         m = U.as_matrix(args[0])
         tol = args[1] if len(args) > 1 else tolerances
         return cls._from_metric_matrix(m, _tol(m.shape[0], tol))
@@ -171,7 +171,7 @@ class SylvesterQuadraticSpace(QuadraticSpace):
         n = base_metric_space.dimensions
         super().__init__(n, tolerances)
         q = np.array(U.as_matrix(orthogonal_frame), dtype=np.float64)
-        s = np.array(squared_scaling_vector, dtype=np.float64).ravel()
+        s = U.real_array(squared_scaling_vector, copy=True).ravel()
         if q.shape != (n, n):
             raise ValueError("orthogonalFrame must be the same dimension as base metric space")
         if not _is_square_orthogonal(q, self.tolerances.zero):

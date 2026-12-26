@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 
 from ..similitudes.canonical import CanonicalSimilitude
 from ..spaces.canonical import CanonicalQuadraticSpace
 from ..spaces.euclidean import EuclideanQuadraticSpace
+from . import _rates
+from ._rates import has_rates, with_rates
 from ._vectors import (DualQuaternion, angle as _angle, quaternion as as_quaternion, quaternion_rotation_matrix,
                        rotation_translation, vec)
+from .motions import RigidVelocity
 
 
 def _axis_frame_3d(axis_direction, zero_tol: float):
@@ -29,6 +33,41 @@ def _axis_frame_3d(axis_direction, zero_tol: float):
     return d, u, v
 
 
+class PGaPlane(NamedTuple):
+    """A hyperplane ``n·x + δ = 0`` with a unit normal, and the weight of its blade."""
+
+    normal: np.ndarray
+    origin_distance: float
+    weight: float
+
+
+class PGaLine(NamedTuple):
+    """A line of the three-dimensional space with a unit direction, its moment and the weight of its blade.
+
+    The moment is ``c × d`` for any point c of the line.
+    """
+
+    direction: np.ndarray
+    moment: np.ndarray
+    weight: float
+
+
+class PGaFlat(NamedTuple):
+    """The attitude of a flat, whose weight is the weight of the flat, and the point of the flat nearest to a probe."""
+
+    attitude: object
+    center: np.ndarray
+
+
+class EuclideanMotion(NamedTuple):
+    """The map ``x ↦ s R x + t``."""
+
+    rotation: np.ndarray
+    translation: np.ndarray
+    scaling_factor: float = 1.0
+
+
+@with_rates("pga")
 class PGaGeometricSpace:
     """PGA: points are grade-n blades (meets of hyperplanes), hyperplanes are vectors ``n + δ e0``."""
 
@@ -177,6 +216,119 @@ class PGaGeometricSpace:
     def dual_flat(self, center, attitude, weight: float = 1.0):
         return self.flat(center, attitude, weight).hodge_dual()
 
+    # ------------------------------------------------------------------ decoders (dual PGA / IPNS)
+    def _euclidean_rows(self) -> slice:
+        return slice(0, self._dim - 1)
+
+    def _parity(self, attitude_dimension: int) -> float:
+        """The sign between the attitude of a flat and the normal blade that :meth:`flat` stores."""
+        return -1.0 if attitude_dimension % 2 == 0 else 1.0
+
+    def is_ideal(self, blade) -> bool:
+        """Whether the element lies at infinity: ``e_0 ∧ X = 0``, so the blade has no finite point."""
+        q = blade.value.basis_matrix if has_rates(blade) else blade.basis_matrix
+        if q.shape[1] == 0:
+            return False
+        # The blade contains e_0 if the Euclidean parts of its vectors are dependent.
+        smallest = float(np.linalg.svd(q[:-1, :], compute_uv=False)[-1]) if q.shape[1] < self._dim else 0.0
+        return smallest <= self.tolerances.geometric
+
+    def _check_finite(self, blade) -> None:
+        if self.is_ideal(blade):
+            raise ValueError("the element lies at infinity, so it has no position")
+
+    def _nearest_point(self, flat, probe_point) -> np.ndarray:
+        n = self._dim - 1
+        x = np.zeros(n) if probe_point is None else vec(probe_point, n)
+        self._check_finite(flat)
+        if flat.subspace_dimensions == 0:
+            return x.copy()
+        # The planes nⱼ·x + δⱼ = 0 of the flat are the columns of the basis.
+        a, d = flat.basis_matrix[:n, :], flat.basis_matrix[n, :]
+        q, r = np.linalg.qr(a)
+        return x - q @ np.linalg.solve(r.T, a.T @ x + d)
+
+    def decode_center(self, flat, probe_point=None) -> np.ndarray:
+        """The point of a flat nearest to a probe point, or to the origin."""
+        return self._nearest_point(flat, probe_point)
+
+    def decode_attitude(self, flat):
+        """The weighted Euclidean attitude of a flat, the inverse of :meth:`flat`."""
+        n = self._dim - 1
+        k = flat.subspace_dimensions
+        if k == 0:
+            return self.euclidean_space_base.scalar(flat.weight).ga_undual(self._parity(n))
+        self._check_finite(flat)
+        star = self.euclidean_space_base.subspace(np.array(flat.basis_matrix[:n, :]), flat.weight)
+        return star.ga_undual(self._parity(n - k))
+
+    def decode_flat(self, flat, probe_point=None) -> PGaFlat:
+        """Attitude and centre of a finite flat."""
+        return PGaFlat(self.decode_attitude(flat), self.decode_center(flat, probe_point))
+
+    def decode_point(self, blade) -> np.ndarray:
+        """The position of a finite point."""
+        if blade.subspace_dimensions != self._dim - 1:
+            raise ValueError(f"A point is a blade of grade {self._dim - 1}.")
+        return self.decode_center(blade)
+
+    def decode_direction(self, blade) -> np.ndarray:
+        """The weighted direction of an ideal point, the inverse of :meth:`direction`."""
+        if blade.subspace_dimensions != self._dim - 1:
+            raise ValueError(f"An ideal point is a blade of grade {self._dim - 1}.")
+        if not self.is_ideal(blade):
+            raise ValueError("the point is finite, so it is not a direction")
+        return np.array(blade.hodge_undual().to_vector()[: self._dim - 1])
+
+    def decode_hyper_plane(self, blade) -> PGaPlane:
+        """Unit normal, distance and weight of a finite hyperplane, for ``weight · (n + δ e_0)``."""
+        if blade.subspace_dimensions != 1:
+            raise ValueError("A hyperplane is a blade of grade 1.")
+        self._check_finite(blade)
+        v = blade.to_vector()
+        if has_rates(v):
+            normal = v._part(self.euclidean_space_base, self._euclidean_rows())
+            size = normal.norm()
+            return PGaPlane(normal / size, v[self._dim - 1] / size, size)
+        size = float(np.linalg.norm(v[:-1]))
+        return PGaPlane(v[:-1] / size, float(v[-1]) / size, size)
+
+    def decode_line_3d(self, blade) -> PGaLine:
+        """Direction, moment and weight of a finite line, the inverse of :meth:`line` and :meth:`line_from_plucker`."""
+        if self._dim != 4:
+            raise RuntimeError("Line decoding is only valid in 3D Euclidean spaces (4D PGA).")
+        if blade.subspace_dimensions != 2:
+            raise ValueError("A line is a blade of grade 2.")
+        direction = self.decode_attitude(blade).to_vector()
+        center = self.decode_center(blade)
+        if has_rates(direction):
+            size = direction.norm()
+            d = direction / size
+            m = type(d)(d.space, np.cross(center.value, d.value),
+                        np.cross(center.rates, d.value) + np.cross(center.value, d.rates))
+            return PGaLine(d, m, size)
+        direction = np.asarray(direction, dtype=np.float64)
+        size = float(np.linalg.norm(direction))
+        d = direction / size
+        return PGaLine(d, np.cross(center, d), size)
+
+    def decode_motion(self, motor) -> EuclideanMotion:
+        """Rotation matrix and translation of a versor. The matrix has determinant -1 for an odd versor."""
+        n = self._dim - 1
+        s = np.asarray(motor.get_similarity_matrix(), dtype=np.float64)
+        r = s[:n, :n].copy()
+        # The versor maps the plane n + δ e_0 to R n + (δ - R n·t) e_0.
+        return EuclideanMotion(r, -r @ s[n, :n])
+
+    def get_velocity(self, motor, direction: int = 1, in_body: bool = False) -> RigidVelocity:
+        """The velocity of a moving body along a direction, from its motor with rates.
+
+        The result is in the fixed frame, or in the frame of the body if ``in_body`` is true.
+        """
+        field = _rates.pga_velocity_field(self, motor)
+        velocity = RigidVelocity(field.linear[direction - 1], field.angular[direction - 1])
+        return velocity.in_body(*self.decode_motion(motor.value)[:2]) if in_body else velocity
+
     # ------------------------------------------------------------------ versors
     def _sim(self, normals) -> CanonicalSimilitude:
         return CanonicalSimilitude(self.galilean_space_base, normals, 1.0)
@@ -185,7 +337,15 @@ class PGaGeometricSpace:
         return self.galilean_space_base.similitude(np.zeros((self._dim, 0)))
 
     def reflection(self, pga_flat) -> CanonicalSimilitude:
-        return self._sim(pga_flat.basis_matrix)
+        """The reflection in a finite flat: in a plane, about a line, or in a point."""
+        if pga_flat.subspace_dimensions == 0:
+            return self._identity()
+        self._check_finite(pga_flat)
+        # The reflections in the planes of the flat commute only if their Euclidean normals are orthogonal. The columns
+        # of the basis are orthogonal together with their e_0 entries, which is a different condition.
+        q = pga_flat.basis_matrix
+        r = np.linalg.qr(q[:-1, :], mode="r")
+        return self._sim(np.linalg.solve(r.T, q.T).T)
 
     def motor_from_bivector(self, pga_bivector) -> CanonicalSimilitude:
         """Motor ``exp(B)`` of a PGA 2-blade, read as bivector coefficients ``C`` (generator ``L = C M``).
@@ -447,4 +607,4 @@ class PGaGeometricSpace:
         return self._sim(m)
 
 
-__all__ = ["PGaGeometricSpace"]
+__all__ = ["EuclideanMotion", "PGaFlat", "PGaGeometricSpace", "PGaLine", "PGaPlane"]
