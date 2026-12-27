@@ -194,6 +194,72 @@ class MotorMeasurements:
         m.invariant_side = None
         return m
 
+    def _camera_matrix(self, camera, image_dimensions: int | None = None) -> np.ndarray:
+        a = np.asarray(getattr(camera, "matrix", camera), dtype=np.float64)
+        n = self.states.n
+        if a.ndim != 2 or a.shape[1] != n + 1 or a.shape[0] < 2 or image_dimensions not in (None, a.shape[0] - 1):
+            raise ValueError(f"expected a camera that maps the homogeneous coordinates of {n} dimensions")
+        return a
+
+    def camera_points(self, camera, points, measured, noise, seen_from: Frame | str = Frame.BODY) -> StateMeasurement:
+        """The image points of known points, seen by a camera.
+
+        ``camera`` is a :class:`~nuga.geometry.PGaProjectiveMap`, or its matrix P, and takes the coordinates of the sensor frame to the
+        image. ``noise`` is the covariance of an image point. Leave out points behind the camera, because P cannot tell them from the
+        ones in front of it. NaN means that a number is missing.
+        """
+        x, p = self._rows(points), self._camera_matrix(camera)
+
+        def build(motion, field):
+            y, dy = self._points(motion, field, x)
+            h = y @ p[:, :-1].T + p[:, -1]
+            depth = h[:, -1:]
+            if np.any(depth == 0.0):
+                raise ValueError("a point has no image, because it is in the plane of the camera centre")
+            u = h[:, :-1] / depth
+            if field is None:
+                return u, None
+            dh = dy @ p[:, :-1].T
+            return u, (dh[:, :, :-1] - u * dh[:, :, -1:]) / depth
+
+        m = self._measurement(len(x), measured, noise, seen_from, build)
+        m.invariant_side = None
+        return m
+
+    def camera_lines(self, camera, points, directions, measured_starts, measured_ends, noise,
+                     seen_from: Frame | str = Frame.BODY) -> StateMeasurement:
+        """The images of known lines of the three-dimensional space, seen by a camera.
+
+        A measured line is given by two of its points, such as the ends of a segment that a line detector found. They need not be the
+        images of special points of the known line. The numbers of an object are the distances of the two points from the image of the
+        known line, and ``noise`` is their covariance.
+        """
+        x, d, p = self._rows(points), self._units(directions), self._camera_matrix(camera, 2)
+        if self.states.n != 3:
+            raise ValueError("camera_lines needs three dimensions")
+        ends = np.stack([np.asarray(e, dtype=np.float64).reshape(len(x), 2) for e in (measured_starts, measured_ends)], axis=1)
+        ends = np.concatenate([ends, np.ones((len(x), 2, 1))], axis=2)
+
+        def build(motion, field):
+            # The image of the blade x ∧ d of two homogeneous points is the outer product of their images.
+            y, dy = self._points(motion, field, x)
+            v, dv = self._directions(motion, field, d)
+            a, b = y @ p[:, :-1].T + p[:, -1], v @ p[:, :-1].T
+            line = np.cross(a, b)
+            size = np.linalg.norm(line[:, :2], axis=1)[:, None]
+            if np.any(size <= 1e-12 * (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))[:, None]):
+                raise ValueError("a line has no image, because it goes through the camera centre or lies at infinity")
+            distances = np.einsum("kei,ki->ke", ends, line) / size
+            if field is None:
+                return distances, None
+            rate = np.cross(dy @ p[:, :-1].T, b) + np.cross(a, dv @ p[:, :-1].T)
+            growth = np.einsum("ki,pki->pk", line[:, :2], rate[:, :, :2])[:, :, None] / size**2
+            return distances, np.einsum("kei,pki->pke", ends, rate) / size - growth * distances
+
+        m = self._measurement(len(x), np.zeros((len(x), 2)), noise, seen_from, build)
+        m.invariant_side = None
+        return m
+
     def motor(self, measured: Gaussian) -> StateMeasurement:
         """A measured pose with its own uncertainty."""
         return StateMeasurement(lambda x: x, measured)

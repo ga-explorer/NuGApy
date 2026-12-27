@@ -6,10 +6,11 @@ from .cga_components import CanonicalCGaBladeComponents, CGaBladeComponents, Wit
 from .enums import CGaBladeEncoding, CGaBladeKind
 from .motions import RigidVelocity
 from .pga import EuclideanMotion, PGaFlat, PGaGeometricSpace, PGaLine, PGaPlane
+from .projective_maps import CameraParameters, PGaProjectiveMap
 from .witt_cga import WittCGaGeometricSpace
 from ._vectors import DualQuaternion, PolarAngle
 
 __all__ = [
     "AffineSubspace", "CanonicalCGaGeometricSpace", "CGaBladeComponents", "CanonicalCGaBladeComponents",
-    "WittCGaBladeComponents", "CGaBladeEncoding", "CGaBladeKind", "PGaGeometricSpace", "PGaFlat", "PGaLine", "PGaPlane", "EuclideanMotion", "RigidVelocity", "WittCGaGeometricSpace", "DualQuaternion", "PolarAngle",
+    "WittCGaBladeComponents", "CGaBladeEncoding", "CGaBladeKind", "PGaGeometricSpace", "PGaFlat", "PGaLine", "PGaPlane", "CameraParameters", "PGaProjectiveMap", "EuclideanMotion", "RigidVelocity", "WittCGaGeometricSpace", "DualQuaternion", "PolarAngle",
 ]

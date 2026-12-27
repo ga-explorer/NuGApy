@@ -18,7 +18,7 @@ Companion document: The NuGApy API Guide (system design and API reference).
 
 [abstract]
 .Abstract
-This document is the mathematical reference of NuGApy, a Python numerical library (imported as `nuga`) for computing with real quadratic spaces of arbitrary signature. A quadratic space of dimension stem:[n] is stem:[R^n] equipped with a symmetric, possibly singular metric matrix stem:[M]; the library realises Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, and Witt-layout metrics as special cases. The paper develops the underlying theory in full: the classification of metrics by Sylvester's law of inertia and the Witt reduction; the isometry group stem:[O(M)], its Lie algebra stem:[o(M)] of metric-skew generators, and the exponential image; blades as weighted subspace representatives, with their geometric algebra products, involutions, and duality; bivectors as skew coefficient matrices forming the Lie algebra of the isometry group; and similitudes as scaled versors, i.e. products of reflections. It then states every algorithm the library implements, with its numerical tolerances and its leading computational cost: real Schur spectral analysis with eigenvalue clustering, factorisation of isometries into reflections, closed-form and generic plane exponentials, logarithms of isometries with a degenerate radical, the exp-image test for indefinite metrics, determinant-scaled Newton iteration for optimal frame maps, metric Gram–Schmidt orthogonalisation, and the Sylvester and Witt coordinate reductions that turn each metric-specific computation into a conjugation of a canonical one. Compensated and error-free kernels are treated as first-class numerical objects. A final part builds Euclidean geometry on top of the quadratic spaces: projective geometric algebra (PGA) over the Galilean metric, conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces; it gives the encodings of points, flats, rounds, and tangents, their classification and decoding, and the versors of the conformal group. The last part covers full multivectors in any metric, symmetry classes of operators on vector-valued signals, and quaternions and dual quaternions. A chapter on geometric calculus gives exact derivative rules for all of these objects, for moving bodies, fits and curved surfaces, and a chapter on Kalman filters explains the estimation of uncertain objects. Another chapter treats systems and signals with a symmetry. The companion NuGApy stem:[API] Guide documents the software system and its public classes.
+This document is the mathematical reference of NuGApy, a Python numerical library (imported as `nuga`) for computing with real quadratic spaces of arbitrary signature. A quadratic space of dimension stem:[n] is stem:[R^n] equipped with a symmetric, possibly singular metric matrix stem:[M]; the library realises Euclidean, anti-Euclidean, semi-Euclidean, Minkowski, Lorentzian, Galilean, and Witt-layout metrics as special cases. The paper develops the underlying theory in full: the classification of metrics by Sylvester's law of inertia and the Witt reduction; the isometry group stem:[O(M)], its Lie algebra stem:[o(M)] of metric-skew generators, and the exponential image; blades as weighted subspace representatives, with their geometric algebra products, involutions, and duality; bivectors as skew coefficient matrices forming the Lie algebra of the isometry group; and similitudes as scaled versors, i.e. products of reflections; and outermorphisms, the linear maps between two spaces. It then states every algorithm the library implements, with its numerical tolerances and its leading computational cost: real Schur spectral analysis with eigenvalue clustering, factorisation of isometries into reflections, closed-form and generic plane exponentials, logarithms of isometries with a degenerate radical, the exp-image test for indefinite metrics, determinant-scaled Newton iteration for optimal frame maps, metric Gram–Schmidt orthogonalisation, and the Sylvester and Witt coordinate reductions that turn each metric-specific computation into a conjugation of a canonical one. Compensated and error-free kernels are treated as first-class numerical objects. A final part builds Euclidean geometry on top of the quadratic spaces: projective geometric algebra (PGA) over the Galilean metric, conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces; it gives the encodings of points, flats, rounds, and tangents, their classification and decoding, and the versors of the conformal group. The last part covers full multivectors in any metric, symmetry classes of operators on vector-valued signals, and quaternions and dual quaternions. A chapter on geometric calculus gives exact derivative rules for all of these objects, for moving bodies, fits and curved surfaces, and a chapter on Kalman filters explains the estimation of uncertain objects. Another chapter treats systems and signals with a symmetry. The companion NuGApy stem:[API] Guide documents the software system and its public classes.
 
 == Introduction: scope and notation
 
@@ -910,6 +910,253 @@ The similitude and bivector kernels call a common set of compensated primitives,
 *Bivector update.* The bivector update applies stem:[s^2\,R\,C\,R^T] in place, using the formula of <<sec-actions>>. For each reflection in reverse order, stem:[p=C(M\,n)] is accumulated column by column with `two_product` and `two_sum`, and the errors go into a second compensated vector; if stem:[p] is exactly zero the reflection is skipped; otherwise each strict upper entry is updated and its mirror set to the negative; at the end every entry is multiplied by stem:[s^2] unless stem:[s^2=1]. Compensation covers the dot products that form stem:[p]; the entrywise update of stem:[C] is plain arithmetic.
 
 *Python implementation.* The error-free kernels are explicit scalar loops that use `math.fma`, so that their rounding order matches the C# kernels; scratch vectors are ordinary NumPy arrays.
+
+[[sec-outermorphisms]]
+== Outermorphisms between quadratic spaces
+
+This section covers linear maps that need not be similitudes. Let stem:[V] and stem:[W] be quadratic spaces with the dimensions stem:[n] and stem:[m] and the metric matrices stem:[M_V] and stem:[M_W], and let stem:[A] be a stem:[m\times n] matrix. No relation between stem:[A] and the metrics is assumed.
+
+=== Definition and images
+
+The *outermorphism* of stem:[x\mapsto Ax] is the linear map of multivectors with
+
+[stem]
+++++
+f(x)=A\,x,\qquad f(a\wedge b)=f(a)\wedge f(b),\qquad f(1)=1.
+++++
+
+On grade stem:[k] its matrix is the *compound matrix* stem:[C_k(A)] of all stem:[k\times k] minors. The Cauchy-Binet formula stem:[C_k(BA)=C_k(B)\,C_k(A)] says that the composition of two maps is the composition of their outermorphisms. If stem:[m=n], the pseudoscalar stem:[I] satisfies stem:[f(I)=\det(A)\,I].
+
+*Blades.* A blade is stored as a weight stem:[w] and an orthonormal basis stem:[Q]. Its image is stem:[w\,(Aq_1)\wedge \cdots \wedge (Aq_k)]. With a factorisation stem:[AQ=Q'T], where stem:[Q'] has orthonormal columns and stem:[T] is triangular, this is the blade with the basis stem:[Q'] and the weight stem:[w\det T]. If stem:[AQ] has a rank below stem:[k], the image is zero. If stem:[A] has full column rank, no blade maps to zero, so the library then does not test the rank of stem:[AQ].
+
+*Bivectors.* The image of a bivector with the coefficients stem:[C] has the coefficients stem:[A\,C\,A^T], and rounding errors that are not skew-symmetric are removed.
+
+*Tangents.* If stem:[X] changes at the rate stem:[\dot X], its image changes at the rate stem:[f(\dot X)], because stem:[f] is linear. The same holds for the rate of a blade in factored form.
+
+=== Adjoint, transpose and normals
+
+The *adjoint* stem:[\bar f] moves the map to the other side of the inner product:
+
+[stem]
+++++
+\langle f(X),Y\rangle_W=\langle X,\bar f(Y)\rangle_V,\qquad \bar A=M_V^{-1}A^T\,M_W.
+++++
+
+It is the transpose only if both metrics are Euclidean, and it does not exist if stem:[M_V] is singular. The transpose stem:[A^T] exists in every metric, and maps the coefficients of a linear function on stem:[W] to those of its pull-back on stem:[V].
+
+A hyperplane with the normal stem:[n] has the points stem:[\langle n,x\rangle=0]. For an invertible stem:[A], the image of the hyperplane has the normal stem:[\bar f^{-1}(n)], with the matrix stem:[M_W^{-1}A^{-T}M_V], and not stem:[f(n)]. Dual blades map in the same way. Only for an isometry are both the same.
+
+*Pull-back.* The vectors whose image lies in a subspace stem:[B] of stem:[W] form the subspace stem:[f^{-1}(B)], also if stem:[A] has no inverse. With the Hodge dual stem:[\star], which uses no metric, the library computes it as
+
+[stem]
+++++
+\star f^{*}(B)=f_{A^T}(\star B).
+++++
+
+It contains the kernel of stem:[A]. For a square matrix the result is stem:[\det(A)\,A^{-1}(B)]. It is zero if stem:[B] and the image of stem:[A] together do not span stem:[W].
+
+=== Special maps
+
+* A similitude has the matrix stem:[sR]. A map is a similarity if stem:[A^T\,M_W\,A=s^2M_V] for some stem:[s>0], and an isometry for stem:[s=1]. Here stem:[A] need not be square.
+* The reflection in the hyperplane with the normal stem:[n] is stem:[x-2\langle x,n\rangle n/\langle n,n\rangle], and the projection on it is stem:[x-\langle x,n\rangle n/\langle n,n\rangle].
+* If stem:[P] is the metric projection on a subspace that is not null, then stem:[1-P] is the rejection and stem:[2P-1] is the reflection that keeps the subspace.
+* Between two representations of one metric, such as the canonical and the Witt layout, the isometry goes through the canonical coordinates of both.
+
+=== Principal directions and polar decomposition
+
+If both metrics are positive definite, there are vectors stem:[v_i] of stem:[V] and stem:[u_i] of stem:[W], orthonormal in the metric of their space, with
+
+[stem]
+++++
+f(v_i)=s_i\,u_i,\qquad s_1\ge s_2\ge \cdots\ge 0.
+++++
+
+The numbers stem:[s_i] are the stretches of the map. With coordinates in orthonormal bases, stem:[\hat A=T_W\,A\,T_V^{-1}], this is the usual singular value decomposition of stem:[\hat A], and stem:[s_i^2] are the eigenvalues of stem:[\bar f f]. Because stem:[f(v_1\wedge \cdots \wedge v_k)=s_1\cdots s_k\;u_1\wedge \cdots \wedge u_k], the unit stem:[k]-blade that grows most is the one of the first stem:[k] vectors, and no unit stem:[k]-blade grows by more than stem:[s_1\cdots s_k].
+
+*Polar decomposition.* The map is a stretch followed by an isometry, or the isometry followed by another stretch:
+
+[stem]
+++++
+f=U S=S'U,\qquad S=\sum_i s_i\,v_i\,\bar v_i,\qquad U=\sum_i u_i\,\bar v_i,\qquad S=\bar S,\quad S'=U S\,\bar U .
+++++
+
+Here stem:[\bar v] is the linear function stem:[x\mapsto\langle v,x\rangle]. If stem:[m<n], stem:[U] keeps the inner products of the vectors orthogonal to the kernel. Of all isometries, stem:[U] is the nearest one to stem:[f]. The nearest similitude, with the smallest sum stem:[\sum_i\Vert f(e_i)-s\,R\,e_i\Vert^2] over an orthonormal basis, is stem:[R=U] and stem:[s=\operatorname{tr}(S)/n].
+
+For other metrics that are not degenerate, a polar decomposition with stem:[S^2=\bar f f] exists if stem:[f] is invertible and stem:[\bar f f] has no eigenvalue that is negative or zero. Newton's method finds it without a square root:
+
+[stem]
+++++
+U_0=f,\qquad U_{j+1}=\tfrac12\bigl(\gamma_j U_j+\gamma_j^{-1}\,\bar U_j^{-1}\bigr),\qquad S=\bar U f .
+++++
+
+The factor stem:[\gamma_j] makes the determinants equal and saves steps far from the solution. If the method does not converge to an isometry and a stretch with positive eigenvalues, the library reports that there is no decomposition. A metric with a null vector, as in PGA, has neither of these decompositions. For an affine map use its linear part.
+
+*Pseudoinverse and low rank.* The pseudoinverse takes stem:[y] to the shortest stem:[x] for which stem:[\Vert f(x)-y\Vert] is smallest:
+
+[stem]
+++++
+f^{+}=\sum_{s_i>0}s_i^{-1}\,v_i\,\bar u_i .
+++++
+
+Both lengths belong to the metrics. If the metric of the measurements is the inverse of their covariance, the pseudoinverse therefore gives the weighted least squares solution. The sum over the first stem:[r] terms of stem:[f=\sum_i s_i u_i\bar v_i] is the nearest map of rank stem:[r], with the error stem:[s_{r+1}]. The same truncation in the pseudoinverse suppresses the noise in directions that the measurements hardly show.
+
+=== Determinant, volumes and invariants
+
+If the dimensions are equal, stem:[f(I)=\det(A)\,I'] for the pseudoscalars of the coordinates. The metric volume of a subspace with the basis stem:[Q] changes by the factor
+
+[stem]
+++++
+\sqrt{\left|\frac{\det(Q^TA^TM_WA\,Q)}{\det(Q^TM_VQ)}\right|}.
+++++
+
+The adjugate is the matrix with stem:[A\operatorname{adj}(A)=\det(A)\,1]. It also exists for a singular map, and its transpose maps the coefficients of hyperplanes up to a factor.
+
+For an operator, the traces stem:[c_k=\operatorname{tr}C_k(A)] of the map on stem:[k]-vectors do not depend on the coordinates. They are the coefficients in
+
+[stem]
+++++
+\det(1+t A)=\sum_{k=0}^{n}c_k\,t^k,\qquad c_0=1,\quad c_1=\operatorname{tr}A,\quad c_n=\det A .
+++++
+
+The library finds them from the eigenvalues and not from the minors, whose number grows like stem:[2^{2n}].
+
+=== Classification
+
+With stem:[B=A^TM_WA], a map is a similarity if stem:[B=s^2M_V] for some stem:[s>0], and an isometry if stem:[s=1]. The spaces can be different for these two. The other classes need equal metric matrices, stem:[M_V=M_W], also if the space classes are not the same:
+
+* an *automorphism* of the vector space is any invertible map,
+* a *similitude* is an invertible similarity. In a metric that is not degenerate it is a product of reflections and a scaling, so it has a versor. A *rotation* is the case stem:[s=1], stem:[\det A=1].
+* A *scaling* is stem:[c\cdot 1], and the *identity* the case stem:[c=1].
+
+For an operator the library also tests stem:[A^2=A] (projection), stem:[A^2=1] (involution), stem:[\bar f=f], stem:[\bar f=-f] and stem:[f\bar f=\bar f f]. A projection is orthogonal if it is self-adjoint. All tests are relative to the size of the matrix, and they share the matrix stem:[B] and the determinant.
+
+=== Derivations and flows
+
+The *derivation* of an operator stem:[D] is the linear map of multivectors with
+
+[stem]
+++++
+D(a\wedge b)=D(a)\wedge b+a\wedge D(b),\qquad D(1)=0 .
+++++
+
+It is the velocity of a flow. If all vectors move by stem:[\dot x=Dx], every multivector moves by stem:[\dot X=D(X)], and stem:[f_t=e^{tD}] is the outermorphism that moves it by the time stem:[t]. On bivectors, stem:[D(C)=DC+CD^T]. The pseudoscalar changes at the rate stem:[D(I)=\operatorname{tr}(D)\,I], so stem:[\det e^{D}=e^{\operatorname{tr}D}]. The rate of a blade is not a blade in general. The library returns it as the motion of an orthonormal basis and the relative rate of the weight, the same form as for all derivatives of blades.
+
+In a metric that is not degenerate, stem:[D=S+K] with the self-adjoint part stem:[S=\tfrac12(D+\bar D)] and the skew-adjoint part stem:[K(x)=B\cdot x]. For the velocity gradient of a fluid, stem:[S] is the rate of strain and the bivector stem:[B] is the angular velocity. If stem:[S=0], the flow is the rotation stem:[e^{tB}] of the bivector.
+
+*Exponential.* The library scales stem:[D] to a 1-norm of at most 2, takes the Padé approximation of degree 13 and squares the result. Some known implementations scale less. For norms between 3 and 20 they lost up to three digits in our tests.
+
+*Logarithm.* Every invertible map without negative real eigenvalues has one real logarithm whose eigenvalues have imaginary parts between stem:[-\pi] and stem:[\pi]. The library uses it for
+
+[stem]
+++++
+f^{p}=e^{p\log f},\qquad f_t=f\,e^{t\log(f^{-1}g)}\quad(0\le t\le 1).
+++++
+
+The second formula joins two maps by a path that depends only on the maps and not on the coordinates. A map with a negative determinant has no real logarithm. For a similitude, the logarithm of the similitude also covers rotations by 180°.
+
+=== Restriction and direct sum
+
+Let stem:[E] be an isometry from a small space onto a subspace that is not null. Then stem:[f\circ E] is the restriction of stem:[f] to the subspace, and stem:[\bar E\circ f] is the part of the images in a subspace of the output space. The direct sum of two maps has the block diagonal matrix, and it needs spaces whose metric matrices have the same blocks.
+
+=== Affine maps, homographies and cameras
+
+A map of points with the matrix stem:[A] of the homogeneous coordinates stem:[(x,1)] takes flats to flats. In the dual form of PGA, where a vector is a point stem:[x+e_0], it is the outermorphism of stem:[A]. A line through stem:[a] and stem:[b] maps to stem:[f(a\wedge b)=f(a)\wedge f(b)], the line through the images. In the main form of PGA the vectors are planes, so the map is stem:[\star^{-1}f\,\star]. An affine map has stem:[A=\begin{pmatrix}L&t\\0&1\end{pmatrix}], a homography has any invertible matrix, and a pinhole camera has
+
+[stem]
+++++
+A=K\begin{pmatrix}R&t\end{pmatrix},\qquad \begin{pmatrix}u\\1\end{pmatrix}\propto A\begin{pmatrix}x\\1\end{pmatrix}.
+++++
+
+The adjoint does not exist here, because the metric of PGA is degenerate. The pull-back needs only the transpose. It gives the line of sight of an image point, and the plane through the centre of the camera and an image line. The kernel of a camera is its centre.
+
+Except for motors and similarities, such maps have no linear form in CGA, because stem:[\Vert Lx\Vert^2] is a multiple of stem:[\Vert x\Vert^2] only if stem:[L] is a similarity.
+
+*Camera measurements.* Let stem:[y] be a known point in the frame of the camera at the estimated pose, and stem:[h=A(y,1)] with the depth stem:[h_3]. The predicted image is stem:[u=(h_1,h_2)/h_3], and a rate stem:[\dot y] of the point gives stem:[\dot u=((\dot h_1,\dot h_2)-u\,\dot h_3)/h_3]. A known line with a point stem:[y] and a direction stem:[d] has the image stem:[\ell=A(y,1)\times A(d,0)], the outer product of the two images. The residual of a measured image point stem:[z] of the line is its distance
+
+[stem]
+++++
+r=\frac{\ell\cdot(z,1)}{\sqrt{\ell_1^2+\ell_2^2}},\qquad \dot\ell=A(\dot y,0)\times A(d,0)+A(y,1)\times A(\dot d,0).
+++++
+
+Two measured points for each line give all that an image shows of it. Their places along the line do not matter.
+
+=== Fits of linear maps, homographies and cameras
+
+The unknown is the matrix stem:[A]. For points, the residuals are the differences stem:[u(x_i)-y_i] of the images and the measured points in the output space, with stem:[u(x)] from the homogeneous coordinates stem:[A(x,1)]. For a line of the source with two points stem:[p,q], the residuals are the distances of the two measured points from the image stem:[A(p,1)\times A(q,1)]. The measured points need not be the images of stem:[p] and stem:[q], because an image of a line does not show where a point of the line went.
+
+* The coordinates are first moved and scaled to the centre 0 and the size 1. Without this step the equations of a camera are badly conditioned.
+* The start is the solution of the linear equations stem:[y\times A(x,1)=0]. For linear and affine maps without a loss it is already the result.
+* The matrix of a homography or a camera has no scale. The library keeps stem:[\Vert A\Vert=1], and the Levenberg-Marquardt steps are orthogonal to stem:[A].
+* Each point or line gives two numbers. A camera has 11 free numbers, so it needs at least six points or lines, and they must not all lie in one plane. A homography of the plane needs four. If the data do not determine the map, the fit is an error.
+
+*Wrong measurements.* With a robust loss (see the section on Kalman filters) the start is the best of many small sets of the data. The sets come from a fixed sequence, so a fit gives the same result each time. If the standard deviation of the noise is not known, it comes from the median of the residuals.
+
+*Uncertainty.* With the matrix stem:[J] of the derivatives of the residuals by the free numbers, the weights in it, and a basis stem:[N] of the free numbers,
+
+[stem]
+++++
+\operatorname{Cov}(\operatorname{vec}A)=\sigma^2\,N(J^TJ)^{-1}N^T .
+++++
+
+This is a linear approximation for small noise. In simulations without wrong values, the normalised squared error was 0.96 to 1.1 per free number, where 1 is right. With a robust loss the covariance is less exact: the values were 0.7 to 1.7. With 30 % wrong values the estimated standard deviation was up to 70 % too large with Huber's loss, and 16 to 30 % with Student's loss.
+
+*Camera parameters.* A camera is stem:[A\propto K\begin{pmatrix}R&t\end{pmatrix}]. An RQ decomposition of the left part gives the triangular stem:[K] and the rotation stem:[R].
+
+=== The reduced Clarke transform
+
+The rows of the two components of a sequence pair in the orthogonal Clarke matrix form a stem:[2\times n] matrix stem:[A] with stem:[AA^T=1]. The bivector stem:[u\wedge i] of voltages and currents maps to stem:[Au\wedge Ai], the bivector of the transformed signals. Its size is the instantaneous reactive power of the pair. If stem:[u] and stem:[i] lie in the plane of the pair, stem:[u\cdot i] and the size of stem:[u\wedge i] do not change. Components outside the plane are lost.
+
+=== Accuracy of the maps
+
+No algorithm can be expected to have a smaller error than stem:[\kappa\varepsilon], where the condition number stem:[\kappa] belongs to the problem: a small relative change of the matrix, the metric and the object by stem:[\varepsilon] changes the exact image by about stem:[\kappa\varepsilon]. Three steps keep the error close to this limit if the matrix has rows or columns of very different sizes.
+
+* The rows of stem:[AQ] are sorted by size before the factorisation. The exact result does not depend on their order.
+* If the columns of stem:[A] have very different sizes, stem:[A=\hat A S] with powers of 2 in stem:[S], the library first finds an orthonormal basis of the blade stem:[SQ] with column pivoting, and then maps it with stem:[\hat A].
+* The inverse and the determinant use a matrix whose rows and columns are scaled by powers of 2.
+
+The validation compares every operation with 60-digit arithmetic, for square, wide and tall matrices between spaces of every family. The following table has the results of the C# library for the dimensions 2 to 6. The numbers are errors in units of stem:[\kappa\varepsilon]: the median over all cases, and the largest 95th percentile of any group of 30 cases.
+
+[cols="3,2,2,2"]
+|===
+|Operation |Random matrix |Nearly singular |Rows from 1e-4 to 1e4
+
+|Blades |0.80 / 3.9 |0.68 / 3.8 |0.63 / 4.4
+
+|Bivectors |0.26 / 0.6 |0.25 / 0.6 |0.18 / 0.8
+
+|Adjoint |0.32 / 14 |0.32 / 12 |0.27 / 14
+
+|Normals |1.3 / 5.2 |0.11 / 1.0 |1.6 / 5.9
+
+|Determinant |0.17 / 1.1 |0.17 / 1.1 |0.16 / 1.3
+
+|Pull-back |0.50 / 1.9 |0.44 / 1.6 |0.36 / 1.6
+|===
+
+The table for the other operations has the largest errors of all cases, for the dimensions 2 to 5 in the Python library, in units of stem:[\kappa\varepsilon].
+
+[cols="3,2,2,2"]
+|===
+|Operation |Random matrix |Nearly singular |Sizes from 1e-4 to 1e4
+
+|Pseudoinverse |16 |6.6 |4.5
+
+|Polar decomposition, positive definite |18 |9.2 |5.2
+
+|Polar decomposition, other metrics |10 |13 |5.7
+
+|Exponential |1.8 |3.1 |3.5
+
+|Logarithm |5.7 |4.9 |6.6
+
+|Adjugate |0.9 |17 |1.1
+
+|Characteristic coefficients |4.2 |7.9 |2.4
+|===
+
+The condition number is large if stretches almost vanish (pseudoinverse), if the map is almost singular (polar decomposition), or if an eigenvalue is almost negative (logarithm).
+
+*Limits.* For a nearly singular matrix stem:[\kappa] itself is large, so a blade that the map almost collapses has few correct digits. The image of a blade and the rank of the map depend on the rank tolerance if the matrix has no full column rank.
 
 [[sec-algorithms]]
 == Algorithms and numerical methods

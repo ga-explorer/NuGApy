@@ -18,6 +18,36 @@ from .orthogonal import log_of_orthogonal as _log_of_orthogonal
 from .utils import MACHINE_EPSILON
 
 
+# --------------------------------------------------------------------- exponential
+
+
+_PADE_13 = [1.0]
+for _k in range(1, 14):
+    _PADE_13.append(_PADE_13[-1] * (14 - _k) / (_k * (27 - _k)))
+
+
+def matrix_exponential(a: np.ndarray) -> np.ndarray:
+    """``exp(A)`` by scaling, the Padé approximation of degree 13 and squaring.
+
+    It scales to the 1-norm 2 or less. ``scipy.linalg.expm`` scales less and can lose three digits for norms between 3 and 20."""
+    n = a.shape[0]
+    size = float(np.max(np.sum(np.abs(a), axis=0), initial=0.0))
+    if not math.isfinite(size):
+        raise ValueError("The matrix must be finite.")
+    squarings = max(math.frexp(size)[1] - 1, 0)
+    x, one = np.ldexp(a, -squarings), np.eye(n)
+    square = x @ x
+    even, odd = _PADE_13[12] * one, _PADE_13[13] * one
+    for k in range(10, -1, -2):
+        even, odd = even @ square + _PADE_13[k] * one, odd @ square + _PADE_13[k + 1] * one
+    odd = x @ odd
+    # This form of (V - U)⁻¹ (V + U) has smaller rounding errors, because the matrix of the system is near the identity.
+    result = one + 2.0 * np.linalg.solve(even - odd, odd)
+    for _ in range(squarings):
+        result = result @ result
+    return result
+
+
 # --------------------------------------------------------------------- Schur form
 
 

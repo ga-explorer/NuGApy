@@ -5,6 +5,53 @@ Grassmann -> Euclidean -> Canonical -> Sylvester -> Witt, each with spaces, subs
 and similitudes, validated by Python ports of the C# accuracy evaluators in
 `QuadraticSpaces/Validations`. The C# folder itself is never modified.
 
+## Version 0.13.0
+
+More operations of the linear maps, new in both libraries at the same time. The Julia, MATLAB and Rust versions now have them too, together
+with everything of 0.12.0.
+
+| Python | C# |
+|---|---|
+| `singular_value_decomposition`, `polar_decomposition`, `pseudoinverse`, `low_rank_approximation` | `SingularValueDecomposition`, `PolarDecomposition`, `Pseudoinverse`, `LowRankApproximation` |
+| `nuga.OuterDerivation`; `log`, `fractional_power`, `interpolate` | `OuterDerivation<TSpace>`; `Log`, `FractionalPower`, `Interpolate` |
+| `classify` with `OutermorphismKind`, and `is_automorphism`, `is_isometry`, `is_similitude`, … | `Classify` with `OutermorphismKinds`, and `IsAutomorphism`, `IsIsometry`, `IsSimilitude`, … |
+| `to_similitude`, `try_to_similitude`, `nearest_similitude` | `ToSimilitude`, `TryToSimilitude`, `NearestSimilitude` |
+| `determinant`, `sign_and_log_determinant`, `adjugate`, `volume_factor`, `characteristic_coefficients` | `Determinant`, `SignAndLogDeterminant`, `Adjugate`, `VolumeFactor`, `CharacteristicCoefficients` |
+| `nuga.estimation.ProjectiveMapFit`, `fit_outermorphism` | `ProjectiveMapFit`, `OutermorphismFit` |
+
+- `kernels.linalg.matrix_exponential` is a new kernel, because `scipy.linalg.expm` lost digits for norms from about 3 to 20 in our tests.
+- `to_similitude` accepts two spaces of different classes if their metric matrices are equal. A change between the canonical and the
+  Witt layout is an isometry, but not a similitude of one space.
+- In an indefinite metric some maps have no singular value decomposition or no polar decomposition, and not every map has a real
+  logarithm. These cases raise an error. In PGA, whose metric is degenerate, use the linear part of an affine map.
+- The uncertainty that a fit reports was compared with simulated errors. Without a loss they agree. With a robust loss and 30 % wrong
+  measurements, the estimated deviation of the measurements is too large, by 16 to 30 % with `StudentTLoss` and by up to 70 % with `HuberLoss`.
+- Not included: the Jordan form and general tensors.
+
+## Version 0.12.0
+
+Linear maps between two quadratic spaces are new in both libraries at the same time. The Julia, MATLAB and Rust versions have them
+since version 0.13.0.
+
+| Python | C# |
+|---|---|
+| `nuga.Outermorphism` | `Outermorphism<TInSpace, TOutSpace>`, and the static class `Outermorphism` with the factories |
+| `nuga.OperatorOutermorphism` | `Outermorphism<TSpace>` |
+| `to_multivector_outermorphism`, `from_multivector_outermorphism` | `ToXGaOutermorphism`, `Outermorphism.FromXGaOutermorphism` |
+| `PGaProjectiveMap`; `affine_map`, `homography`, `pinhole_camera`, `motor_map` | `PGaProjectiveMap`; `AffineMap`, `Homography`, `PinholeCamera`, `MotorMap` |
+| `MotorMeasurements.camera_points`, `camera_lines` | `CameraPoints`, `CameraLines` |
+| `ClarkeTransform.get_plane_outermorphism` | `ClarkeTransform.GetPlaneOutermorphism` |
+
+- `nuga.algebra.Outermorphism` is not changed. It maps full multivectors within one algebra, and its adjoint is the transpose. The
+  new class has the adjoint for the metrics of both spaces.
+- In C#, `MapSubspace` and `MapBivector` are extension methods, one set for each class of the output space, so the result has the
+  right class.
+- Rows or columns of very different sizes need care in the image of a blade: the library sorts the rows, and scales and pivots the
+  columns. Without this, a validation with sizes from 1e-4 to 1e4 lost many digits.
+- **Checks.** `python -m nuga.validations outermorphisms` compares all operations with 60-digit references, and the C# evaluator
+  uses 128-bit arithmetic. `tests/cross_language` compares both libraries to 1e-10. All camera and filter data are simulated.
+- Not included: `GrassmannSpace`, because `EuclideanQuadraticSpace` covers the same case, and lens distortion of cameras.
+
 ## Version 0.11.0
 
 Robust updates and the estimation of the noise are new in both libraries at the same time.

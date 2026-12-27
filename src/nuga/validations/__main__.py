@@ -34,6 +34,8 @@ Suites added after the 0.5.0 review (no C# counterpart):
   references (see :mod:`nuga.validations.geometry_calculus`).
 * ``filtering``: the linear filter against 100-digit references, and the covariances of all filters against simulated errors (see
   :mod:`nuga.validations.filtering`).
+* ``outermorphisms``: the images of blades and bivectors, adjoints and pull-backs against 60-digit references (see
+  :mod:`nuga.validations.outermorphisms`).
 """
 
 from __future__ import annotations
@@ -200,10 +202,19 @@ def _run_filtering(a) -> int:
     return len(failures)
 
 
+def _run_outermorphisms(a) -> int:
+    from .outermorphisms import run
+    failures = run(a.min_dimensions, a.max_dimensions, a.trials, a.seed)
+    for f in failures:
+        print("FAIL", *f)
+    return len(failures)
+
+
 SUITES = {
     "calculus": _run_calculus,
     "geometry-calculus": _run_geometry_calculus,
     "filtering": _run_filtering,
+    "outermorphisms": _run_outermorphisms,
     "api-coverage": _run_api_coverage,
     "large-dimensions": _run_large_dimensions,
     "cga-geometric-space-validations": _run_cga_geometric_space_validations,

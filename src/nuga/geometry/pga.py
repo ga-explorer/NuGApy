@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ..kernels.utils import real_array
 from ..similitudes.canonical import CanonicalSimilitude
 from ..spaces.canonical import CanonicalQuadraticSpace
 from ..spaces.euclidean import EuclideanQuadraticSpace
@@ -15,6 +16,7 @@ from ._rates import has_rates, with_rates
 from ._vectors import (DualQuaternion, angle as _angle, quaternion as as_quaternion, quaternion_rotation_matrix,
                        rotation_translation, vec)
 from .motions import RigidVelocity
+from .projective_maps import PGaProjectiveMap, affine_matrix
 
 
 def _axis_frame_3d(axis_direction, zero_tol: float):
@@ -605,6 +607,42 @@ class PGaGeometricSpace:
         m[:n, 0] = bis / mag
         m[dim - 1, 0] = (dist_a + dist_b) / mag
         return self._sim(m)
+
+    # ------------------------------------------------------------------ affine maps, homographies and cameras
+    def affine_map(self, linear=None, translation=None, output_space: "PGaGeometricSpace | None" = None):
+        """The map ``x ↦ L x + t``, as a :class:`~nuga.geometry.PGaProjectiveMap`. L need not be invertible or square."""
+        matrix = affine_matrix(self._dim - 1, linear, translation, None if output_space is None else output_space._dim - 1)
+        return PGaProjectiveMap(self, output_space or self._of_dimensions(matrix.shape[0] - 1), matrix)
+
+    def motor_map(self, motor):
+        """The map of a versor. With it, a motor can be combined with a camera or an affine map."""
+        r, t = self.decode_motion(motor)[:2]
+        return self.affine_map(r, t)
+
+    def homography(self, matrix, output_space: "PGaGeometricSpace | None" = None):
+        """The map ``(x, 1) ↦ H (x, 1)`` of homogeneous coordinates, for an invertible matrix H."""
+        result = PGaProjectiveMap(self, output_space or self, matrix)
+        if not result.outermorphism.is_invertible:
+            raise ValueError("The matrix of a homography must be invertible.")
+        return result
+
+    def pinhole_camera(self, calibration, rotation=None, translation=None, image_space: "PGaGeometricSpace | None" = None):
+        """The camera ``(u, 1) ∝ K (R x + t)``, which maps to a space with one dimension less.
+
+        R and t take the coordinates of the world to those of the camera, which looks along its last axis. K is the calibration matrix.
+        """
+        n = self._dim - 1
+        k = real_array(calibration)
+        if n < 2 or k.shape != (n, n):
+            raise ValueError(f"The calibration matrix must have the size {n}×{n}.")
+        matrix = k @ affine_matrix(n, rotation, translation, n)[:n]
+        result = PGaProjectiveMap(self, image_space or self._of_dimensions(n - 1), matrix)
+        if result.outermorphism.rank < n:
+            raise ValueError("The calibration and the rotation must be invertible.")
+        return result
+
+    def _of_dimensions(self, n: int) -> "PGaGeometricSpace":
+        return self if n == self._dim - 1 else PGaGeometricSpace.create(n)
 
 
 __all__ = ["EuclideanMotion", "PGaFlat", "PGaGeometricSpace", "PGaLine", "PGaPlane"]

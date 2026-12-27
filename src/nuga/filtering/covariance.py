@@ -171,7 +171,8 @@ class Covariance:
     # -------------------------------------------------------------------------------------------------- operations
 
     def map(self, matrix) -> "Covariance":
-        """The covariance of ``F x``."""
+        """The covariance of ``F x``, for a matrix F or an :class:`~nuga.outermorphisms.Outermorphism`."""
+        matrix = getattr(matrix, "matrix", matrix)
         f = np.asarray(matrix, dtype=np.complex128 if np.iscomplexobj(matrix) else np.float64)
         unknown = f @ self.unknown
         if unknown.shape[1]:

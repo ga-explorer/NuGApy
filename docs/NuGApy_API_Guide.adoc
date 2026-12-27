@@ -32,6 +32,7 @@ NuGApy provides:
 * *Subspaces*: blades, that is, weighted stem:[k]-dimensional subspaces with a complete geometric algebra of products, duals, projections, principal angles, and interpolation on the Grassmannian.
 * *Bivectors*: grade-2 elements with their Lie algebra operations, plane decompositions, and exponentials by several methods.
 * *Similitudes*: scaled versors (products of reflections): rotations, reflections, boosts, and general similitudes, with logarithms and eigen-structure analysis.
+* *Outermorphisms* (<<sec-outermorphisms>>): any linear map between two spaces, acting on vectors, blades, bivectors and multivectors.
 * *Converters*: exact coordinate changes between the Witt, canonical, Sylvester, inertia, and Euclidean representations of a space.
 * *Geometry*: projective geometric algebra (PGA), conformal geometric algebra (CGA) in a canonical and a Witt layout, and affine subspaces.
 * *Full multivectors* (<<sec-algebra>>): sparse geometric algebra in any metric, with all products, rotors, versors, outermorphisms, vector frames and conversions to and from the classes above.
@@ -82,34 +83,36 @@ from nuga import GeometricAlgebra, Quaternion, DualQuaternion  # full multivecto
 
 |`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |581
 
+|`nuga.outermorphisms` (linear maps between spaces, <<sec-outermorphisms>>) |`decompositions.py`, `derivation.py`, `outermorphism.py` |1,329
+
 |`nuga.converters` (coordinate converters) |`bilinear.py`, `symmetric_to_diagonal.py`, `symmetric_to_euclidean.py`, `symmetric_to_inertia.py`, `witt_metric.py` |509
 
-|`nuga.geometry` (PGA, CGA, affine subspaces) |`_rates.py`, `_rounds.py`, `_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `motions.py`, `pga.py`, `witt_cga.py` |5,553
+|`nuga.geometry` (PGA, CGA, affine subspaces) |`_rates.py`, `_rounds.py`, `_vectors.py`, `affine.py`, `canonical_cga.py`, `cga_components.py`, `enums.py`, `motions.py`, `pga.py`, `projective_maps.py`, `witt_cga.py` |5,795
 
 |`nuga.algebra` (full multivectors, <<sec-algebra>>) |`algebra.py`, `basis.py`, `bivectors.py`, `conformal.py`, `convert.py`, `form.py`, `frames.py`, `maps.py`, `multivector.py` |2,730
 
 |`nuga.calculus` (derivatives, <<sec-calculus>>) |`manifolds.py`, `multivector_jet.py`, `operators.py`, `scalar_jet.py`, `truncation.py`; `spaces/`: `geodesics.py`, `matrix_functions.py`, `operators.py`, `rates.py`, `sensitivity.py`, `tangents.py` |4,074
 
-|`nuga.estimation` (fits, <<sec-calculus>>) |`fitted_objects.py`, `least_squares.py`, `transformations.py` |975
+|`nuga.estimation` (fits, <<sec-calculus>>) |`fitted_objects.py`, `least_squares.py`, `linear_maps.py`, `transformations.py` |1,390
 
-|`nuga.filtering` (Kalman filters, <<sec-filtering>>) |`consistency.py`, `covariance.py`, `extended_poses.py`, `filters.py`, `gaussian.py`, `linear.py`, `motors.py`, `noise_estimation.py`, `riccati.py`, `robust.py`, `states.py`, `symmetric.py`, `tracking.py`, `update_geometry.py`, and for <<sec-symmetric-systems>> `covariance_symmetry.py`, `ellipse.py`, `polyphase.py`, `pose_symmetry.py`, `rotating_frame.py`, `spectral.py` |5,454
+|`nuga.filtering` (Kalman filters, <<sec-filtering>>) |`consistency.py`, `covariance.py`, `extended_poses.py`, `filters.py`, `gaussian.py`, `linear.py`, `motors.py`, `noise_estimation.py`, `riccati.py`, `robust.py`, `states.py`, `symmetric.py`, `tracking.py`, `update_geometry.py`, and for <<sec-symmetric-systems>> `covariance_symmetry.py`, `ellipse.py`, `polyphase.py`, `pose_symmetry.py`, `rotating_frame.py`, `spectral.py` |5,521
 
-|`nuga.symmetry` (symmetry operators, <<sec-symmetry>>) |`_kernels.py`, `commutant.py`, `dihedral.py`, `dual_polarization.py`, `groups.py`, `ladder.py`, `operators.py`, `passivity.py`, `polarization.py`, `steered.py`, `time_frequency.py`, `transforms.py`, `causal.py`, `modes.py` |3,088
+|`nuga.symmetry` (symmetry operators, <<sec-symmetry>>) |`_kernels.py`, `commutant.py`, `dihedral.py`, `dual_polarization.py`, `groups.py`, `ladder.py`, `operators.py`, `passivity.py`, `polarization.py`, `steered.py`, `time_frequency.py`, `transforms.py`, `causal.py`, `modes.py` |3,104
 
 |`nuga.linalg` (rotations and rigid motions, <<sec-linalg>>) |`maps.py`, `quaternions.py` |996
 
 |`nuga.signals` (vector-valued signals, <<sec-signals>>) |`vector_signals.py` |556
 
-|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `determinants.py`, `linalg.py`, `orthogonal.py`, `reflections.py`, `utils.py` |1,717
+|`nuga.kernels` (shared numerical kernels) |`accuracy.py`, `determinants.py`, `linalg.py`, `orthogonal.py`, `reflections.py`, `utils.py` |1,748
 
-|`nuga.validations` (ports of the C# validations) |68 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |39,194
+|`nuga.validations` (ports of the C# validations) |69 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |39,462
 |===
 
-The package has about 35,400 lines of library code and 39,200 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
+The package has about 37,500 lines of library code and 39,500 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
 
 === How to read this guide
 
-<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, <<sec-signals>> the signals package, <<sec-algebra>> the full multivectors, <<sec-calculus>> their derivatives and those of the space objects, <<sec-filtering>> the Kalman filters, <<sec-symmetric-systems>> the filters and tests for symmetric systems, <<sec-symmetry>> the symmetry operators, <<sec-linalg>> quaternions and rigid motions, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
+<<sec-design>> describes the system design: the class hierarchy, the delegation pattern, the conventions, and the tolerance model. <<sec-spaces>> is the space reference. <<sec-subspaces>>, <<sec-bivectors>>, and <<sec-similitudes>> document the subspace, bivector, and similitude APIs. <<sec-outermorphisms>> documents the linear maps between two spaces. <<sec-converters>> documents the converters, <<sec-geometry>> the geometry package, <<sec-signals>> the signals package, <<sec-algebra>> the full multivectors, <<sec-calculus>> their derivatives and those of the space objects, <<sec-filtering>> the Kalman filters, <<sec-symmetric-systems>> the filters and tests for symmetric systems, <<sec-symmetry>> the symmetry operators, <<sec-linalg>> quaternions and rigid motions, and <<sec-validations>> the validation suites. <<sec-examples>> collects complete worked examples, each run against the library to produce the output shown. <<sec-errors>> covers errors, performance, and reproducibility.
 
 The reference tables list every public member defined by a class, with its Python signature. Properties are marked *(property)* and class methods *(classmethod)*; members inherited from a base class are listed under the base class.
 
@@ -2838,6 +2841,231 @@ Metric-aware similitude. It overrides the reflection kernel with the metric, usi
 
 |===
 
+[[sec-outermorphisms]]
+== The outermorphism API
+
+An outermorphism extends a linear map stem:[x\mapsto Ax] to blades by stem:[f(a\wedge b)=f(a)\wedge f(b)]. `nuga.Outermorphism` holds an input space, an output space and the stem:[m\times n] matrix stem:[A], where stem:[m] is the dimension of the output space and stem:[n] the one of the input space. The spaces can have different dimensions, metrics and classes. The object cannot be changed. The mathematics is in the Math Guide, "Outermorphisms between quadratic spaces".
+
+* For rotations, motors and conformal maps, use a similitude. It has an exact inverse and an accurate logarithm. `to_similitude` converts a map that is one.
+* Use an outermorphism for maps between two spaces, and for maps that are not similitudes, such as projections, stretches and cameras.
+* `nuga.algebra.Outermorphism` is a different class. It maps full multivectors within one algebra and uses no metric. The methods `map_multivector`, `to_multivector_outermorphism` and `from_multivector_outermorphism` connect the two.
+
+If both spaces are the same object, the factories return an `OperatorOutermorphism`, a subclass with more methods.
+
+=== Creating outermorphisms
+
+All factories are static methods of `Outermorphism`. An optional `output_space` of another class gives a map between two spaces. It must have the same dimension and the same metric matrix, except in the first three factories. Otherwise the factory raises `ValueError`.
+
+[cols="3,4"]
+|===
+|Factory |Map
+
+|`+from_matrix(input_space, matrix, output_space=None)+` |The map with a given stem:[m\times n] matrix.
+
+|`+from_images(input_space, images, output_space=None)+` |The map that takes the basis vector i to `+images[i]+`.
+
+|`+from_frames(input_space, input_frame, output_frame, output_space=None)+` |The map that takes the columns of one matrix to those of another one, in the sense of least squares.
+
+|`+coordinate_selection(input_space, indices, output_space)+` |Keeps some coordinates, such as some channels of a signal.
+
+|`+coordinate_embedding(input_space, indices, output_space)+` |Puts the coordinates at the given places. The other ones are 0.
+
+|`+identity(space, output_space=None)+`, `+scaling(space, factor, output_space=None)+` |stem:[x\mapsto x] and stem:[x\mapsto sx].
+
+|`+from_similitude(similitude, output_space=None)+` |The matrix stem:[sR] of a similitude.
+
+|`+hyperplane_reflection(space, normal, output_space=None)+`, `+hyperplane_projection(space, normal, output_space=None)+` |The reflection in the hyperplane with a normal, and the projection on it. A null normal raises `ValueError`.
+
+|`+subspace_reflection(subspace, output_space=None)+` |stem:[2P-1], which keeps the vectors of the subspace.
+
+|`+subspace_projection(subspace, output_space=None)+`, `+subspace_rejection(subspace, output_space=None)+` |The metric projection stem:[P], and stem:[1-P]. A null subspace raises `ValueError`.
+
+|`+from_bivector(bivector)+` |The skew-adjoint operator stem:[x\mapsto B\cdot x]. See <<ref-outerderivation>> for the rotation that it generates.
+
+|`+subspace_embedding(subspace)+` |An isometry from a small canonical space, with the dimension and the signature of a subspace that is not null, to the subspace.
+
+|`+direct_sum(maps, input_space=None, output_space=None)+` |stem:[(x_1,x_2,\ldots)\mapsto(f_1(x_1),f_2(x_2),\ldots)]. The spaces are needed unless all maps are between Euclidean spaces.
+
+|`+change_of_coordinates(input_space, output_space)+` |An isometry between two spaces with the same signature, such as the canonical and the Witt layout. It agrees with the converters.
+|===
+
+=== Mapping objects
+
+A call `f(x)` maps every kind of object. An object must belong to the input space.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+map_vector(vector)+`, `+map_column_vectors(vectors)+` |stem:[Ax], for one vector or for the columns of a matrix.
+
+|`+map_subspace(subspace)+` |The image of a blade, with weight and orientation. If the map lowers the dimension of the subspace, the result is the zero blade.
+
+|`+map_bivector(bivector)+` |The bivector with the coefficients stem:[ACA^T], exactly skew-symmetric.
+
+|`+map_multivector(multivector)+` |The image of a multivector of `+GeometricAlgebra.from_space(input_space)+`.
+
+|`+map_hyperplane_normal(normal)+`, `+map_dual_subspace(dual_blade)+` |The normal of the image of a hyperplane, and the same for dual (IPNS) blades. They need the inverse adjoint and not stem:[A]. The map must be invertible.
+
+|`+pull_back(subspace)+` |All vectors whose image lies in a subspace of the output space, for example the plane of an image line.
+|===
+
+`map_vector`, `map_subspace` and `map_bivector` also accept the tangents of <<sec-calculus>>, so derivatives pass through the map.
+
+=== Properties and operations
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+input_space+`, `+output_space+`, `+matrix+` (properties) |The two spaces and the read-only matrix.
+
+|`+rank+`, `+is_injective+`, `+is_surjective+`, `+is_invertible+` (properties) |The rank uses the rank tolerance, relative to the largest singular value.
+
+|`+kernel()+`, `+image()+` |The subspace that maps to 0, and the subspace of all images.
+
+|`+compose(first)+`, `+second @ first+` |The map "first `first`, then this one".
+
+|`+inverse()+` |The inverse map. Raises `ValueError` if there is none.
+
+|`+transpose()+` |The map with the matrix stem:[A^T]. It uses no metric.
+
+|`+adjoint()+` |The map stem:[\bar f] with stem:[f(X)\cdot Y=X\cdot \bar f(Y)]. The metric of the input space must not be degenerate, so there is no adjoint in PGA.
+
+|`+inverse_transpose()+`, `+inverse_adjoint()+` |The maps for the coefficients and for the normals of hyperplanes.
+
+|`+compound_matrix(grade)+` |The matrix of the map on k-vectors.
+
+|`+restrict(input_subspace=None, output_subspace=None)+` |The map limited to a subspace, in coordinates of `subspace_embedding`. With `output_subspace` the images are projected on this subspace.
+
+|`+interpolate(other, t)+` |stem:[f\,\exp(t\log(f^{-1}g))], which is stem:[f] at `t = 0` and stem:[g] at `t = 1`. Both maps must be invertible, and stem:[f^{-1}g] needs a real logarithm.
+|===
+
+An `OperatorOutermorphism` also has these members:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+space+` (property) |The space.
+
+|`+power(exponent)+` |The map applied several times. A negative exponent needs an inverse.
+
+|`+get_invariant_eigenspaces()+` |The subspaces that the map keeps, by eigenvalue. A complex pair has one real subspace.
+
+|`+trace()+` |The sum of the eigenvalues.
+
+|`+characteristic_coefficients()+` |The traces of the map on the k-vectors for stem:[k=0,\ldots,n], which do not depend on the coordinates: 1, the trace, …, the determinant.
+
+|`+symmetric_part()+`, `+skew_part()+`, `+skew_bivector()+` |The self-adjoint part, the part stem:[x\mapsto B\cdot x], and its bivector stem:[B]. The metric must not be degenerate.
+
+|`+log()+`, `+fractional_power(exponent)+` |The generator of the map, as an `OuterDerivation`, and stem:[\exp(p\log f)]. The square root is the power 1/2. They raise `ValueError` if a real eigenvalue is negative or 0, except for a rotation by 180°.
+
+|`+to_multivector_outermorphism()+`, `+from_multivector_outermorphism(outermorphism, space)+` |Conversions to and from `nuga.algebra.Outermorphism`.
+|===
+
+=== Classification and conversion to similitudes
+
+Each property has its own method, and `classify()` returns all of them as an `OutermorphismKind`, a `Flag` enumeration. The methods share their results, so a second one costs almost nothing. `OutermorphismKind.ROTATION in f.classify()` is the same as `f.is_rotation()`. The tests are relative to the size of the matrix. They do not tell a measured rotation, with errors above the rounding errors, from other maps. For that, use `nearest_similitude`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+is_isometry()+` |The map keeps all inner products. The spaces can have different dimensions.
+
+|`+is_similarity()+`, `+get_similarity_factor()+` |The map keeps all inner products up to a common positive factor, which is the square of the similarity factor.
+
+|`+is_automorphism()+` |The map is invertible and both spaces have the same metric matrix. The map need not keep the metric.
+
+|`+is_similitude()+` |An automorphism that is a similarity. `to_similitude` works for it.
+
+|`+is_rotation()+` |A similitude with the factor 1 and the determinant 1.
+
+|`+is_orientation_preserving()+` |The determinant is positive.
+
+|`+is_zero()+`, `+is_scaling()+`, `+is_identity()+` |stem:[x\mapsto 0], stem:[x\mapsto cx] and stem:[x\mapsto x].
+
+|`+is_projection()+`, `+is_orthogonal_projection()+`, `+is_involution()+` |stem:[f(f(x))=f(x)], the same with a self-adjoint map, and stem:[f(f(x))=x]. Only for one space.
+
+|`+is_self_adjoint()+`, `+is_skew_adjoint()+`, `+is_normal()+` |stem:[\bar f=f], stem:[\bar f=-f] and stem:[f\bar f=\bar ff]. Only for one space.
+|===
+
+[cols="3,4"]
+|===
+|Conversion |Description
+
+|`+to_similitude()+`, `+try_to_similitude()+` |The similitude of the input space with the same matrix. If there is none, the first method raises `ValueError` and the second one returns None. The two spaces need the same metric matrix, but not the same class.
+
+|`+nearest_similitude()+` |The similitude with the smallest squared error over an orthonormal basis. Both spaces need the same positive definite metric.
+|===
+
+=== Determinants, stretches and decompositions
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+determinant()+`, `+sign_and_log_determinant()+` |The number with stem:[f(I)=\det(f)\,I'] for the pseudoscalars of the coordinates, and its sign and logarithm, which cannot overflow. The dimensions must be equal.
+
+|`+adjugate()+` |The map with the matrix stem:[\operatorname{adj}(A)]. It also exists for a singular map.
+
+|`+volume_factor(subspace=None)+` |The factor of the metric volume in a subspace, or in the whole input space: a length for a vector, an area for a 2-blade.
+
+|`+norm()+`, `+condition_number()+` |The largest stretch, and its ratio to the smallest one.
+
+|`+singular_value_decomposition()+` |The principal directions and stretches, as an `OutermorphismSvd`.
+
+|`+polar_decomposition()+` |The parts `isometry` and `stretch` with `f = isometry @ stretch`, and `output_stretch()` with `f = output_stretch @ isometry`, as a `PolarDecomposition`.
+
+|`+low_rank_approximation(rank)+` |The nearest map whose image has at most `rank` dimensions.
+
+|`+pseudoinverse(rank=None)+` |The map that takes stem:[y] to the shortest stem:[x] for which stem:[f(x)] is as near as possible to stem:[y]. Lengths are those of the two metrics, so a metric can hold the weights of measurements. `rank` keeps only the largest stretches, which suppresses noise.
+|===
+
+The last six members need positive definite metrics, because lengths have no largest or smallest ratio in other metrics. There are two exceptions: an invertible map has a pseudoinverse in every metric, and an invertible map between other metrics that are not degenerate can have a polar decomposition. If it has none, `polar_decomposition` raises `ValueError`.
+
+The `OutermorphismSvd` has the arrays `singular_values`, `input_vectors` and `output_vectors` (columns), the property `rank`, and these methods:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+largest_gain(grade=1)+` |The largest factor for the volume of a k-blade, stem:[s_1\cdots s_k].
+
+|`+input_subspace(grade)+`, `+output_subspace(grade)+` |The unit k-blade that grows most, and the direction of its image.
+
+|`+truncate(rank)+`, `+pseudoinverse(rank=None)+`, `+condition_number()+` |The same results as the methods of the map.
+|===
+
+[[ref-outerderivation]]
+=== OuterDerivation
+
+The extension stem:[D(a\wedge b)=D(a)\wedge b+a\wedge D(b)] of a linear operator is the velocity of a linear flow. If vectors move by stem:[\dot x=Dx], every blade, bivector and multivector moves by stem:[\dot X=D(X)]. The class is `nuga.outermorphisms.OuterDerivation`.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_matrix(space, matrix)+`, `+from_bivector(bivector)+` |The derivation with a given matrix, and stem:[x\mapsto B\cdot x]. Also the result of `log()` of a map.
+
+|`+exp(time=1.0)+` |The outermorphism stem:[\exp(tD)] that moves every object by a time.
+
+|`+map_vector(vector)+`, `+map_bivector(bivector)+`, `+map_multivector(multivector)+` |The rate of an object.
+
+|`+rate_of(subspace)+` |A blade with its rate, as a `SubspaceTangent`.
+
+|`+commutator(other)+`, `+`, `-`, `*`, `/` |stem:[DE-ED], sums, and products with a number.
+
+|`+trace()+` |The relative rate of the volume.
+
+|`+symmetric_part()+`, `+skew_bivector()+` |The rate of strain and the angular velocity.
+
+|`+generates_isometries()+` |True if the flow keeps all inner products.
+
+|`+compound_matrix(grade)+`, `+to_outermorphism()+` |The matrix on k-vectors, and the outermorphism of the same operator.
+|===
+
 [[sec-converters]]
 == Converters
 
@@ -3519,6 +3747,53 @@ Every versor is a similitude of the Minkowski space (`CanonicalSimilitude` or `W
 
 |`motor_to_align_planes(normal_a, dist_a, normal_b, dist_b)` |Motor that maps the oriented plane n_a + δ_a e₀ onto n_b + δ_b e₀ (unit normals): plane A, then the bisector plane; a half-turn for anti-parallel normals.
 
+|===
+
+[[ref-pgaprojectivemap]]
+=== PGaProjectiveMap
+
+A map of points that takes flats to flats but need not be a rigid motion, such as an affine map, a homography or a pinhole camera. Four methods of `PGaGeometricSpace` create it. The output space is a new space of the matching dimension, or the optional argument.
+
+[cols="3,4"]
+|===
+|Method of `PGaGeometricSpace` |Map
+
+|`+affine_map(linear=None, translation=None, output_space=None)+` |stem:[x\mapsto Lx+t]. stem:[L] need not be invertible or square.
+
+|`+homography(matrix, output_space=None)+` |stem:[(x,1)\mapsto H(x,1)] for an invertible matrix stem:[H].
+
+|`+pinhole_camera(calibration, rotation=None, translation=None, image_space=None)+` |stem:[(u,1)\propto K(Rx+t)]. stem:[R] and stem:[t] take the coordinates of the world to those of the camera, which looks along its last axis.
+
+|`+motor_map(motor)+` |A motor as such a map, to compose it with a camera.
+|===
+
+PGA has two forms of a flat. In the main form the vectors are planes, as in `point`, `line`, `hyper_plane` and `flat`. In the dual form the vectors are points, as in `dual_point` and `dual_line`. The class has a method for each form.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+matrix+`, `+outermorphism+`, `+is_affine+` (properties) |The matrix of the homogeneous coordinates, the same map as an outermorphism of the dual form, and whether finite points have finite images.
+
+|`+map_points(points)+` |The images of the rows of a matrix, or of one point.
+
+|`+depths(points)+` |The last homogeneous coordinate of each image. A camera sees a point if its depth is positive.
+
+|`+map_flat(flat)+`, `+map_dual_flat(dual_flat)+` |The image of a flat in the main form and in the dual form. The weight of an image point is multiplied by its depth.
+
+|`+pull_back_flat(flat)+`, `+pull_back_dual_flat(dual_flat)+` |All points whose image lies in a flat: the line of sight of an image point, or the plane of an image line.
+
+|`+center()+` |The centre of a camera.
+
+|`+camera_parameters()+` |The fields `calibration`, `rotation` and `translation` of a camera, for example of a fitted one. The calibration is upper triangular, with a positive diagonal and the last number 1.
+
+|`+linear_part()+` |The matrix stem:[L] of an affine map, as an outermorphism of the Euclidean spaces. It has stretches and a polar decomposition. The whole map has none, because the metric of PGA is degenerate.
+
+|`+try_to_motor()+` |The versor with the same effect on points, or None if the map is not a rigid motion or reflection.
+
+|`+interpolate(other, t)+` |The affine map between this one and another one.
+
+|`+compose(first)+`, `+second @ first+`, `+inverse()+` |Composition and inverse.
 |===
 
 [[ref-cgabladecomponents]]
@@ -4856,6 +5131,42 @@ The result has the fields `transformation` (a versor of the space), `residuals`,
 
 The three functions for objects accept `VectorTangent` points, and then every field of the result has rates. A best object that is not unique, for example the best line through the corners of a square, raises a `ValueError`.
 
+=== Fits of linear maps, homographies and cameras
+
+*`ProjectiveMapFit`*: Constructor: `+ProjectiveMapFit(input_space, output_space=None, *, is_affine=False, loss=None, standard_deviation=None, start_count=200, max_iterations=100, tolerance=1e-10)+`. The spaces are two `PGaGeometricSpace`. The map is a homography if they have the same dimension, and a camera if the output space has one dimension less. With `is_affine` it is an affine map between any two spaces. The errors are distances in the output space.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+fit(source=None, target=None, source_lines=None, target_lines=None, *, weights=None, line_weights=None)+` |The map for points, for lines or for both. Points are rows. The lines are arrays of the size stem:[k\times 2\times n] and stem:[k\times 2\times 2] with two points of each line. The measured points of a line need not be the images of the given ones.
+
+|`+fit_outermorphism(input_space, source, target, output_space=None, *, weights=None, loss=None, standard_deviation=None, …)+` |A function for a linear map between two quadratic spaces. The errors are differences of coordinates.
+|===
+
+Both return a `MapFitResult`:
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`map`, `matrix` |The `PGaProjectiveMap` or the `Outermorphism`, and its matrix. The matrix of a homography or a camera has the norm 1.
+
+|`covariance`, `+point_covariance(point)+` |The covariance of the numbers of the matrix, row by row, and the one of the image of an exact point.
+
+|`residuals`, `line_residuals`, `error` |The errors, and the root of the sum of their squares.
+
+|`weights` |With a loss, the weight of each point and then of each line. A wrong measurement has a weight near 0.
+
+|`standard_deviation` |The given standard deviation of a measured number, or the one that the residuals show.
+
+|`is_converged`, `iterations` |Whether the method reached a minimum, and the number of steps.
+|===
+
+* A loss, such as `HuberLoss()` or `StudentTLoss()` of `nuga.filtering`, limits the influence of wrong measurements. The fit then starts from `start_count` small sets of the data and takes the best one. In our tests a fit without a loss took 1 to 5 ms and one with a loss 30 to 100 ms.
+* If the data do not determine the map, for example a camera from points of one plane, the fit raises `ValueError`.
+* The covariance is a linear approximation for small errors. With a loss it is less exact. The Math Guide has the numbers of our simulations.
+
 === Curved surfaces
 
 `VectorManifold` in `nuga.calculus` describes a curved surface of any dimension in the vectors of a geometric algebra. The metric can be indefinite. The cost grows as stem:[2^n], so this is for low dimensions.
@@ -4974,7 +5285,7 @@ The three functions for objects accept `VectorTangent` points, and then every fi
 
 |`+whitening+` (property) |A matrix W with `+\|W e\|² = eᵀ P⁻¹ e+`. It has no rows for unknown directions, which count as zero.
 
-|`+map(matrix)+` |The covariance of `+F x+`.
+|`+map(matrix)+` |The covariance of `+F x+`, for a matrix or an `+Outermorphism+`.
 
 |`+plus(other)+` |The covariance of the sum of two independent quantities.
 
@@ -5203,6 +5514,10 @@ All of them have the members of `StateSpace`:
 |`+spheres(centers, radii, measured_centers, measured_radii, noise, seen_from=Frame.BODY)+` |The measured spheres of known spheres. The numbers of an object are the centre and the radius.
 
 |`+points_on_planes(points, normals, distances, noise, points_of=Frame.BODY)+` |Measured points that belong to known planes `+n·x = δ+`, such as the points of a laser scanner.
+
+|`+camera_points(camera, points, measured, noise, seen_from=Frame.BODY)+` |The image points of known points. `+camera+` is a `+PGaProjectiveMap+` or its matrix, and takes the coordinates of the sensor frame to the image. `+noise+` is the covariance of an image point. Leave out points behind the camera.
+
+|`+camera_lines(camera, points, directions, measured_starts, measured_ends, noise, seen_from=Frame.BODY)+` |The images of known lines in three dimensions. A measured line is given by two of its points, which need not be the images of special points. The numbers of an object are the distances of the two points from the image of the known line.
 
 |`+motor(measured)+` |A measured pose with its own uncertainty.
 |===
@@ -5998,6 +6313,8 @@ The dihedral groups are in `nuga.symmetry.dihedral`, and the quaternion group an
 |Member |Description
 
 |`+analyze(u)+` |Z = Cₙu in the row order of `+matrix+`.
+
+|`+get_plane_outermorphism(*pairs)+` |The reduced transform from the n channels to the planes of some sequence pairs, or of all of them, as an `+Outermorphism+`. It also maps bivectors, such as the voltage-current bivector.
 |===
 
 
@@ -6695,6 +7012,8 @@ cga-geometric-space-validations: 0 unexpected failures
 |`geometry-calculus` |The C# counterpart is `GeometryCalculusAccuracyEvaluator`. The rates in CGA and PGA, geodesics, adjoint derivatives, fitted objects and curved surfaces of <<sec-calculus>>, against 60-digit differences of elementary formulas.
 
 |`filtering` |The C# counterpart is `FilterEvaluator`. The linear filter and smoother of <<sec-filtering>> against the solution of the whole problem with 100 digits, the steady state, the passivity and stability margins of <<sec-symmetric-systems>>, and the covariances of all filters against simulated errors.
+
+|`outermorphisms` |The C# counterpart is `OutermorphismAccuracyEvaluator`. Images of blades and bivectors, adjoints, normals, determinants, pull-backs, decompositions, exponentials, logarithms and invariants for square, wide and tall matrices between spaces of every family, against 60-digit references, including nearly singular matrices and rows of very different sizes.
 
 |`large-dimensions` |No C# counterpart. The core pipeline (inner products, projections, outer products, intersections, complements, exp and log, decomposition, similitudes, optimal isometries) for eight metric configurations at stem:[n=2,3,4,5,8,16,\ldots,256] within `--min`/`--max`, with `--trials` trials each (`nuga.validations.large_dimensions`). `python -m nuga.validations large-dimensions --max 256 --trials 1` takes a few minutes.
 |===
@@ -7897,6 +8216,226 @@ Output:
  [0.5    0.4    2.0667]]
 0.0435
 3
+----
+
+=== A linear map between two spaces
+
+The map takes a space with signature (3, 1) to a Euclidean space.
+
+[source,python]
+----
+import numpy as np
+from nuga import CanonicalQuadraticSpace, EuclideanQuadraticSpace, Outermorphism
+
+# A map from a space with signature (3, 1) to a plane with other axes.
+space, plane = CanonicalQuadraticSpace.from_signature(3, 1, 0), EuclideanQuadraticSpace.euclidean(3)
+f = Outermorphism.from_matrix(space, [[1, 0, 0, 1], [0, 2, 0, 0], [0, 0, 1, 1]], plane)
+
+a, b = space.vector([1, 0, 0, 0]), space.vector([0, 1, 1, 0])
+print(f.map_vector([1, 2, 3, 4]))
+print(f(a.ga_op(b)).is_same_subspace(f(a).ga_op(f(b))))           # f(a ^ b) = f(a) ^ f(b)
+print(f.rank, f.kernel().basis_matrix.T.round(4))
+
+# The adjoint moves the map to the other side of an inner product.
+x, y = np.array([1.0, 2, 3, 4]), np.array([1.0, -1, 2])
+print(plane.inner_product(f.map_vector(x), y), space.inner_product(x, f.adjoint().map_vector(y)))
+
+# A map of one space has a determinant and more. A mirror is its own inverse.
+mirror = Outermorphism.hyperplane_reflection(space, [1, 1, 0, 0])
+print(mirror.determinant(), mirror.is_involution(), mirror.is_isometry())
+----
+
+Output:
+
+[literal]
+----
+[5. 4. 7.]
+True
+3 [[-0.5774  0.     -0.5774  0.5774]]
+15.0 15.0
+-1.0 True True
+----
+
+=== The parts of a deformation
+
+A map that stretches and turns a sheet is split into its parts. The logarithm gives the constant velocity that produces it.
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace, Outermorphism
+
+plane = EuclideanQuadraticSpace.euclidean(2)
+f = Outermorphism.from_matrix(plane, [[1.2, 0.5], [0.0, 0.9]])       # the deformation of a sheet
+
+# The stretches, and the parts "first stretch, then turn".
+print(f.singular_value_decomposition().singular_values.round(4), round(f.determinant(), 4))
+parts = f.polar_decomposition()
+turn = parts.isometry.to_similitude()
+print(parts.stretch.matrix.round(4).tolist(), round(float(np.degrees(turn.get_primary_rotation_angle())), 4))
+print(f.classify())
+print(parts.isometry.classify())
+
+# The constant velocity that gives this deformation after the time 1, and the state after half of it.
+velocity = f.log()
+print(velocity.matrix.round(4).tolist(), round(float(np.exp(velocity.trace())), 4))
+print(velocity.exp(0.5).matrix.round(4).tolist())
+----
+
+Output:
+
+[literal]
+----
+[1.3709 0.7878] 1.08
+[[1.1674, 0.2779], [0.2779, 0.9913]] 13.3925
+OutermorphismKind.INJECTIVE|SURJECTIVE|INVERTIBLE|AUTOMORPHISM|ORIENTATION_PRESERVING
+OutermorphismKind.INJECTIVE|SURJECTIVE|INVERTIBLE|AUTOMORPHISM|ORIENTATION_PRESERVING|SIMILARITY|ISOMETRY|SIMILITUDE|ROTATION|NORMAL
+[[0.1823, 0.4795], [0.0, -0.1054]] 1.08
+[[1.0954, 0.2446], [0.0, 0.9487]]
+----
+
+=== Measurements with different weights
+
+The pseudoinverse uses the metric of the measurements. If this metric holds the inverse variances, the result is the best estimate.
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace, Outermorphism, SylvesterQuadraticSpace
+
+# Three sensors measure two numbers. The metric of the measurements holds the inverse variances.
+state = EuclideanQuadraticSpace.euclidean(2)
+measured = SylvesterQuadraticSpace.sylvester(np.diag([1 / 0.1**2, 1 / 0.1**2, 1 / 1.0**2]))
+f = Outermorphism.from_matrix(state, [[1, 0], [1, 1], [0, 1]], measured)
+print(f.pseudoinverse().map_vector([1.0, 3.0, 5.0]).round(4))
+----
+
+Output:
+
+[literal]
+----
+[0.9706 2.0588]
+----
+
+=== The voltage and current of three phases
+
+The bivector stem:[u\wedge i] of voltages and currents holds the reactive power. The reduced Clarke transform maps it to the plane stem:[(\alpha,\beta)] together with the signals. The offset in the last step is a current through the neutral wire. The data are simulated.
+
+[source,python]
+----
+import numpy as np
+from nuga.symmetry.transforms import ClarkeTransform
+
+# Voltages and currents of a balanced load at one instant. The current lags by 30 degrees.
+angle = 0.7 - 2 * np.pi / 3 * np.arange(3)
+u, i = 325 * np.cos(angle), 10 * np.cos(angle - np.pi / 6)
+
+clarke = ClarkeTransform(3).get_plane_outermorphism()     # from 3 phases to the plane (alpha, beta)
+phases = clarke.input_space
+bivector = phases.bivector_from_outer_product(u, i)       # the bivector u ^ i of the phases
+image = clarke.map_bivector(bivector)
+
+# The active power and the size of the reactive power, 3/2 U I cos and 3/2 U I sin, are the same in both spaces.
+a, b = clarke.map_vector(u), clarke.map_vector(i)
+print(round(u @ i, 3), round(a @ b, 3))
+print(round(bivector.magnitude(), 3), round(image.magnitude(), 3))
+print(image.coefficients_matrix.round(3))                 # the sign shows that the current lags
+
+# With an offset in all three currents, the bivector of the phases changes. The one of the plane does not.
+other = phases.bivector_from_outer_product(u, i + 2.0)
+print(round(other.magnitude(), 3), round(clarke.map_bivector(other).magnitude(), 3))
+----
+
+Output:
+
+[literal]
+----
+4221.874 4221.874
+2437.5 2437.5
+[[    0.  -2437.5]
+ [ 2437.5     0. ]]
+2800.474 2437.5
+----
+
+=== The pose of a camera from points and lines
+
+The filter finds the position and rotation of a camera from the images of known points and edges. One point has a wrong match, and the robust loss ignores it. The image data are simulated.
+
+[source,python]
+----
+import numpy as np
+from nuga.filtering import Gaussian, MotorFilter, MotorStates, StudentTLoss
+from nuga.geometry import PGaGeometricSpace
+
+space = PGaGeometricSpace.create(3)
+poses, rng = MotorStates(space), np.random.default_rng(4)
+camera = space.pinhole_camera([[800, 0, 320], [0, 800, 240], [0, 0, 1]])
+
+# Eight known points and eight known edges of a building, in front of the camera.
+points = rng.uniform([-2, -2, 6], [2, 2, 10], (8, 3))
+corners, edges = rng.uniform([-2, -2, 6], [2, 2, 10], (8, 3)), rng.normal(size=(8, 3))
+
+# What the camera sees from the true pose, with errors of 0.5 pixels. One point has a wrong match.
+true = poses.exp([0.05, -0.1, 0.08, 0.3, -0.2, 0.1])
+r, t, _ = poses.decode(true)
+def see(x):
+    return camera.map_points((x - t) @ r) + 0.5 * rng.normal(size=(8, 2))
+seen, starts, ends = see(points), see(corners), see(corners + 0.4 * edges)
+seen[3] += [60, -40]
+
+f = MotorFilter(Gaussian(poses, poses.exp(np.zeros(6)), poses.covariance_of(0.5, 0.2)), loss=StudentTLoss())
+f.update(f.measurements.camera_lines(camera, corners, edges, starts, ends, 0.25))
+weights = f.update(f.measurements.camera_points(camera, points, seen, 0.25)).weights
+print(weights.round(2))
+print((poses.decode(f.mean)[1] - t).round(4))             # the error of the position
+print(f.covariance.deviations.round(4))
+----
+
+Output:
+
+[literal]
+----
+[0.65 1.22 1.04 0.   0.57 1.08 0.75 1.33]
+[ 0.0103 -0.0134  0.0026]
+[0.0097 0.0086 0.007  0.001  0.0011 0.0011]
+----
+
+=== The calibration of a camera
+
+The data are simulated. The pixels are rounded, and one of them belongs to a wrong point.
+
+[source,python]
+----
+import numpy as np
+from nuga.estimation import ProjectiveMapFit
+from nuga.filtering import StudentTLoss
+from nuga.geometry import PGaGeometricSpace
+
+space, image = PGaGeometricSpace.create(3), PGaGeometricSpace.create(2)
+true = space.pinhole_camera([[800, 0, 320], [0, 800, 240], [0, 0, 1]], translation=[0.1, -0.2, 6])
+
+# The corners and the face centres of a cube, seen with whole pixels. One corner has a wrong match.
+corners = [[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+points = np.array(corners + [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]], float)
+seen = np.round(true.map_points(points))
+seen[3] += [40, -25]
+
+fit = ProjectiveMapFit(space, image, loss=StudentTLoss()).fit(points, seen)
+camera = fit.map.camera_parameters()
+print(camera.calibration.round(1).tolist(), camera.translation.round(3))
+print("center:", fit.map.center().round(3), " weight of the wrong match:", round(float(fit.weights[3]), 5))
+print("deviation of a pixel:", round(fit.standard_deviation, 2))
+print("uncertainty of the image of the origin:", np.sqrt(np.diag(fit.point_covariance([0, 0, 0]))).round(2))
+----
+
+Output:
+
+[literal]
+----
+[[801.1, -0.1, 318.5], [0.0, 800.4, 238.6], [0.0, -0.0, 1.0]] [ 0.111 -0.19   6.004]
+center: [-0.1    0.199 -6.004]  weight of the wrong match: 0.00025
+deviation of a pixel: 0.31
+uncertainty of the image of the origin: [0.1 0.1]
 ----
 
 === Rotations and rigid motions

@@ -30,7 +30,7 @@ def load(name):
     return tuple({key: np.array(rows) for key, rows in case[part].items()} for part in ("Inputs", "Outputs"))
 
 
-def check(outputs, results):
+def check(outputs, results, tolerance=1e-10):
     assert set(outputs) == set(results)
     for key, expected in outputs.items():
         actual = results[key]
@@ -43,7 +43,7 @@ def check(outputs, results):
             actual = np.vstack([actual.real, actual.imag])
         assert actual.shape == expected.shape, key
         scale = max(1.0, np.abs(expected).max())
-        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-10 * scale, err_msg=key)
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=tolerance * scale, err_msg=key)
 
 
 def make_space(family, signature, metric):

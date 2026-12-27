@@ -122,6 +122,22 @@ class ClarkeTransform:
         """Z = Cₙu in the row order of ``matrix``."""
         return self.matrix @ np.asarray(u)
 
+    def get_plane_outermorphism(self, *pairs: int):
+        """The reduced transform from the n channels to the planes of some sequence pairs k, or of all pairs if none is given.
+
+        It is an :class:`~nuga.outermorphisms.Outermorphism` between Euclidean spaces with the two rows cosₖ, sinₖ for each pair, so it also
+        maps bivectors, such as the voltage-current bivector u ∧ i. The rows are orthonormal. The components it leaves out are lost.
+        """
+        from ..outermorphisms import Outermorphism
+        from ..spaces.euclidean import EuclideanQuadraticSpace
+
+        pairs = pairs or tuple(range(1, self.pair_count + 1))
+        if len(set(pairs)) != len(pairs) or not all(1 <= k <= self.pair_count for k in pairs):
+            raise ValueError(f"Expected different pairs from 1 to {self.pair_count}.")
+        rows = [r for k in pairs for r in (2 * k - 1, 2 * k)]
+        return Outermorphism.from_matrix(EuclideanQuadraticSpace.euclidean(self.phases), self.matrix[rows],
+                                         EuclideanQuadraticSpace.euclidean(len(rows)))
+
 
 @dataclass(frozen=True)
 class PlaneTransfer:
