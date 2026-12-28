@@ -83,7 +83,9 @@ from nuga import GeometricAlgebra, Quaternion, DualQuaternion  # full multivecto
 
 |`nuga.similitudes` (scaled versors) |`canonical.py`, `euclidean.py`, `grassmann.py`, `quadratic.py`, `sylvester.py`, `witt.py` |581
 
-|`nuga.outermorphisms` (linear maps between spaces, <<sec-outermorphisms>>) |`decompositions.py`, `derivation.py`, `outermorphism.py` |1,329
+|`nuga.outermorphisms` (linear maps between spaces, <<sec-outermorphisms>>) |`decompositions.py`, `derivation.py`, `means.py`, `outermorphism.py` |1,618
+
+|`nuga.forms` (bilinear, alternating and differential forms, <<ref-bilinearform>>, <<ref-alternatingform>>) |`alternating.py`, `bilinear.py`, `differential.py` |821
 
 |`nuga.converters` (coordinate converters) |`bilinear.py`, `symmetric_to_diagonal.py`, `symmetric_to_euclidean.py`, `symmetric_to_inertia.py`, `witt_metric.py` |509
 
@@ -91,11 +93,11 @@ from nuga import GeometricAlgebra, Quaternion, DualQuaternion  # full multivecto
 
 |`nuga.algebra` (full multivectors, <<sec-algebra>>) |`algebra.py`, `basis.py`, `bivectors.py`, `conformal.py`, `convert.py`, `form.py`, `frames.py`, `maps.py`, `multivector.py` |2,730
 
-|`nuga.calculus` (derivatives, <<sec-calculus>>) |`manifolds.py`, `multivector_jet.py`, `operators.py`, `scalar_jet.py`, `truncation.py`; `spaces/`: `geodesics.py`, `matrix_functions.py`, `operators.py`, `rates.py`, `sensitivity.py`, `tangents.py` |4,074
+|`nuga.calculus` (derivatives and integrals, <<sec-calculus>>) |`manifolds.py`, `multivector_jet.py`, `operators.py`, `scalar_jet.py`, `truncation.py`; `integration/`: `domains.py`, `quadrature.py`; `spaces/`: `geodesics.py`, `matrix_functions.py`, `operators.py`, `rates.py`, `sensitivity.py`, `tangents.py` |4,889
 
-|`nuga.estimation` (fits, <<sec-calculus>>) |`fitted_objects.py`, `least_squares.py`, `linear_maps.py`, `transformations.py` |1,390
+|`nuga.estimation` (fits, <<sec-calculus>>) |`fitted_objects.py`, `least_squares.py`, `linear_maps.py`, `transformations.py` |1,426
 
-|`nuga.filtering` (Kalman filters, <<sec-filtering>>) |`consistency.py`, `covariance.py`, `extended_poses.py`, `filters.py`, `gaussian.py`, `linear.py`, `motors.py`, `noise_estimation.py`, `riccati.py`, `robust.py`, `states.py`, `symmetric.py`, `tracking.py`, `update_geometry.py`, and for <<sec-symmetric-systems>> `covariance_symmetry.py`, `ellipse.py`, `polyphase.py`, `pose_symmetry.py`, `rotating_frame.py`, `spectral.py` |5,521
+|`nuga.filtering` (Kalman filters, <<sec-filtering>>) |`consistency.py`, `covariance.py`, `extended_poses.py`, `filters.py`, `gaussian.py`, `linear.py`, `motors.py`, `noise_estimation.py`, `riccati.py`, `robust.py`, `states.py`, `symmetric.py`, `tracking.py`, `update_geometry.py`, and for <<sec-symmetric-systems>> `covariance_symmetry.py`, `ellipse.py`, `polyphase.py`, `pose_symmetry.py`, `rotating_frame.py`, `spectral.py` |5,545
 
 |`nuga.symmetry` (symmetry operators, <<sec-symmetry>>) |`_kernels.py`, `commutant.py`, `dihedral.py`, `dual_polarization.py`, `groups.py`, `ladder.py`, `operators.py`, `passivity.py`, `polarization.py`, `steered.py`, `time_frequency.py`, `transforms.py`, `causal.py`, `modes.py` |3,104
 
@@ -108,7 +110,7 @@ from nuga import GeometricAlgebra, Quaternion, DualQuaternion  # full multivecto
 |`nuga.validations` (ports of the C# validations) |69 modules (`__main__.py`, one module per C# evaluator or validation class, shared helpers) |39,462
 |===
 
-The package has about 37,500 lines of library code and 39,500 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
+The package has about 39,400 lines of library code and 39,500 lines of validation code (the ports of the C# evaluators). The old module `nuga.clifford` still exists as a thin alias of `nuga.algebra`: it exports the old names and issues a `DeprecationWarning`.
 
 === How to read this guide
 
@@ -2886,6 +2888,10 @@ All factories are static methods of `Outermorphism`. An optional `output_space` 
 
 |`+direct_sum(maps, input_space=None, output_space=None)+` |stem:[(x_1,x_2,\ldots)\mapsto(f_1(x_1),f_2(x_2),\ldots)]. The spaces are needed unless all maps are between Euclidean spaces.
 
+|`+mean(maps, weights=None, max_iterations=200)+` |The map stem:[m] with stem:[\sum_i w_i\log(m^{-1}f_i)=0], for invertible maps between the same spaces. The mean of similitudes is a similitude. Raises `ValueError` if the maps are too far apart.
+
+|`+random_with_singular_values(random, input_space, singular_values, output_space=None)+` |A random map with given stretches, between spaces with positive definite metrics. `random` is a NumPy generator.
+
 |`+change_of_coordinates(input_space, output_space)+` |An isometry between two spaces with the same signature, such as the canonical and the Witt layout. It agrees with the converters.
 |===
 
@@ -2928,6 +2934,10 @@ A call `f(x)` maps every kind of object. An object must belong to the input spac
 
 |`+inverse()+` |The inverse map. Raises `ValueError` if there is none.
 
+|`+solve(y)+`, `+solve_many(columns)+` |The stem:[x] with stem:[f(x)=y], for one vector or for the columns of a matrix. It has a smaller error than the inverse map, and it keeps its factors for the next vector.
+
+|`+solve_least_squares(y)+` |The shortest stem:[x] for which stem:[f(x)] is as near as possible to stem:[y], in the lengths of the two metrics. For a vector or for columns.
+
 |`+transpose()+` |The map with the matrix stem:[A^T]. It uses no metric.
 
 |`+adjoint()+` |The map stem:[\bar f] with stem:[f(X)\cdot Y=X\cdot \bar f(Y)]. The metric of the input space must not be degenerate, so there is no adjoint in PGA.
@@ -2960,6 +2970,14 @@ An `OperatorOutermorphism` also has these members:
 |`+symmetric_part()+`, `+skew_part()+`, `+skew_bivector()+` |The self-adjoint part, the part stem:[x\mapsto B\cdot x], and its bivector stem:[B]. The metric must not be degenerate.
 
 |`+log()+`, `+fractional_power(exponent)+` |The generator of the map, as an `OuterDerivation`, and stem:[\exp(p\log f)]. The square root is the power 1/2. They raise `ValueError` if a real eigenvalue is negative or 0, except for a rotation by 180°.
+
+|`+conjugate_by(change)+` |The same operator for another observer, stem:[g\circ f\circ g^{-1}] for an invertible map stem:[g] to the space of the observer.
+
+|`+get_order(max_order=120)+`, `+is_finite_order(max_order=120)+` |The smallest stem:[k>0] with stem:[f^k=1], or None, and whether there is one.
+
+|`+volume_preserving_part()+` |stem:[f/\vert\det f\vert^{1/n}], with the determinant 1 or −1.
+
+|`+boost_and_rotation(observer)+` |The parts stem:[f=\text{boost}\circ\text{rotation}] of a Lorentz transformation for an observer with the given time axis, as a `BoostAndRotation` with `boost`, `rotation`, `observer`, `rapidity`, `velocity` and `bivector`. The map must be an isometry that keeps the direction of time.
 
 |`+to_multivector_outermorphism()+`, `+from_multivector_outermorphism(outermorphism, space)+` |Conversions to and from `nuga.algebra.Outermorphism`.
 |===
@@ -3012,7 +3030,9 @@ Each property has its own method, and `classify()` returns all of them as an `Ou
 
 |`+volume_factor(subspace=None)+` |The factor of the metric volume in a subspace, or in the whole input space: a length for a vector, an area for a 2-blade.
 
-|`+norm()+`, `+condition_number()+` |The largest stretch, and its ratio to the smallest one.
+|`+norm()+`, `+condition_number(grade=1)+` |The largest stretch, and the ratio of the largest to the smallest factor for the volume of a k-blade.
+
+|`+distance_to_isometry()+` |The size stem:[(\sum\log^2 s_i)^{1/2}] of the logarithms of the stretches. It is 0 for an isometry, and infinite if a vector maps to 0.
 
 |`+singular_value_decomposition()+` |The principal directions and stretches, as an `OutermorphismSvd`.
 
@@ -3023,7 +3043,7 @@ Each property has its own method, and `classify()` returns all of them as an `Ou
 |`+pseudoinverse(rank=None)+` |The map that takes stem:[y] to the shortest stem:[x] for which stem:[f(x)] is as near as possible to stem:[y]. Lengths are those of the two metrics, so a metric can hold the weights of measurements. `rank` keeps only the largest stretches, which suppresses noise.
 |===
 
-The last six members need positive definite metrics, because lengths have no largest or smallest ratio in other metrics. There are two exceptions: an invertible map has a pseudoinverse in every metric, and an invertible map between other metrics that are not degenerate can have a polar decomposition. If it has none, `polar_decomposition` raises `ValueError`.
+The last seven members need positive definite metrics, because lengths have no largest or smallest ratio in other metrics. There are two exceptions: an invertible map has a pseudoinverse in every metric, and an invertible map between other metrics that are not degenerate can have a polar decomposition. If it has none, `polar_decomposition` raises `ValueError`.
 
 The `OutermorphismSvd` has the arrays `singular_values`, `input_vectors` and `output_vectors` (columns), the property `rank`, and these methods:
 
@@ -3032,6 +3052,8 @@ The `OutermorphismSvd` has the arrays `singular_values`, `input_vectors` and `ou
 |Member |Description
 
 |`+largest_gain(grade=1)+` |The largest factor for the volume of a k-blade, stem:[s_1\cdots s_k].
+
+|`+smallest_gain(grade=1)+` |The smallest factor for the volume of a k-blade. It is 0 if some k-blade maps to 0.
 
 |`+input_subspace(grade)+`, `+output_subspace(grade)+` |The unit k-blade that grows most, and the direction of its image.
 
@@ -3051,6 +3073,10 @@ The extension stem:[D(a\wedge b)=D(a)\wedge b+a\wedge D(b)] of a linear operator
 
 |`+exp(time=1.0)+` |The outermorphism stem:[\exp(tD)] that moves every object by a time.
 
+|`+magnus_exp(derivation, start, end, steps=1)+` (static) |The flow of a derivation that depends on the time. `derivation` is a function of the time that returns an `OuterDerivation`. The error is of fourth order in the size of the steps.
+
+|`+magnus_exp_of_samples(times, derivations)+` (static) |The same for a derivation that is known at some times.
+
 |`+map_vector(vector)+`, `+map_bivector(bivector)+`, `+map_multivector(multivector)+` |The rate of an object.
 
 |`+rate_of(subspace)+` |A blade with its rate, as a `SubspaceTangent`.
@@ -3065,6 +3091,42 @@ The extension stem:[D(a\wedge b)=D(a)\wedge b+a\wedge D(b)] of a linear operator
 
 |`+compound_matrix(grade)+`, `+to_outermorphism()+` |The matrix on k-vectors, and the outermorphism of the same operator.
 |===
+
+[[ref-bilinearform]]
+=== BilinearForm
+
+A `nuga.BilinearForm` is a number stem:[b(x,y)=x^TBy] for two vectors of a space, such as an inertia, a stiffness, a weight or a power. Its values do not depend on the metric, so it works in every space, including the one of PGA. The metric matters only for the conversions and the principal axes. The object cannot be changed.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_matrix(space, matrix)+`, `+from_metric(space)+` |The form stem:[x^TBy], and the inner product of the space.
+
+|`+from_operator(f)+`, `+from_bivector(bivector)+` |The forms stem:[\langle x,f(y)\rangle] and stem:[\langle x,K\cdot y\rangle].
+
+|`+b(x, y)+`, `+quadratic(x)+`, `+evaluate_many(x, y=None)+` |stem:[b(x,y)], stem:[b(x,x)], and the matrix of all values for the columns of two matrices, or of one with itself.
+
+|`+evaluate_blades(x, y)+`, `+compound_matrix(grade)+` |The extension to blades, stem:[\det(b(x_i,y_j))], and its matrix for the basis blades of a grade.
+
+|Sums, `*`, `/`, `+transpose()+`, `+symmetric_part()+`, `+skew_part()+` |Sums, products with a number, stem:[b(y,x)], and the two parts.
+
+|`+is_symmetric()+`, `+is_skew()+`, `+rank+`, `+is_degenerate+` |Properties. The rank does not depend on the units of the coordinates.
+
+|`+signature+`, `+is_positive_definite()+`, `+is_positive_semidefinite()+`, `+is_indefinite()+` |The numbers of positive, negative and zero squares of the symmetric part, and what follows from them.
+
+|`+radical()+`, `+orthogonal_complement(subspace)+` |The subspace of all stem:[x] with stem:[b(y,x)=0] for all stem:[y], and the one of all stem:[y] with stem:[b(x,y)=0] for the stem:[x] of a subspace.
+
+|`+pull_back(f)+` |The form stem:[b(f(x),f(y))] on the input space of a map.
+
+|`+to_operator()+`, `+to_bivector()+`, `+to_quadratic_space()+` |The operator stem:[f] with stem:[b(x,y)=\langle x,f(y)\rangle], the bivector of the skew part, and the space with the symmetric part as its metric. The first two need a metric that is not degenerate.
+
+|`+principal_axes(relative_to=None)+` |The solutions of stem:[Bv=\lambda Mv] for a symmetric form, as `PrincipalAxes`. stem:[M] is the metric or the matrix of a second form, and it must be positive definite.
+
+|`+nearest_positive(lower_limit=0.0, relative_to=None)+` |The nearest symmetric form without principal values below a limit.
+|===
+
+`PrincipalAxes` has the array `values` in ascending order and the array `vectors` with one axis in each column, with stem:[m(v_i,v_j)=\delta_{ij}]. `+subspace(axes)+` is the outer product of some axes, and `+to_form(values=None)+` the form with these axes and, if given, with other values.
 
 [[sec-converters]]
 == Converters
@@ -4707,6 +4769,7 @@ This class is meant for formulas that need full multivectors. The classes of <<s
 `nuga.calculus` differentiates functions of multivectors, and `nuga.calculus.spaces` functions of vectors, bivectors, blades and similitudes of the quadratic spaces. The derivatives are exact up to rounding. You write a function with the usual methods and operators, and the package calls it with an object that carries the value together with its derivatives. The formulas are in the Math Guide, "Geometric calculus".
 
 * The function must use only the operations of its argument, which are listed below. A call of a NumPy function on the coordinates is not possible; use `finite_difference` for such a function.
+* The function can call the functions for multivectors of this package again. For example, `+curl(lambda y: curl(f, y), x)+` is an exact second derivative.
 * A plain object inside the function (a multivector, a blade, an array or a number) counts as a constant. A method needs the variable as its receiver, so write `x.ga_op(b)` or `b ^ x`, not `b.ga_op(x)`.
 * Where a derivative does not exist, a `ValueError` says why. Examples are the zero blade, a join whose dimension is about to change, the logarithm at a half turn, and a single principal angle when two angles are equal.
 
@@ -5154,6 +5217,8 @@ Both return a `MapFitResult`:
 
 |`covariance`, `+point_covariance(point)+` |The covariance of the numbers of the matrix, row by row, and the one of the image of an exact point.
 
+|`+subspace_covariance(subspace, covariance=None)+` |The image of a subspace with its covariance, as a `Gaussian` of `SubspaceStates`, because of the uncertainty of the map and of the subspace. `covariance` is the one of the subspace in the same kind of coordinates. For a homography or a camera, the subspaces belong to Euclidean spaces of homogeneous coordinates: a point is the vector stem:[(x,1)], and a line is the span of two of them.
+
 |`residuals`, `line_residuals`, `error` |The errors, and the root of the sum of their squares.
 
 |`weights` |With a loss, the weight of each point and then of each line. A wrong measurement has a weight near 0.
@@ -5235,6 +5300,105 @@ Both return a `MapFitResult`:
 |`+ricci_curvature(a, b=None)+` |The Ricci curvature `+Ric(a, b)+`. The default for b is a.
 
 |`+scalar_curvature()+` |The trace of the Ricci curvature. For a surface of dimension 2 it is twice the Gaussian curvature.
+|===
+
+[[ref-integrationdomain]]
+=== Integrals
+
+`IntegrationDomain` in `nuga.calculus.integration` is an oriented curve, surface or solid in the vectors of a geometric algebra, or a mesh of flat pieces. Domains can be added, subtracted and reversed with `+` and `-`. The formulas are in the Math Guide, "Integrals".
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_parametrization(f, bounds, *, periodic=False, simplex=False)+` (classmethod) |The points `+f(u_1, …, u_m)+` for coordinates between the bounds. f returns a vector and uses the functions of `nuga.calculus`, such as `cos`. `periodic` says which coordinates close on themselves, as an angle does. `simplex=True` takes only the coordinates with stem:[\sum u_i\le1] of the box.
+
+|`+curve(f, start, end, *, periodic=False)+` (classmethod) |The curve `+f(t)+`.
+
+|`+simplex(points)+`, `+polyline(points, *, closed=False)+`, `+box(corner, edges)+` (classmethods) |Flat pieces: a triangle or a tetrahedron, the segments between points, and a rectangle or a brick.
+
+|`+mesh(algebra, points, simplices)+` (classmethod) |A mesh of segments, triangles or tetrahedra. `points` has one point in each row, and the order of the corners gives the orientation.
+
+|`+dimension+`, `+algebra+`, `+len(domain)+` |The dimension, the algebra of the points, and the number of pieces.
+
+|`+boundary()+` |The oriented boundary, or None if there is none. Elements of a mesh lose the faces that they share.
+
+|`+cone(apex)+` |All segments from a point to the domain. For a closed surface with outward orientation this is the solid inside.
+
+|`+integrate(f, *, order=8)+` |stem:[\int f(x)\,\vert dX\vert], with the length, area or volume. f returns a number, a multivector or an array.
+
+|`+integrate_directed(f, *, order=8)+` |The integral of a function `+f(x, dX)+` that is linear in the directed measure, such as `+F(x).sp(dX)+`.
+
+|`+integrate_adaptive(f, *, relative_tolerance=1e-10, absolute_tolerance=1e-14, order=8, max_evaluations=200000)+` |As `integrate`, with pieces that are cut until the estimated error is within the tolerance. The result is an `IntegralEstimate` with `value`, `error`, `evaluations` and `converged`. `+integrate_directed_adaptive+` does the same for the directed measure.
+
+|`+measure(*, order=8)+`, `+directed_measure(*, order=8)+` |The length, area or volume, and stem:[\int dX].
+
+|`+moments(density=None, *, signed=False, order=8)+` |The `mass`, the `centroid` and the `second_moment` for the centroid, as `Moments`. `signed=True` counts pieces with the opposite orientation as negative, as the cone of a surface needs it.
+
+|`+Moments.second_moment_about(point)+`, `+Moments.inertia(space, point=None)+` |The second moments for another point, and the inertia as a `BilinearForm` in three Euclidean dimensions.
+|===
+
+* `order` is the number of Gauss nodes for each coordinate, or a sequence with a number for each of them. A periodic coordinate gets four times as many nodes, at equal distances. The rules are also available as `QuadratureRule`.
+* A fixed order has no error estimate. Compare two orders, or use the adaptive methods. They are also the better choice for functions with peaks and corners.
+
+[[ref-alternatingform]]
+=== Alternating forms
+
+`nuga.forms.AlternatingForm` is a number stem:[\omega(v_1,\ldots,v_k)] that is linear in k vectors and changes its sign when two of them change places. A form of degree 1 is a linear form. The forms work in every algebra, also in the one of PGA. Only `volume`, `from_multivector`, `to_multivector`, `inner_product` and `hodge_dual` use the metric.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+linear(space, coefficients)+`, `+coordinate(space, *indices)+`, `+from_components(space, degree, components)+` |The linear form stem:[\sum c_iv^i], the form stem:[dx^i\wedge dx^j\wedge\cdots], and a form from its values for basis vectors.
+
+|`+volume(space)+`, `+from_multivector(x, degree=None)+`, `+from_bilinear(form)+` |The signed volume of n vectors, the form of the inner products with a k-vector, and the skew part of a bilinear form.
+
+|`+ω(v_1, …, v_k)+` |The value for vectors, or for one k-vector.
+
+|`+degree+`, `+components+`, `+algebra+` |The number of vectors, the values for the basis vectors as the coefficients of a k-vector, and the algebra.
+
+|Sums, `*`, `+wedge(other)+` or `^`, `+interior(vector)+` |Sums, products with numbers, stem:[\alpha\wedge\beta], and stem:[\iota_v\omega], which puts a vector in the first place.
+
+|`+pullback(map, space=None)+` |The form stem:[\omega(f(v_1),\ldots)] for an outermorphism, or for a matrix and the space of its columns.
+
+|`+to_multivector()+`, `+to_bilinear(space)+` |The k-vector of the form, and a form of degree 2 as a `BilinearForm`.
+
+|`+inner_product(other)+`, `+hodge_dual()+` |stem:[\langle\alpha,\beta\rangle] and stem:[\star\omega].
+
+|`+isclose(other, rtol=1e-9, atol=1e-12)+` |Whether two forms are equal within a tolerance.
+|===
+
+[[ref-differentialform]]
+=== Differential forms
+
+`nuga.forms.DifferentialForm` is an alternating form at every point. Its components are a function of the position that also works on multivectors with derivatives, so the exterior derivative is exact and can be applied again.
+
+[cols="3,4"]
+|===
+|Member |Description
+
+|`+from_components(space, degree, components)+` |stem:[\sum f_{ij\ldots}(x)\,dx^i\wedge dx^j\wedge\cdots] from the functions f. For stem:[y\,dx-x\,dy] this is `+{0: lambda x: x[1], 1: lambda x: -x[0]}+`.
+
+|`+function(space, f)+`, `+constant(form)+`, `+coordinate(space, *indices)+` |A function as a form of degree 0, the same form at every point, and stem:[dx^i\wedge dx^j\wedge\cdots].
+
+|`+from_field(space, degree, field)+`, `+flux(space, field)+` |The form of a field of k-vectors, whose integral along a curve is the work of a vector field, and the form of the flux of a vector field through a hypersurface.
+
+|`+ω(x)+`, `+components(x)+` |The `AlternatingForm` at a point, and its components, also for a point with derivatives.
+
+|Sums, `*`, `+wedge(other)+` or `^`, `+interior(field)+` |As for alternating forms. The factor can be a function.
+
+|`+exterior_derivative()+`, `+codifferential()+`, `+laplacian()+`, `+hodge_dual()+` |stem:[d\omega], stem:[\delta\omega], stem:[-(d\delta+\delta d)\,\omega] and stem:[\star\omega].
+
+|`+pullback(map, space)+` |stem:[f^*\omega] along a map from another space, such as a change of coordinates.
+
+|`+to_field()+` |The field of k-vectors of the form.
+
+|`+integrate(domain, *, order=8)+`, `+integrate_adaptive(domain, **options)+` |The integral over an oriented domain whose dimension is the degree.
+
+|`+is_closed(points, tolerance=1e-10)+` |Whether stem:[d\omega=0] at the given points.
+
+|`+potential(center=None, *, order=16)+` |A form stem:[\alpha] with stem:[d\alpha=\omega] for a closed form that is smooth on all segments from the center.
 |===
 
 [[sec-filtering]]
@@ -5522,7 +5686,7 @@ All of them have the members of `StateSpace`:
 |`+motor(measured)+` |A measured pose with its own uncertainty.
 |===
 
-*`InertialFilter`*. The state is the extended pose with the biases of the sensors. Without `bias_covariance` the biases are known.
+*`InertialFilter`*. The state is the extended pose with the biases of the sensors. Without `bias_covariance` the biases are known. With the option `coning_correction=True`, a step takes into account that the angular velocity and the acceleration change during the step. This needs steps that follow each other without a gap. `ExtendedPoseStates.inertial_step` has the argument `slopes` for the same purpose.
 
 [cols="3,4"]
 |===
@@ -8315,6 +8479,205 @@ Output:
 [literal]
 ----
 [0.9706 2.0588]
+----
+
+=== Equations, means and flows that depend on the time
+
+[source,python]
+----
+import numpy as np
+from nuga import CanonicalQuadraticSpace, EuclideanQuadraticSpace, OuterDerivation, Outermorphism
+
+e3 = EuclideanQuadraticSpace.euclidean(3)
+f = Outermorphism.from_matrix(e3, [[2, 1, 0], [0, 1, 0.5], [0, 0, 0.5]])
+print("solution", f.solve([3, 1.5, 0.5]))
+print("condition for lengths, areas and volumes", [round(f.condition_number(k), 3) for k in (1, 2, 3)])
+print("smallest factor of an area", round(f.singular_value_decomposition().smallest_gain(2), 4))
+print("distance to the nearest rotations", round(f.distance_to_isometry(), 4))
+
+# The mean of three deformations keeps the mean of the logarithms of their volumes.
+maps = [Outermorphism.from_matrix(e3, np.diag(d)) for d in ([1.1, 1.0, 1.0], [1.0, 1.2, 1.0], [1.0, 1.0, 0.9])]
+mean = Outermorphism.mean(maps, weights=[2, 1, 1])
+print("mean", np.round(np.diag(mean.matrix), 4))
+
+# A body whose axis moves on a cone. The angular velocity changes during each step.
+turn = lambda t: OuterDerivation.from_matrix(e3, [[0, -2, 3 * np.sin(5 * t)], [2, 0, -3 * np.cos(5 * t)], [-3 * np.sin(5 * t), 3 * np.cos(5 * t), 0]])
+exact = OuterDerivation.magnus_exp(turn, 0, 1, 2000)
+for steps in (10, 20):
+    h, mid = 1 / steps, Outermorphism.identity(e3)
+    for k in range(steps): mid = turn((k + 0.5) * h).exp(h) @ mid
+    error = [np.linalg.norm((g @ exact.inverse()).matrix - np.eye(3)) for g in (mid, OuterDerivation.magnus_exp(turn, 0, 1, steps))]
+    print(steps, "steps, errors without and with the correction: %.1e %.1e" % tuple(error))
+
+# A Lorentz transformation: x' and t' of a moving and turned observer
+space = CanonicalQuadraticSpace.from_signature(3, 1, 0)
+g = OuterDerivation.from_matrix(space, [[0, -0.3, 0, 0.5], [0.3, 0, 0, 0], [0, 0, 0, 0], [0.5, 0, 0, 0]]).exp()
+parts = g.boost_and_rotation([0, 0, 0, 1])
+print("rapidity", round(parts.rapidity, 4), "velocity", np.round(parts.velocity, 4))
+print("orders", Outermorphism.from_matrix(e3, [[0, 0, 1], [1, 0, 0], [0, 1, 0]]).get_order(), f.get_order())
+----
+
+Output:
+
+[literal]
+----
+solution [1. 1. 1.]
+condition for lengths, areas and volumes [5.435, 5.435, 1.0]
+smallest factor of an area 0.4364
+distance to the nearest rotations 1.1978
+mean [1.0488 1.0466 0.974 ]
+10 steps, errors without and with the correction: 3.6e-02 3.0e-04
+20 steps, errors without and with the correction: 9.0e-03 1.8e-05
+rapidity 0.4982 velocity [0.4557 0.0675 0.     0.    ]
+orders 3 None
+----
+
+=== Vibrations of a building
+
+The masses and the stiffnesses are two forms on the space of the displacements. Their common axes are the modes of the vibration. The numbers are only an example.
+
+[source,python]
+----
+import numpy as np
+from nuga import BilinearForm, EuclideanQuadraticSpace, Outermorphism
+
+# A building with three floors. The masses are in tonnes, and the stiffnesses in MN/m.
+space = EuclideanQuadraticSpace.euclidean(3)
+mass = BilinearForm.from_matrix(space, np.diag([20.0, 20.0, 15.0]))
+stiffness = BilinearForm.from_matrix(space, [[40, -20, 0], [-20, 35, -15], [0, -15, 15]])
+print("definite", stiffness.is_positive_definite(), "signature", stiffness.signature)
+print("energy", stiffness.quadratic([0.01, 0.02, 0.03]) / 2)
+
+modes = stiffness.principal_axes(mass)                      # K v = λ M v
+print("frequencies", np.round(np.sqrt(1000 * modes.values) / (2 * np.pi), 3))
+print("first mode", np.round(modes.vectors[:, 0] / modes.vectors[2, 0], 4))
+print("orthogonal for the masses", np.allclose(mass.evaluate_many(modes.vectors), np.eye(3)))
+
+# A model with two coordinates: the displacement of the roof, and the bending between the floors
+f = Outermorphism.from_matrix(EuclideanQuadraticSpace.euclidean(2), [[0.4, 1], [0.75, 0.5], [1, -1]], space)
+small = stiffness.pull_back(f).principal_axes(mass.pull_back(f))
+print("two coordinates", np.round(np.sqrt(1000 * small.values) / (2 * np.pi), 3))
+
+# Correlations that were measured one by one do not belong together. This is the nearest matrix that can be a covariance.
+measured = BilinearForm.from_matrix(space, [[1, 0.9, 0.2], [0.9, 1, 0.9], [0.2, 0.9, 1]])
+print("signature", measured.signature, "nearest", np.round(measured.nearest_positive().matrix[0], 4))
+----
+
+Output:
+
+[literal]
+----
+definite True signature (3, 0, 0)
+energy 0.0027500000000000003
+frequencies [2.375 6.099 8.802]
+first mode [0.4374 0.7774 1.    ]
+orthogonal for the masses True
+two coordinates [2.375 6.104]
+signature (2, 1, 0) nearest [1.0407 0.8377 0.2407]
+----
+
+=== Work, potential and induced voltage
+
+The integral of a form of degree 1 along a curve is the work of a force, or a voltage. By Stokes' theorem the voltage along a ring is the integral of the exterior derivative over the disk.
+
+[source,python]
+----
+import numpy as np
+from nuga import GeometricAlgebra
+from nuga.calculus import cos, sin
+from nuga.calculus.integration import IntegrationDomain
+from nuga.forms import DifferentialForm
+
+ga = GeometricAlgebra.euclidean(3)
+e1, e2, e3 = ga.vectors(np.eye(3))
+
+# The force (y, x, -9.81) along a part of a helix
+force = DifferentialForm.from_components(ga, 1, {0: lambda x: x[1], 1: lambda x: x[0], 2: -9.81})
+helix = IntegrationDomain.curve(lambda t: cos(t) * e1 + sin(t) * e2 + 0.1 * t * e3, 0, np.pi / 4)
+print("work", round(force.integrate(helix), 5))
+
+# The force is closed, so the work is a difference of a potential.
+potential = force.potential()
+end = ga.vector(np.sqrt(0.5), np.sqrt(0.5), 0.025 * np.pi)
+print("closed", force.is_closed([e1, e2 + e3]), " difference", round(potential(end)() - potential(e1)(), 5))
+
+# A ring of 10 cm in a magnetic field along e3 that falls by 50π T/s. The electric field turns around the axis.
+rate = 50 * np.pi
+electric = DifferentialForm.from_components(ga, 1, {0: lambda x: -rate / 2 * x[1], 1: lambda x: rate / 2 * x[0]})
+disk = IntegrationDomain.from_parametrization(
+    lambda r, p: r * (cos(p) * e1 + sin(p) * e2), [(0, 0.1), (0, 2 * np.pi)], periodic=[False, True])
+print("voltage along the ring", round(electric.integrate(disk.boundary()), 5))
+print("flux through the disk", round(electric.exterior_derivative().integrate(disk), 5))
+----
+
+Output:
+
+[literal]
+----
+work -0.27048
+closed True  difference -0.27048
+voltage along the ring 4.9348
+flux through the disk 4.9348
+----
+
+=== The inertia of a body from its surface
+
+The cone of a closed mesh of triangles is the solid inside, so no tetrahedra are necessary.
+
+[source,python]
+----
+import numpy as np
+from nuga import EuclideanQuadraticSpace, GeometricAlgebra
+from nuga.calculus.integration import IntegrationDomain
+
+ga = GeometricAlgebra.euclidean(3)
+corners = [[x, y, z] for x in (0, 0.1) for y in (0, 0.2) for z in (0, 0.3)]
+triangles = [[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+             [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]]
+surface = IntegrationDomain.mesh(ga, corners, triangles)
+print("area", round(surface.measure(), 6), " closed", surface.boundary() is None)
+
+body = surface.cone(ga.zero()).moments(lambda x: 7850, signed=True)     # steel
+print("mass", round(body.mass, 6), " centroid", body.centroid)
+print(body.inertia(EuclideanQuadraticSpace.euclidean(3)).principal_axes().values.round(5))
+----
+
+Output:
+
+[literal]
+----
+area 0.22  closed True
+mass 47.1  centroid Multivector(0.05*e0 + 0.1*e1 + 0.15*e2)
+[0.19625 0.3925  0.51025]
+----
+
+=== The area that a three-phase voltage sweeps
+
+During one period the vector of three voltages runs around a closed curve in a plane. For equal phases the axis of the plane is stem:[(1,1,1)/\sqrt3]. If the voltage of the second phase drops to 80%, the area becomes smaller and the plane tilts.
+
+[source,python]
+----
+import numpy as np
+from nuga import GeometricAlgebra
+from nuga.calculus import cos
+from nuga.calculus.integration import IntegrationDomain
+
+ga = GeometricAlgebra.euclidean(3)
+e1, e2, e3 = ga.vectors(np.eye(3))
+for drop in (1.0, 0.8):
+    voltage = lambda t: 325 * (cos(t) * e1 + drop * cos(t - 2 * np.pi / 3) * e2 + cos(t + 2 * np.pi / 3) * e3)
+    period = IntegrationDomain.curve(voltage, 0, 2 * np.pi, periodic=True)
+    area = period.cone(ga.zero()).directed_measure()
+    normal = area.dual() / area.norm()                                  # the axis of the plane
+    print(round(area.norm()), "V²", np.round([normal[k] for k in range(3)], 4))
+----
+
+Output:
+
+[literal]
+----
+497746 V² [0.5774 0.5774 0.5774]
+433925 V² [0.5298 0.6623 0.5298]
 ----
 
 === The voltage and current of three phases

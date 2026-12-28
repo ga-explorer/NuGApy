@@ -4,11 +4,13 @@ The definitions are those of Hestenes and Sobczyk, *Clifford Algebra to Geometri
 *Multivector Differential Calculus* (2002). ``A ∗ B`` is the scalar part of ``A B``.
 
 The functions given to these operators must work on :class:`MultivectorJet` arguments. Any function written with the
-methods and operators of multivectors does.
+methods and operators of multivectors does. This includes the operators of this module: the point can carry derivatives, so
+``curl(lambda y: curl(f, y), x)`` is an exact second derivative.
 """
 
 from __future__ import annotations
 
+import threading
 from itertools import combinations, product
 from typing import Callable, Iterable, NamedTuple, Sequence
 
@@ -28,27 +30,46 @@ def _is_sequence(x) -> bool:
     return isinstance(x, (tuple, list))
 
 
-def _call(f: Callable, x, jets):
-    return f(*jets) if _is_sequence(x) else f(jets[0])
+_active = threading.local()
 
 
-def _derivative_of(result, k: int):
-    """Derivative k of the result of a function; zero if the function returned a constant."""
-    if isinstance(result, (MultivectorJet, ScalarJet)):
-        return result.derivative(k)
-    if isinstance(result, Multivector):
-        return result._new({})
-    if _is_sequence(result):
-        return type(result)(_derivative_of(r, k) for r in result)
-    if isinstance(result, (int, float, np.floating, np.integer)):
-        return 0.0
-    raise TypeError(f"the function returned {type(result).__name__}, which has no derivative")
+class _Evaluation:
+    """The result of a function whose arguments carry derivatives in the variables of one operator."""
 
+    def __init__(self, f: Callable, truncation: Truncation, values: Sequence, terms: Sequence[dict]) -> None:
+        outer = getattr(_active, "truncation", None)
+        self._has_plain_point = not any(isinstance(v, MultivectorJet) for v in (*values, *(v for d in terms for v in d.values())))
+        # The function may contain the variable of an outer derivative. Its derivatives must not mix with the new ones, so
+        # the new series always goes inside the series of the outer derivative.
+        jets = MultivectorJet.nested(truncation, values, terms, outer)
+        self._truncation = _active.truncation = jets[0].truncation
+        try:
+            self._result = f(*jets)
+        finally:
+            _active.truncation = outer
 
-def _value_of(result):
-    if isinstance(result, (MultivectorJet, ScalarJet)):
-        return result.value
-    return type(result)(_value_of(r) for r in result) if _is_sequence(result) else result
+    def derivative(self, k: int):
+        """Derivative k; zero if the function returned a constant. If the point already had derivatives, the result has them too."""
+        return self._part(self._result, k)
+
+    def _part(self, x, k: int):
+        if _is_sequence(x):
+            return type(x)(self._part(r, k) for r in x)
+        t = self._truncation
+        if isinstance(x, (MultivectorJet, ScalarJet)):
+            if x.truncation is not t:  # it depends on the outer variables only
+                return x if k == 0 else x.value._new({}) if isinstance(x, MultivectorJet) else 0.0
+            if t.outer is None:
+                return x.derivative(k)
+            x = x.inner_derivative(k)
+            return x.value if self._has_plain_point and not any(x.coefficients[1:]) else x
+        if k == 0:
+            return x
+        if isinstance(x, Multivector):
+            return x._new({})
+        if isinstance(x, (int, float, np.floating, np.integer)):
+            return 0.0
+        raise TypeError(f"the function returned {type(x).__name__}, which has no derivative")
 
 
 # ------------------------------------------------------------------------------------------------- differentials
@@ -64,22 +85,22 @@ def differential(f: Callable, x, a):
 
 def value_and_differential(f: Callable, x, a) -> tuple:
     """``(F(X), A ∗ ∂F(X))`` from one evaluation of F."""
-    result = _along(f, x, a, 1)
-    return _value_of(result), _derivative_of(result, 1)
+    r = _along(f, x, a, 1)
+    return r.derivative(0), r.derivative(1)
 
 
 def higher_differential(f: Callable, x, a, order: int):
     """``(A ∗ ∂)^order F(X)``, the derivative of the given order along one direction."""
-    if order == 0:
-        return _value_of(_along(f, x, a, 0))
-    return _derivative_of(_along(f, x, a, order), order)
+    return _along(f, x, a, order).derivative(order)
 
 
-def _along(f: Callable, x, a, order: int):
+def _along(f: Callable, x, a, order: int) -> _Evaluation:
     xs, directions = (x, a) if _is_sequence(x) else ((x,), (a,))
     if len(xs) != len(directions):
         raise ValueError("each argument needs a direction")
-    return _call(f, x, [MultivectorJet.variable(v, d, order) for v, d in zip(xs, directions)])
+    if not xs:
+        raise ValueError("the function needs at least one argument")
+    return _Evaluation(f, Truncation.taylor(order), xs, [{1: d} if order else {} for d in directions])
 
 
 def mixed_differential(f: Callable, x: Multivector, directions: Sequence[Multivector]):
@@ -89,12 +110,8 @@ def mixed_differential(f: Callable, x: Multivector, directions: Sequence[Multive
 
 def _mixed(f, x, directions):
     truncation = Truncation.multilinear(len(directions))
-    zero = x._new({})
-    c = [zero] * truncation.size
-    c[0] = x
-    for i, d in enumerate(directions):
-        c[1 << i] = d
-    return _derivative_of(f(MultivectorJet(truncation, c)), truncation.size - 1)
+    terms = {1 << i: d for i, d in enumerate(directions)}
+    return _Evaluation(f, truncation, [x], [terms]).derivative(truncation.size - 1)
 
 
 def second_differential(f: Callable, x: Multivector, a: Multivector, b: Multivector):
@@ -189,8 +206,17 @@ def _directional(f: Callable, x: Multivector, directions: Sequence[Multivector])
     """The derivatives of F along several directions, from one evaluation."""
     if not directions:
         return []
-    result = f(MultivectorJet.from_directions(x, directions))
-    return [_derivative_of(result, k) for k in range(1, len(directions) + 1)]
+    r = _Evaluation(f, Truncation.directions(len(directions)), [x], [dict(enumerate(directions, 1))])
+    return [r.derivative(k) for k in range(1, len(directions) + 1)]
+
+
+def _zero(x) -> Multivector:
+    return (x.value if isinstance(x, MultivectorJet) else x)._new({})
+
+
+def _as_multivector(algebra, d):
+    """A derivative of a function with real values as a multivector."""
+    return MultivectorJet.from_scalar_jet(algebra, d) if isinstance(d, ScalarJet) else algebra.scalar(d) if isinstance(d, float) else d
 
 
 def derivative(f: Callable, x: Multivector, grades: Iterable[int] | int | None = None, *, within: Multivector | None = None,
@@ -208,7 +234,7 @@ def derivative(f: Callable, x: Multivector, grades: Iterable[int] | int | None =
     if side not in ("left", "right"):
         raise ValueError("side must be 'left' or 'right'")
     basis = _summation_basis(x.algebra, _dimension(x, n), grades, within, pairing)
-    total = x._new({})
+    total = _zero(x)
     for (_, up), d in zip(basis, _directional(f, x, [low for low, _ in basis])):
         total = total + (up * d if side == "left" else d * up)
     return total
@@ -222,15 +248,10 @@ def vector_derivative(f: Callable, x: Multivector, *, part: str = "full", within
     if not x.is_k_vector(1):
         raise ValueError("x must be a vector")
     basis = _summation_basis(x.algebra, _dimension(x, n), 1, within, pairing)
-    total = x._new({})
+    total = _zero(x)
     for (_, up), d in zip(basis, _directional(f, x, [low for low, _ in basis])):
-        if part == "full":
-            term = up * d
-        elif part == "inner":
-            term = up.lcp(d)
-        else:
-            term = up.op(d)
-        total = total + term
+        d = _as_multivector(x.algebra, d)
+        total = total + (up * d if part == "full" else up | d if part == "inner" else up ^ d)
     return total
 
 
@@ -264,16 +285,16 @@ def laplacian(f: Callable, x: Multivector, *, within: Multivector | None = None,
     for w, u in zip(weights, (frame @ vectors).T):
         term = higher_differential(f, x, x.algebra.vector(u), 2) * float(w)
         total = term if total is None else total + term
-    return x._new({}) if total is None else total
+    return _zero(x) if total is None else total
 
 
 def adjoint(f: Callable, x: Multivector, b: Multivector, grades: Iterable[int] | int | None = None, *,
             within: Multivector | None = None, n: int | None = None, pairing: str = "metric") -> Multivector:
     """The adjoint ``F̄(B) = ∂F ∗ B`` of the differential, for which ``B ∗ F(A) = F̄(B) ∗ A``."""
     basis = _summation_basis(x.algebra, _dimension(x, n), grades, within, pairing)
-    total = x._new({})
+    total = _zero(x)
     for (_, up), d in zip(basis, _directional(f, x, [low for low, _ in basis])):
-        total = total + up * (d.sp(b) if isinstance(d, Multivector) else d * b.scalar_part)
+        total = total + up * (d.sp(b) if isinstance(d, (Multivector, MultivectorJet)) else d * b.scalar_part)
     return total
 
 
@@ -290,19 +311,15 @@ def simplicial_derivative(f: Callable, vectors: Sequence[Multivector], *, n: int
     n = _dimension(vectors[0], n)
     basis = _summation_basis(vectors[0].algebra, n, 1, None, pairing, products=len(vectors))
     truncation = Truncation.multilinear(r)
-    zero = vectors[0]._new({})
-    total = zero
+    total = _zero(vectors[0])
     for index in product(range(n), repeat=r):
         if len(set(index)) < r:
             continue  # the outer product of equal reciprocal vectors is zero
-        jets = []
+        r_vector = _Evaluation(f, truncation, vectors, [{1 << i: basis[j][0]} for i, j in enumerate(index)])
         up = vectors[0].algebra.scalar(1.0)
-        for i, (v, j) in enumerate(zip(vectors, index)):
-            c = [zero] * truncation.size
-            c[0], c[1 << i] = v, basis[j][0]
-            jets.append(MultivectorJet(truncation, c))
+        for j in index:
             up = basis[j][1].op(up)
-        total = total + up * _derivative_of(f(*jets), truncation.size - 1)
+        total = total + up * r_vector.derivative(truncation.size - 1)
     fact = 1
     for i in range(2, r + 1):
         fact *= i
@@ -321,6 +338,8 @@ class Jacobian(NamedTuple):
 def jacobian(f: Callable, x: Multivector, grades: Iterable[int] | int | None = None, *, output_grades: Iterable[int] | int | None = None,
              n: int | None = None) -> Jacobian:
     """The matrix of the differential in the basis blades. It exists for every metric."""
+    if isinstance(x, MultivectorJet):
+        raise TypeError("the Jacobian matrix has numbers without derivatives; use differential() inside of other derivatives")
     n = _dimension(x, n)
 
     def blades(g):

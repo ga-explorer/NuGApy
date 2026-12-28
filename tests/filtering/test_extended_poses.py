@@ -174,3 +174,61 @@ def make_navigation(steps=4, smooths=False):
 def test_navigation_errors_have_the_estimated_covariance():
     result = simulate(make_navigation(), 40)
     assert all(result.at(k, 0.999).is_consistent for k in range(4)), result.means
+
+
+def test_derivatives_of_a_step_with_slopes():
+    rng = np.random.default_rng(8)
+    for side in ("body", "world"):
+        s = ExtendedPoseStates(3, side)
+        x, w, a = s.exp(rng.normal(size=s.dimension)), rng.normal(size=3), 5.0 * rng.normal(size=3)
+        slopes, dt = (8.0 * rng.normal(size=3), 20.0 * rng.normal(size=3)), 0.2
+        y, f, g = s.inertial_step(x, w, a, dt, G, slopes)
+        np.testing.assert_allclose(f, differences(
+            lambda d: s.difference(y, s.inertial_step(s.move(x, d), w, a, dt, G, slopes)[0]), s.dimension), atol=1e-8)
+        np.testing.assert_allclose(g, differences(
+            lambda d: s.difference(y, s.inertial_step(x, w + d[:3], a + d[3:], dt, G, slopes)[0]), 6), atol=1e-8)
+
+
+def test_a_step_with_slopes_has_an_error_of_fifth_order():
+    w, a, dw, da = np.array([1.0, -2.0, 0.5]), np.array([2.0, 1.0, 9.0]), np.array([5.0, 3.0, -4.0]), np.array([-9.0, 6.0, 8.0])
+    s = ExtendedPoseStates(2)
+    x = s.exp(np.arange(9) / 9.0)
+
+    def error(h):
+        z = x
+        for k in range(400):
+            t = (k + 0.5) * h / 400 - 0.5 * h
+            z = s.inertial_step(z, w + t * dw, a + t * da, h / 400, G, (dw, da))[0]
+        return np.linalg.norm(s.difference(z, s.inertial_step(x, w, a, h, G, (dw, da))[0]))
+
+    assert error(0.4) / error(0.2) > 25.0
+
+
+def test_the_coning_correction():
+    """A body whose axis of rotation moves on a cone: the mean angular velocity of each step alone gives a drift."""
+    amplitude, rate, time = 0.1, 2.0 * np.pi * 5.0, 4.0
+
+    def attitude(t):
+        return sla.expm(hat(amplitude * np.array([np.cos(rate * t), np.sin(rate * t), 0.0])))
+
+    drift = {}
+    for steps in (400, 800):
+        h = time / steps
+        nodes, weights = np.polynomial.legendre.leggauss(6)
+
+        def mean_rate(t):
+            total = np.zeros(3)
+            for n, weight in zip(nodes, weights):
+                u = t + 0.5 * h * (1.0 + n)
+                w = attitude(u - 1e-5).T @ attitude(u + 1e-5) / 2e-5
+                total += 0.25 * weight * np.array([w[2, 1] - w[1, 2], w[0, 2] - w[2, 0], w[1, 0] - w[0, 1]])
+            return total
+
+        rates = [mean_rate(k * h) for k in range(steps)]
+        for correction in (False, True):
+            f = InertialFilter.create(attitude(0.0), np.zeros(3), np.zeros(3), 1e-6, coning_correction=correction)
+            for k, w in enumerate(rates):
+                f.predict_inertial(w, attitude(k * h + 0.5 * h).T @ [0.0, 0.0, 9.80665], h)
+            drift[steps, correction] = np.linalg.norm(f.rotation - attitude(time))
+    assert drift[400, True] < 0.05 * drift[400, False]
+    assert drift[400, True] / drift[800, True] > 6.0

@@ -17,6 +17,15 @@ def _binomial(p: float, k: int) -> float:
     return value
 
 
+def common_truncation(a: Truncation, b: Truncation) -> Truncation:
+    """The larger of two truncations, which must begin with the smaller one."""
+    if a is b or b.stride_in(a):
+        return a
+    if a.stride_in(b):
+        return b
+    raise ValueError("the jets have different truncations")
+
+
 class ScalarJet:
     """An immutable number with its derivatives, stored as the coefficients of a truncated series.
 
@@ -63,16 +72,38 @@ class ScalarJet:
         """Derivative number k: the k-th derivative of a Taylor jet, or the derivative along direction k."""
         return self.coefficients[k] * self.truncation.factors[k]
 
+    def inner_derivative(self, k: int = 1) -> "ScalarJet":
+        """Derivative k of the inner series of a :meth:`Truncation.product`, as a series in the outer variables."""
+        t = self.truncation
+        factor, step = t.inner.factors[k], t.inner.size
+        return ScalarJet(t.outer, [c * factor for c in self.coefficients[k::step]])
+
     def _new(self, coefficients) -> "ScalarJet":
         r = object.__new__(ScalarJet)
         r.truncation, r.coefficients = self.truncation, tuple(coefficients)
         return r
 
+    def _embedded(self, truncation: Truncation) -> "ScalarJet":
+        """The same number in a product that begins with its truncation. It does not depend on the other variables."""
+        if truncation is self.truncation:
+            return self
+        c = [0.0] * truncation.size
+        c[:: self.truncation.stride_in(truncation)] = self.coefficients
+        return ScalarJet(truncation, c)
+
+    def _common(self, other) -> "tuple[ScalarJet, ScalarJet] | None":
+        """Both numbers with the same truncation."""
+        if isinstance(other, ScalarJet) and other.truncation is not self.truncation:
+            t = common_truncation(self.truncation, other.truncation)
+            return self._embedded(t), other._embedded(t)
+        o = self._lift(other)
+        return None if o is None else (self, o)
+
     def _lift(self, other) -> "ScalarJet | None":
         if isinstance(other, ScalarJet):
-            if other.truncation is not self.truncation:
+            if other.truncation.stride_in(self.truncation) == 0:
                 raise ValueError("the jets have different truncations")
-            return other
+            return other._embedded(self.truncation)
         if isinstance(other, numbers.Real):
             return self._new((float(other),) + (0.0,) * (self.truncation.size - 1))
         return None
@@ -80,14 +111,14 @@ class ScalarJet:
     # ----------------------------------------------------------------- arithmetic
 
     def __add__(self, other):
-        o = self._lift(other)
-        return NotImplemented if o is None else self._new(a + b for a, b in zip(self.coefficients, o.coefficients))
+        p = self._common(other)
+        return NotImplemented if p is None else p[0]._new(a + b for a, b in zip(p[0].coefficients, p[1].coefficients))
 
     __radd__ = __add__
 
     def __sub__(self, other):
-        o = self._lift(other)
-        return NotImplemented if o is None else self._new(a - b for a, b in zip(self.coefficients, o.coefficients))
+        p = self._common(other)
+        return NotImplemented if p is None else p[0]._new(a - b for a, b in zip(p[0].coefficients, p[1].coefficients))
 
     def __rsub__(self, other):
         o = self._lift(other)
@@ -107,11 +138,11 @@ class ScalarJet:
             from .multivector_jet import MultivectorJet
 
             return MultivectorJet(self.truncation, [other * a for a in self.coefficients])
-        o = self._lift(other)
-        if o is None:
+        p = self._common(other)
+        if p is None:
             return NotImplemented
-        a, b = self.coefficients, o.coefficients
-        return self._new(math.fsum(a[i] * b[j] for i, j in pairs) for pairs in self.truncation.pairs)
+        a, b = p[0].coefficients, p[1].coefficients
+        return p[0]._new(math.fsum(a[i] * b[j] for i, j in pairs) for pairs in p[0].truncation.pairs)
 
     __rmul__ = __mul__
 
@@ -119,14 +150,14 @@ class ScalarJet:
         if isinstance(other, numbers.Real):
             s = float(other)
             return self._new(a / s for a in self.coefficients)
-        o = self._lift(other)
-        if o is None:
+        p = self._common(other)
+        if p is None:
             return NotImplemented
-        a, b = self.coefficients, o.coefficients
+        a, b = p[0].coefficients, p[1].coefficients
         q: list[float] = []
-        for k, pairs in enumerate(self.truncation.pairs):
+        for k, pairs in enumerate(p[0].truncation.pairs):
             q.append((a[k] - math.fsum(q[i] * b[j] for i, j in pairs if j)) / b[0])
-        return self._new(q)
+        return p[0]._new(q)
 
     def __rtruediv__(self, other):
         o = self._lift(other)

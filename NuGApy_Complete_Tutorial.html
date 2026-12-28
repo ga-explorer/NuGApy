@@ -7947,8 +7947,10 @@ a.anchor-link {
 60. Kalman filters
 61. Symmetric systems and polyphase signals
 62. Wrong measurements and unknown noise
-63. Validation suites
-64. API quick reference</p>
+63. Linear maps between spaces and bilinear forms
+64. Integrals and differential forms
+65. Validation suites
+66. API quick reference</p>
 <h2 id="Conventions-used-throughout">Conventions used throughout<a class="anchor-link" href="#Conventions-used-throughout">¶</a></h2><table>
 <thead>
 <tr>
@@ -8078,7 +8080,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>nuga version: 0.13.0
+<pre>nuga version: 0.15.0
 </pre>
 </div>
 </div>
@@ -15360,18 +15362,201 @@ standard deviations  0.046 0.002
 </div>
 </div>
 </div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c63a0001">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="63.-Linear-maps-between-spaces-and-bilinear-forms">63. Linear maps between spaces and bilinear forms<a class="anchor-link" href="#63.-Linear-maps-between-spaces-and-bilinear-forms">¶</a></h2><p>An <code>Outermorphism</code> extends a linear map between two spaces to blades. It is for maps that are not similitudes, such as stretches, projections and cameras.</p>
+<ul>
+<li>Its parts are a stretch and an isometry, and <code>solve</code> finds the vector with a given image.</li>
+<li><code>OuterDerivation.magnus_exp</code> gives the flow of a velocity that depends on the time.</li>
+<li>A <code>BilinearForm</code> is a number that is linear in two vectors, such as an inertia, a stiffness or a weight. The common axes of a stiffness and a mass are the modes of a vibration.</li>
+</ul>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c63a0002">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [118]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nuga</span><span class="w"> </span><span class="kn">import</span> <span class="n">BilinearForm</span><span class="p">,</span> <span class="n">CanonicalQuadraticSpace</span><span class="p">,</span> <span class="n">EuclideanQuadraticSpace</span><span class="p">,</span> <span class="n">OuterDerivation</span><span class="p">,</span> <span class="n">Outermorphism</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- the deformation of a sheet ---"</span><span class="p">)</span>
+<span class="n">sheet</span> <span class="o">=</span> <span class="n">EuclideanQuadraticSpace</span><span class="o">.</span><span class="n">euclidean</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">g</span> <span class="o">=</span> <span class="n">Outermorphism</span><span class="o">.</span><span class="n">from_matrix</span><span class="p">(</span><span class="n">sheet</span><span class="p">,</span> <span class="p">[[</span><span class="mf">1.2</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">]])</span>
+<span class="n">parts</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">polar_decomposition</span><span class="p">()</span>                                <span class="c1"># first the stretch, then the isometry</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"stretches"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">singular_value_decomposition</span><span class="p">()</span><span class="o">.</span><span class="n">singular_values</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">" area factor"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">determinant</span><span class="p">(),</span> <span class="mi">4</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"turn by"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">parts</span><span class="o">.</span><span class="n">isometry</span><span class="o">.</span><span class="n">to_similitude</span><span class="p">()</span><span class="o">.</span><span class="n">get_primary_rotation_angle</span><span class="p">()),</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"degrees"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"distance to the nearest rotation"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">distance_to_isometry</span><span class="p">(),</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">" solution of g(x) = (1.7, 0.9):"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">solve</span><span class="p">([</span><span class="mf">1.7</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">]),</span> <span class="mi">12</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- a rotation axis that moves on a cone ---"</span><span class="p">)</span>
+<span class="n">e3</span> <span class="o">=</span> <span class="n">EuclideanQuadraticSpace</span><span class="o">.</span><span class="n">euclidean</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">turning</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">OuterDerivation</span><span class="o">.</span><span class="n">from_matrix</span><span class="p">(</span><span class="n">e3</span><span class="p">,</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="mi">5</span> <span class="o">*</span> <span class="n">t</span><span class="p">)],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="mi">5</span> <span class="o">*</span> <span class="n">t</span><span class="p">)],</span> <span class="p">[</span><span class="o">-</span><span class="mi">3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="mi">5</span> <span class="o">*</span> <span class="n">t</span><span class="p">),</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="mi">5</span> <span class="o">*</span> <span class="n">t</span><span class="p">),</span> <span class="mi">0</span><span class="p">]])</span>
+<span class="n">exact</span> <span class="o">=</span> <span class="n">OuterDerivation</span><span class="o">.</span><span class="n">magnus_exp</span><span class="p">(</span><span class="n">turning</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2000</span><span class="p">)</span><span class="o">.</span><span class="n">matrix</span>
+<span class="k">for</span> <span class="n">steps</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">steps</span><span class="p">,</span> <span class="s2">"steps, error </span><span class="si">%.1e</span><span class="s2">"</span> <span class="o">%</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">OuterDerivation</span><span class="o">.</span><span class="n">magnus_exp</span><span class="p">(</span><span class="n">turning</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">steps</span><span class="p">)</span><span class="o">.</span><span class="n">matrix</span> <span class="o">-</span> <span class="n">exact</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- vibrations of a building with three floors, in tonnes and MN/m ---"</span><span class="p">)</span>
+<span class="n">mass</span> <span class="o">=</span> <span class="n">BilinearForm</span><span class="o">.</span><span class="n">from_matrix</span><span class="p">(</span><span class="n">e3</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="mf">20.0</span><span class="p">,</span> <span class="mf">20.0</span><span class="p">,</span> <span class="mf">15.0</span><span class="p">]))</span>
+<span class="n">stiffness</span> <span class="o">=</span> <span class="n">BilinearForm</span><span class="o">.</span><span class="n">from_matrix</span><span class="p">(</span><span class="n">e3</span><span class="p">,</span> <span class="p">[[</span><span class="mi">40</span><span class="p">,</span> <span class="o">-</span><span class="mi">20</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">20</span><span class="p">,</span> <span class="mi">35</span><span class="p">,</span> <span class="o">-</span><span class="mi">15</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">15</span><span class="p">,</span> <span class="mi">15</span><span class="p">]])</span>
+<span class="n">modes</span> <span class="o">=</span> <span class="n">stiffness</span><span class="o">.</span><span class="n">principal_axes</span><span class="p">(</span><span class="n">mass</span><span class="p">)</span>                         <span class="c1"># K v = λ M v</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"frequencies"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">1000</span> <span class="o">*</span> <span class="n">modes</span><span class="o">.</span><span class="n">values</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">),</span> <span class="mi">3</span><span class="p">),</span> <span class="s2">"Hz"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"orthogonal for the masses:"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">mass</span><span class="o">.</span><span class="n">evaluate_many</span><span class="p">(</span><span class="n">modes</span><span class="o">.</span><span class="n">vectors</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- the nearest covariance matrix of measured correlations ---"</span><span class="p">)</span>
+<span class="n">measured</span> <span class="o">=</span> <span class="n">BilinearForm</span><span class="o">.</span><span class="n">from_matrix</span><span class="p">(</span><span class="n">e3</span><span class="p">,</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.9</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">,</span> <span class="mi">1</span><span class="p">]])</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"signature"</span><span class="p">,</span> <span class="n">measured</span><span class="o">.</span><span class="n">signature</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">measured</span><span class="o">.</span><span class="n">nearest_positive</span><span class="p">()</span><span class="o">.</span><span class="n">matrix</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>--- the deformation of a sheet ---
+stretches [1.3709 0.7878]  area factor 1.08
+turn by 13.3925 degrees
+distance to the nearest rotation 0.3955  solution of g(x) = (1.7, 0.9): [1. 1.]
+--- a rotation axis that moves on a cone ---
+10 steps, error 3.0e-04
+20 steps, error 1.8e-05
+--- vibrations of a building with three floors, in tonnes and MN/m ---
+frequencies [2.375 6.099 8.802] Hz
+orthogonal for the masses: True
+--- the nearest covariance matrix of measured correlations ---
+signature (2, 1, 0)
+[[1.0407 0.8377 0.2407]
+ [0.8377 1.0953 0.8377]
+ [0.2407 0.8377 1.0407]]
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c64a0001">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="64.-Integrals-and-differential-forms">64. Integrals and differential forms<a class="anchor-link" href="#64.-Integrals-and-differential-forms">¶</a></h2><p>An <code>IntegrationDomain</code> is an oriented curve, surface or solid, or a mesh. A <code>DifferentialForm</code> is a function that such a domain can integrate, such as a force along a path or a flux through a surface.</p>
+<ul>
+<li>Stokes&#x27; theorem: the integral of a form over the boundary is the integral of its exterior derivative over the domain.</li>
+<li>The cone of a closed surface is the solid inside, so the triangles of a surface give the mass and the inertia.</li>
+<li>The numbers are only examples and not measured.</li>
+</ul>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c64a0002">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [119]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nuga</span><span class="w"> </span><span class="kn">import</span> <span class="n">AlternatingForm</span><span class="p">,</span> <span class="n">DifferentialForm</span><span class="p">,</span> <span class="n">EuclideanQuadraticSpace</span><span class="p">,</span> <span class="n">GeometricAlgebra</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nuga.calculus</span><span class="w"> </span><span class="kn">import</span> <span class="n">cos</span><span class="p">,</span> <span class="n">sin</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nuga.calculus.integration</span><span class="w"> </span><span class="kn">import</span> <span class="n">IntegrationDomain</span>
+
+<span class="n">ga3</span> <span class="o">=</span> <span class="n">GeometricAlgebra</span><span class="o">.</span><span class="n">euclidean</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">u1</span><span class="p">,</span> <span class="n">u2</span><span class="p">,</span> <span class="n">u3</span> <span class="o">=</span> <span class="n">ga3</span><span class="o">.</span><span class="n">vectors</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+<span class="n">origin</span> <span class="o">=</span> <span class="n">ga3</span><span class="o">.</span><span class="n">zero</span><span class="p">()</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- sizes: a torus, and the solid inside ---"</span><span class="p">)</span>
+<span class="n">torus</span> <span class="o">=</span> <span class="n">IntegrationDomain</span><span class="o">.</span><span class="n">from_parametrization</span><span class="p">(</span>
+    <span class="k">lambda</span> <span class="n">s</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span> <span class="o">+</span> <span class="n">cos</span><span class="p">(</span><span class="n">t</span><span class="p">))</span> <span class="o">*</span> <span class="p">(</span><span class="n">cos</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="o">*</span> <span class="n">u1</span> <span class="o">+</span> <span class="n">sin</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="o">*</span> <span class="n">u2</span><span class="p">)</span> <span class="o">+</span> <span class="n">sin</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">*</span> <span class="n">u3</span><span class="p">,</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)],</span> <span class="n">periodic</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"area / 8π²:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">torus</span><span class="o">.</span><span class="n">measure</span><span class="p">()</span> <span class="o">/</span> <span class="p">(</span><span class="mi">8</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="o">**</span><span class="mi">2</span><span class="p">),</span> <span class="mi">12</span><span class="p">),</span> <span class="s2">" volume / 4π²:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">torus</span><span class="o">.</span><span class="n">cone</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span><span class="o">.</span><span class="n">moments</span><span class="p">(</span><span class="n">signed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">mass</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="o">**</span><span class="mi">2</span><span class="p">),</span> <span class="mi">12</span><span class="p">))</span>
+<span class="n">peak</span> <span class="o">=</span> <span class="n">IntegrationDomain</span><span class="o">.</span><span class="n">curve</span><span class="p">(</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">t</span> <span class="o">*</span> <span class="n">u1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">integrate_adaptive</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1e-4</span> <span class="o">+</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">**</span> <span class="mi">2</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"a peak: </span><span class="si">%.8f</span><span class="s2">, estimated error </span><span class="si">%.0e</span><span class="s2">, true error </span><span class="si">%.0e</span><span class="s2">"</span> <span class="o">%</span> <span class="p">(</span><span class="n">peak</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">peak</span><span class="o">.</span><span class="n">error</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="n">peak</span><span class="o">.</span><span class="n">value</span> <span class="o">-</span> <span class="mi">100</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arctan</span><span class="p">(</span><span class="mi">200</span><span class="p">)</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">arctan</span><span class="p">(</span><span class="mi">100</span><span class="p">)))))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- a linear form and an area form ---"</span><span class="p">)</span>
+<span class="n">u</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"ω(u, v) ="</span><span class="p">,</span> <span class="n">AlternatingForm</span><span class="o">.</span><span class="n">coordinate</span><span class="p">(</span><span class="n">ga3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)(</span><span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">),</span> <span class="s2">"  (α ∧ β)(u, v) ="</span><span class="p">,</span> <span class="p">(</span><span class="n">AlternatingForm</span><span class="o">.</span><span class="n">linear</span><span class="p">(</span><span class="n">ga3</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span> <span class="o">^</span> <span class="n">AlternatingForm</span><span class="o">.</span><span class="n">linear</span><span class="p">(</span><span class="n">ga3</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]))(</span><span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- the work of a force along a helix ---"</span><span class="p">)</span>
+<span class="n">force</span> <span class="o">=</span> <span class="n">DifferentialForm</span><span class="o">.</span><span class="n">from_components</span><span class="p">(</span><span class="n">ga3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">1</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">2</span><span class="p">:</span> <span class="o">-</span><span class="mf">9.81</span><span class="p">})</span>
+<span class="n">helix</span> <span class="o">=</span> <span class="n">IntegrationDomain</span><span class="o">.</span><span class="n">curve</span><span class="p">(</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">cos</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">*</span> <span class="n">u1</span> <span class="o">+</span> <span class="n">sin</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">*</span> <span class="n">u2</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">t</span> <span class="o">*</span> <span class="n">u3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span><span class="p">)</span>
+<span class="n">potential</span> <span class="o">=</span> <span class="n">force</span><span class="o">.</span><span class="n">potential</span><span class="p">()</span>
+<span class="n">end</span> <span class="o">=</span> <span class="n">ga3</span><span class="o">.</span><span class="n">vector</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">0.5</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">0.5</span><span class="p">),</span> <span class="mf">0.025</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"work"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">force</span><span class="o">.</span><span class="n">integrate</span><span class="p">(</span><span class="n">helix</span><span class="p">),</span> <span class="mi">5</span><span class="p">),</span> <span class="s2">" closed:"</span><span class="p">,</span> <span class="n">force</span><span class="o">.</span><span class="n">is_closed</span><span class="p">([</span><span class="n">u1</span><span class="p">,</span> <span class="n">u2</span> <span class="o">+</span> <span class="n">u3</span><span class="p">]),</span> <span class="s2">" difference of the potential"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">potential</span><span class="p">(</span><span class="n">end</span><span class="p">)()</span> <span class="o">-</span> <span class="n">potential</span><span class="p">(</span><span class="n">u1</span><span class="p">)(),</span> <span class="mi">5</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- Faraday's law for a ring of 10 cm, dB/dt = -50π T/s ---"</span><span class="p">)</span>
+<span class="n">electric</span> <span class="o">=</span> <span class="n">DifferentialForm</span><span class="o">.</span><span class="n">from_components</span><span class="p">(</span><span class="n">ga3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="o">-</span><span class="mi">25</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">1</span><span class="p">:</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mi">25</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]})</span>
+<span class="n">disk</span> <span class="o">=</span> <span class="n">IntegrationDomain</span><span class="o">.</span><span class="n">from_parametrization</span><span class="p">(</span><span class="k">lambda</span> <span class="n">r</span><span class="p">,</span> <span class="n">p</span><span class="p">:</span> <span class="n">r</span> <span class="o">*</span> <span class="p">(</span><span class="n">cos</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">*</span> <span class="n">u1</span> <span class="o">+</span> <span class="n">sin</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">*</span> <span class="n">u2</span><span class="p">),</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)],</span> <span class="n">periodic</span><span class="o">=</span><span class="p">[</span><span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"along the ring"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">electric</span><span class="o">.</span><span class="n">integrate</span><span class="p">(</span><span class="n">disk</span><span class="o">.</span><span class="n">boundary</span><span class="p">()),</span> <span class="mi">5</span><span class="p">),</span> <span class="s2">"V, through the disk"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">electric</span><span class="o">.</span><span class="n">exterior_derivative</span><span class="p">()</span><span class="o">.</span><span class="n">integrate</span><span class="p">(</span><span class="n">disk</span><span class="p">),</span> <span class="mi">5</span><span class="p">),</span> <span class="s2">"V"</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- the inertia of a steel brick from the triangles of its surface ---"</span><span class="p">)</span>
+<span class="n">corners</span> <span class="o">=</span> <span class="p">[[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">]</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">)</span> <span class="k">for</span> <span class="n">y</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">)</span> <span class="k">for</span> <span class="n">z</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">)]</span>
+<span class="n">quads</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">3</span><span class="p">)]</span>
+<span class="n">surface</span> <span class="o">=</span> <span class="n">IntegrationDomain</span><span class="o">.</span><span class="n">mesh</span><span class="p">(</span><span class="n">ga3</span><span class="p">,</span> <span class="n">corners</span><span class="p">,</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">quads</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span><span class="p">),</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">d</span><span class="p">))])</span>
+<span class="n">brick</span> <span class="o">=</span> <span class="n">surface</span><span class="o">.</span><span class="n">cone</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span><span class="o">.</span><span class="n">moments</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mi">7850</span><span class="p">,</span> <span class="n">signed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"mass"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">brick</span><span class="o">.</span><span class="n">mass</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="s2">"kg, principal moments"</span><span class="p">,</span> <span class="n">brick</span><span class="o">.</span><span class="n">inertia</span><span class="p">(</span><span class="n">EuclideanQuadraticSpace</span><span class="o">.</span><span class="n">euclidean</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span><span class="o">.</span><span class="n">principal_axes</span><span class="p">()</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">5</span><span class="p">),</span> <span class="s2">"kg m²"</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"--- the area that a three-phase voltage sweeps ---"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">drop</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">):</span>
+    <span class="n">voltage</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="mi">325</span> <span class="o">*</span> <span class="p">(</span><span class="n">cos</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">*</span> <span class="n">u1</span> <span class="o">+</span> <span class="n">drop</span> <span class="o">*</span> <span class="n">cos</span><span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">3</span><span class="p">)</span> <span class="o">*</span> <span class="n">u2</span> <span class="o">+</span> <span class="n">cos</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">3</span><span class="p">)</span> <span class="o">*</span> <span class="n">u3</span><span class="p">)</span>
+    <span class="n">area</span> <span class="o">=</span> <span class="n">IntegrationDomain</span><span class="o">.</span><span class="n">curve</span><span class="p">(</span><span class="n">voltage</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">,</span> <span class="n">periodic</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">cone</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span><span class="o">.</span><span class="n">directed_measure</span><span class="p">()</span>
+    <span class="n">axis</span> <span class="o">=</span> <span class="n">area</span><span class="o">.</span><span class="n">dual</span><span class="p">()</span> <span class="o">/</span> <span class="n">area</span><span class="o">.</span><span class="n">norm</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"phase 2 at </span><span class="si">%3.0f%%</span><span class="s2">:"</span> <span class="o">%</span> <span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="n">drop</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">area</span><span class="o">.</span><span class="n">norm</span><span class="p">()),</span> <span class="s2">"V², axis of the plane"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">([</span><span class="n">axis</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">)],</span> <span class="mi">4</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>--- sizes: a torus, and the solid inside ---
+area / 8π²: 1.0  volume / 4π²: 1.0
+a peak: 312.65930286, estimated error 2e-08, true error 3e-12
+--- a linear form and an area form ---
+ω(u, v) = 1.0   (α ∧ β)(u, v) = -3.0
+--- the work of a force along a helix ---
+work -0.27048  closed: True  difference of the potential -0.27048
+--- Faraday's law for a ring of 10 cm, dB/dt = -50π T/s ---
+along the ring 4.9348 V, through the disk 4.9348 V
+--- the inertia of a steel brick from the triangles of its surface ---
+mass 47.1 kg, principal moments [0.19625 0.3925  0.51025] kg m²
+--- the area that a three-phase voltage sweeps ---
+phase 2 at 100%: 497746 V², axis of the plane [0.5774 0.5774 0.5774]
+phase 2 at  80%: 433925 V², axis of the plane [0.5298 0.6623 0.5298]
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
 <div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=86525fad">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="63.-Validation-suites">63. Validation suites<a class="anchor-link" href="#63.-Validation-suites">¶</a></h2><p>The package ships with validation suites that compare the implementation against oracles and reference derivations over many random spaces and dimensions. They are run from the command line, not from this notebook, so they are shown here as commands only. The entry point is <code>python -m nuga.validations</code>, with the suite name as the first argument.</p>
+<h2 id="65.-Validation-suites">65. Validation suites<a class="anchor-link" href="#65.-Validation-suites">¶</a></h2><p>The package ships with validation suites that compare the implementation against oracles and reference derivations over many random spaces and dimensions. They are run from the command line, not from this notebook, so they are shown here as commands only. The entry point is <code>python -m nuga.validations</code>, with the suite name as the first argument.</p>
 <pre><code>python -m nuga.validations witt-space --trials 1000 --min 2 --max 12
 python -m nuga.validations all --trials 50 --min 2 --max 6
 </code></pre>
 <p>The main suites are <code>witt-space</code>, <code>cga-geometric-space-validations</code>, <code>canonical-cga-validations</code>, the accuracy benchmarks <code>canonical-cga-accuracy</code> and <code>witt-cga-accuracy</code>, <code>calculus</code> and <code>geometry-calculus</code> for the derivatives, <code>filtering</code> for the Kalman filters, and the oracle suites for spaces, subspaces, bivectors and similitudes. Each prints result lines for every test space and dimension, and a line is marked as failing when its maximum error exceeds the display tolerance $10^{-7}$.</p>
-<h2 id="64.-API-quick-reference">64. API quick reference<a class="anchor-link" href="#64.-API-quick-reference">¶</a></h2><table>
+<h2 id="66.-API-quick-reference">66. API quick reference<a class="anchor-link" href="#66.-API-quick-reference">¶</a></h2><table>
 <thead>
 <tr>
 <th>Task</th>
@@ -15496,7 +15681,7 @@ python -m nuga.validations all --trials 50 --min 2 --max 6
 <li><strong>optimal maps, factorisations and spectral tools</strong> (Part VI),</li>
 <li>the <strong>conformal, projective and affine</strong> models of Euclidean geometry (Part VII),</li>
 <li>the <strong>numerical machinery</strong> — compensated kernels, determinism, tolerances (Part VIII),</li>
-<li>and <strong>full multivectors, screw motions, symmetry classes, derivatives, fits, Kalman filters, symmetric systems and robust updates</strong> (Part IX).</li>
+<li>and <strong>full multivectors, screw motions, symmetry classes, derivatives, fits, linear maps, bilinear forms, integrals, differential forms, Kalman filters, symmetric systems and robust updates</strong> (Part IX).</li>
 </ul>
 <p>Three companions take this further:</p>
 <ul>

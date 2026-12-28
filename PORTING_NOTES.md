@@ -5,6 +5,57 @@ Grassmann -> Euclidean -> Canonical -> Sylvester -> Witt, each with spaces, subs
 and similitudes, validated by Python ports of the C# accuracy evaluators in
 `QuadraticSpaces/Validations`. The C# folder itself is never modified.
 
+## Version 0.15.0
+
+Integrals, alternating and differential forms, and nested derivatives, new in all five libraries at the same time.
+
+| Python | C# |
+|---|---|
+| `nuga.calculus.integration.IntegrationDomain` | `XGaFloat64IntegrationDomain` |
+| `from_parametrization`, `curve`, `simplex`, `polyline`, `box`, `mesh` | `FromParametrization`, `Curve`, `Simplex`, `Polyline`, `Box`, `Mesh`, with the processor and the number of dimensions as the first arguments |
+| `boundary`, `cone`, `measure`, `directed_measure`, `moments` | `GetBoundary`, `GetCone`, `GetMeasure`, `GetDirectedMeasure`, `GetMoments` |
+| `integrate`, `integrate_directed`, `integrate_adaptive` | `Integrate`, `IntegrateDirected`, `IntegrateAdaptive` with `AdaptiveIntegrationOptions` |
+| `Moments.inertia(space)` | `XGaFloat64Moments.GetInertia()` |
+| `nuga.forms.AlternatingForm`, `nuga.forms.DifferentialForm` | `XGaFloat64AlternatingForm`, `XGaFloat64DifferentialForm` |
+| `interior`, `pullback`, `from_multivector`, `to_multivector` | `InteriorProduct`, `PullBack`, `FromKVector`, `ToKVector` |
+| `form(x)`, `components(x)`, `potential` | `At(x)`, `GetComponents(x)`, `GetPotential` |
+
+- The operators of `nuga.calculus` accept points with derivatives, so they can be nested. In C#, Rust and TypeScript a constant point inside such a function must
+  be a jet too (`Jet.Constant`, `constant_like`, `constantLike`). If it is not, and the derivative would be lost, there is an error.
+- The components of a form are its values for basis vectors, so evaluation, wedge product, pullback and exterior derivative need no metric. The pullback uses the
+  transpose and not the adjoint of a map, so it also works in PGA.
+- `laplacian` of a form is `-(dδ + δd)`, which has the sign of the Laplacian of functions.
+- `boundary` puts the outward direction before the tangent vectors. With this orientation Stokes' theorem has no extra sign.
+- The moments of flat meshes come from formulas. All other integrals use Gauss rules, equal distances for periodic coordinates, and optional subdivision with an
+  error estimate.
+- **Checks.** Stokes' theorem in dimensions 1 to 3 with its sign, `d(dω) = 0`, `d` with the pullback, known sizes and moments, and the theorem of Gauss and Bonnet
+  with the curvature of `VectorManifold`. `tests/cross_language` compares both libraries.
+- Not included: general multilinear forms, and differential operators on meshes (discrete exterior calculus, finite elements).
+
+## Version 0.14.0
+
+More operations of the linear maps, and bilinear forms, new in all five libraries at the same time.
+
+| Python | C# |
+|---|---|
+| `nuga.BilinearForm`, `nuga.forms.PrincipalAxes` | `BilinearForm<TSpace>` with the factories of the static class `BilinearForm`, `PrincipalAxes<TSpace>` |
+| `solve`, `solve_many`, `solve_least_squares` | `Solve`, `SolveMany`, `SolveLeastSquares` |
+| `Outermorphism.mean`, `random_with_singular_values` | `Outermorphism.GetMean`, `RandomWithSingularValues` |
+| `smallest_gain`, `condition_number(grade)`, `distance_to_isometry`, `volume_preserving_part` | `SmallestGain`, `ConditionNumber(grade)`, `DistanceToIsometry`, `VolumePreservingPart` |
+| `get_order`, `is_finite_order`, `conjugate_by`, `boost_and_rotation` | `GetOrder`, `IsFiniteOrder`, `ConjugateBy`, `BoostAndRotation` |
+| `OuterDerivation.magnus_exp`, `magnus_exp_of_samples` | `OuterDerivation.MagnusExp` |
+| `MapFitResult.subspace_covariance` | `GetSubspaceCovariance` |
+| `InertialFilter(coning_correction=True)`, `slopes` of `inertial_step` | `hasConingCorrection`, `slopes` |
+
+- `mean` is the map with `Σ wᵢ log(m⁻¹ fᵢ) = 0`. It is not a point with the smallest sum of squared distances, because general maps have no distance that all
+  compositions keep. For the same reason there is a distance to the isometries, but no distance between two maps.
+- A Lorentz transformation has no polar decomposition into a boost and a rotation without an observer, so `boost_and_rotation` needs one.
+- `volume_preserving_part` divides by a power of the determinant. This is not the nearest map with the determinant 1.
+- `is_finite_order` tests the powers of the map. The eigenvalues alone are not enough: a shear has only the eigenvalue 1.
+- **Checks.** The solvers agree with high-precision results, the error of `magnus_exp` falls with the fourth power of the step, and the covariances agree with
+  2000 simulated fits. `tests/cross_language` compares both libraries to 1e-10. All camera and filter data are simulated.
+- Not included: general multilinear forms. Integration and differential forms came with version 0.15.0.
+
 ## Version 0.13.0
 
 More operations of the linear maps, new in both libraries at the same time. The Julia, MATLAB and Rust versions now have them too, together

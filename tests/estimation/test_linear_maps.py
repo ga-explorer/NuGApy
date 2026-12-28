@@ -5,7 +5,7 @@ import pytest
 
 import nuga
 from nuga.estimation import ProjectiveMapFit, fit_outermorphism
-from nuga.filtering import HuberLoss, StudentTLoss
+from nuga.filtering import HuberLoss, StudentTLoss, SubspaceStates
 from nuga.geometry import PGaGeometricSpace
 
 P3, P2 = PGaGeometricSpace.create(3), PGaGeometricSpace.create(2)
@@ -138,3 +138,56 @@ def test_parts_of_projective_maps():
         HOMOGRAPHY.linear_part()
     with pytest.raises(ValueError):
         HOMOGRAPHY.camera_parameters()
+
+
+# ------------------------------------------------------------------------------------------- the images of subspaces
+
+
+@pytest.mark.parametrize("k", [1, 2])
+def test_the_covariance_of_the_image_of_a_blade(k):
+    r = np.random.default_rng(6)
+    q, p = r.normal(size=(4, 4)), r.normal(size=(3, 3))
+    x_space = nuga.SylvesterQuadraticSpace.sylvester(q @ q.T + np.eye(4))
+    y_space = nuga.SylvesterQuadraticSpace.sylvester(p @ p.T + np.eye(3))
+    matrix, source, deviation = r.normal(size=(3, 4)), r.normal(size=(30, 4)), 0.01
+    blade, states = x_space.subspace(r.normal(size=(4, k)), 1.3), SubspaceStates(x_space, k)
+    root = 0.004 * r.normal(size=(states.dimension, states.dimension))
+    exact, squares, alone = source @ matrix.T, [], []
+    for _ in range(400):
+        fit = fit_outermorphism(x_space, source, exact + deviation * r.normal(size=(30, 3)), y_space, standard_deviation=deviation)
+        true = nuga.Outermorphism.from_matrix(x_space, matrix, y_space)
+        seen = states.move(blade, root @ r.normal(size=states.dimension))
+        image = fit.subspace_covariance(seen, root @ root.T)
+        assert image.mean.is_same_span(fit.map(seen))
+        squares.append(image.normalized_error_squared(true(blade)) / image.dimension)
+        alone.append(fit.subspace_covariance(blade).normalized_error_squared(true(blade)) / image.dimension)
+    assert abs(np.mean(squares) - 1.0) < 0.15 and abs(np.mean(alone) - 1.0) < 0.15
+
+
+def test_the_covariance_of_the_image_of_a_point_and_a_line():
+    f, x, y = make("camera", 20, np.random.default_rng(7), 0.5)
+    result, points = fitter(f, standard_deviation=0.5).fit(x, y), np.array([[0.2, 0.3, 0.1], [-0.5, 0.4, 0.6]])
+    space = nuga.EuclideanQuadraticSpace.euclidean(4)
+    homogeneous = np.column_stack([points, np.ones(2)])
+    image = result.subspace_covariance(space.subspace(homogeneous[:1].T))
+    # The image point u is (u, 1) as a vector. Its derivative by the coordinates of the subspace gives the known covariance.
+    step = 1e-6
+
+    def point(blade):
+        h = blade.basis_matrix[:, 0]
+        return h[:2] / h[2]
+
+    j = np.column_stack([(point(image.states.move(image.mean, step * e)) - point(image.states.move(image.mean, -step * e))) / (2 * step)
+                         for e in np.eye(2)])
+    near(j @ image.covariance.matrix @ j.T, result.point_covariance(points[0]), 1e-6)
+    line = result.subspace_covariance(space.subspace(homogeneous.T))
+    ends = f.map_points(points)
+    assert line.dimension == 2 and line.mean.subspace_dimensions == 2
+    assert abs(np.linalg.det(np.column_stack([line.mean.basis_matrix, np.append(result.map.map_points(points[1:])[0], 1.0)]))) < 1e-9
+    assert line.normalized_error_squared(line.mean.base_space.subspace(np.column_stack([ends, np.ones(2)]).T)) < 20.0
+
+
+def test_an_unknown_covariance_of_the_map():
+    result = fit_outermorphism(nuga.EuclideanQuadraticSpace.euclidean(2), np.eye(2), np.eye(2))
+    with pytest.raises(ValueError, match="standard deviation"):
+        result.subspace_covariance(nuga.EuclideanQuadraticSpace.euclidean(2).subspace(np.eye(2)[:, :1]))

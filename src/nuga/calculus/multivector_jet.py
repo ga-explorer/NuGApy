@@ -10,7 +10,7 @@ import numpy as np
 
 from ..algebra import basis as _b
 from ..algebra.multivector import Multivector
-from .scalar_jet import ScalarJet
+from .scalar_jet import ScalarJet, common_truncation
 from .truncation import Truncation
 
 _EPS = float(np.finfo(np.float64).eps)
@@ -60,6 +60,29 @@ class MultivectorJet:
         return cls(Truncation.directions(len(directions)), (value, *directions))
 
     @classmethod
+    def nested(cls, truncation: Truncation, values: Sequence, terms: "Sequence[dict]",
+               outer: Truncation | None = None) -> "list[MultivectorJet]":
+        """For each value the jet ``value + Σ t_k·terms[k]`` with the coefficients k of a truncation.
+
+        The values and the terms may carry derivatives already. The results then have a :meth:`Truncation.product`, and
+        :meth:`inner_derivative` gives the new derivatives as jets. ``outer`` is a truncation that the results must begin with."""
+        for x in (*values, *(v for d in terms for v in d.values())):
+            if isinstance(x, MultivectorJet):
+                outer = x.truncation if outer is None else common_truncation(outer, x.truncation)
+        t = truncation if outer is None else Truncation.product(outer, truncation)
+        step = truncation.size
+        jets = []
+        for value, d in zip(values, terms):
+            c = [(value.value if isinstance(value, MultivectorJet) else value)._new({})] * t.size
+            for k, v in ((0, value), *d.items()):
+                if isinstance(v, MultivectorJet):
+                    c[k::step] = v._embedded(outer).coefficients
+                else:
+                    c[k] = v
+            jets.append(cls(t, c))
+        return jets
+
+    @classmethod
     def from_scalar_jet(cls, algebra, x: ScalarJet) -> "MultivectorJet":
         """The jet of a number as a multivector of grade 0."""
         return cls(x.truncation, [algebra.scalar(c) for c in x.coefficients])
@@ -81,6 +104,21 @@ class MultivectorJet:
         factor = self.truncation.factors[k]
         return self.coefficients[k] if factor == 1.0 else self.coefficients[k] * factor
 
+    def inner_derivative(self, k: int = 1) -> "MultivectorJet":
+        """Derivative k of the inner series of a :meth:`Truncation.product`, as a series in the outer variables."""
+        t = self.truncation
+        factor, step = t.inner.factors[k], t.inner.size
+        return MultivectorJet(t.outer, [c if factor == 1.0 else c * factor for c in self.coefficients[k::step]])
+
+    @property
+    def span_dimension(self) -> int:
+        """The number of basis vectors that the value and the derivatives need."""
+        return max(c.span_dimension for c in self.coefficients)
+
+    def is_k_vector(self, grade: int | None = None) -> bool:
+        """Whether the value and the derivatives have only this grade."""
+        return all(c.is_k_vector(grade) for c in self.coefficients)
+
     def __getitem__(self, indices) -> ScalarJet:
         """The coefficient of one basis blade."""
         return ScalarJet(self.truncation, [c[indices] for c in self.coefficients])
@@ -94,26 +132,43 @@ class MultivectorJet:
         r.truncation, r.coefficients = self.truncation, tuple(coefficients)
         return r
 
+    def _embedded(self, truncation: Truncation) -> "MultivectorJet":
+        """The same multivector in a product that begins with its truncation. It does not depend on the other variables."""
+        if truncation is self.truncation:
+            return self
+        stride = self.truncation.stride_in(truncation)
+        if not stride:
+            raise ValueError("the jets have different truncations")
+        c = [self.value._new({})] * truncation.size
+        c[::stride] = self.coefficients
+        return MultivectorJet(truncation, c)
+
+    def _common(self, other) -> "tuple[MultivectorJet, MultivectorJet] | None":
+        """Both multivectors with the same truncation."""
+        if isinstance(other, (MultivectorJet, ScalarJet)) and other.truncation is not self.truncation:
+            a = self._embedded(common_truncation(self.truncation, other.truncation))
+            return a, a._lift(other)
+        o = self._lift(other)
+        return None if o is None else (self, o)
+
     def _lift(self, other) -> "MultivectorJet | None":
         if isinstance(other, MultivectorJet):
-            if other.truncation is not self.truncation:
-                raise ValueError("the jets have different truncations")
             self.value._coerce(other.value)
-            return other
+            return other._embedded(self.truncation)
         if isinstance(other, ScalarJet):
-            if other.truncation is not self.truncation:
+            if other.truncation.stride_in(self.truncation) == 0:
                 raise ValueError("the jets have different truncations")
-            return self._new(self.value._new({0: c}) for c in other.coefficients)
+            return self._new(self.value._new({0: c}) for c in other._embedded(self.truncation).coefficients)
         if isinstance(other, (Multivector, numbers.Real)):
             zero = self.value._new({})
             return self._new((self.value._coerce(other),) + (zero,) * (self.truncation.size - 1))
         return None
 
-    def _required(self, other) -> "MultivectorJet":
-        o = self._lift(other)
-        if o is None:
+    def _required(self, other) -> "tuple[MultivectorJet, MultivectorJet]":
+        p = self._common(other)
+        if p is None:
             raise TypeError(f"cannot combine MultivectorJet with {type(other).__name__}")
-        return o
+        return p
 
     # ---------------------------------------------------------------- linear maps
 
@@ -156,22 +211,22 @@ class MultivectorJet:
 
     def bilinear(self, other, product: Callable[[Multivector, Multivector], Multivector]) -> "MultivectorJet":
         """Any product that is linear in both factors, by the product rule."""
-        o = self._required(other)
-        a, b = self.coefficients, o.coefficients
+        x, y = self._required(other)
+        a, b = x.coefficients, y.coefficients
         out = []
-        for pairs in self.truncation.pairs:
+        for pairs in x.truncation.pairs:
             terms: dict[int, float] = {}
             for i, j in pairs:
                 if a[i]._terms and b[j]._terms:
                     for k, v in product(a[i], b[j])._terms.items():
                         terms[k] = terms.get(k, 0.0) + v
             out.append(self.value._new(terms))
-        return self._new(out)
+        return x._new(out)
 
     def _scalar_bilinear(self, other, product: Callable[[Multivector, Multivector], float]) -> ScalarJet:
-        o = self._required(other)
-        a, b = self.coefficients, o.coefficients
-        return ScalarJet(self.truncation, [math.fsum(product(a[i], b[j]) for i, j in pairs) for pairs in self.truncation.pairs])
+        x, y = self._required(other)
+        a, b = x.coefficients, y.coefficients
+        return ScalarJet(x.truncation, [math.fsum(product(a[i], b[j]) for i, j in pairs) for pairs in x.truncation.pairs])
 
     def gp(self, other):
         return self.bilinear(other, Multivector.gp)
@@ -333,14 +388,14 @@ class MultivectorJet:
     # ------------------------------------------------------------------ operators
 
     def __add__(self, other):
-        o = self._lift(other)
-        return NotImplemented if o is None else self._new(a + b for a, b in zip(self.coefficients, o.coefficients))
+        p = self._common(other)
+        return NotImplemented if p is None else p[0]._new(a + b for a, b in zip(p[0].coefficients, p[1].coefficients))
 
     __radd__ = __add__
 
     def __sub__(self, other):
-        o = self._lift(other)
-        return NotImplemented if o is None else self._new(a - b for a, b in zip(self.coefficients, o.coefficients))
+        p = self._common(other)
+        return NotImplemented if p is None else p[0]._new(a - b for a, b in zip(p[0].coefficients, p[1].coefficients))
 
     def __rsub__(self, other):
         o = self._lift(other)
@@ -355,8 +410,8 @@ class MultivectorJet:
     def __mul__(self, other):
         if isinstance(other, numbers.Real):
             return self._new(a * other for a in self.coefficients)
-        o = self._lift(other)
-        return NotImplemented if o is None else self.gp(o)
+        p = self._common(other)
+        return NotImplemented if p is None else p[0].gp(p[1])
 
     def __rmul__(self, other):
         if isinstance(other, numbers.Real):
@@ -368,13 +423,13 @@ class MultivectorJet:
         if isinstance(other, numbers.Real):
             return self._new(a / other for a in self.coefficients)
         if isinstance(other, ScalarJet):
-            o = self._lift(1.0 / other)
-            return self._new((self.value / other.value,) + self.gp(o).coefficients[1:])
+            p = self.gp(1.0 / other)
+            return p._new((self.value / other.value,) + p.coefficients[1:])
         return NotImplemented
 
     def __xor__(self, other):
-        o = self._lift(other)
-        return NotImplemented if o is None else self.op(o)
+        p = self._common(other)
+        return NotImplemented if p is None else p[0].op(p[1])
 
     def __rxor__(self, other):
         o = self._lift(other)
@@ -382,8 +437,8 @@ class MultivectorJet:
 
     def __or__(self, other):
         """``|`` is the left contraction."""
-        o = self._lift(other)
-        return NotImplemented if o is None else self.lcp(o)
+        p = self._common(other)
+        return NotImplemented if p is None else p[0].lcp(p[1])
 
     def __ror__(self, other):
         o = self._lift(other)
@@ -411,9 +466,8 @@ def versor_map(versor, x):
 
 def outermorphism(images: Sequence, x):
     """The outermorphism that maps the basis vector i to ``images[i]``, applied to x. The images, x or both may be jets,
-    so this differentiates with respect to the linear map as well."""
+    so this differentiates with respect to the linear map as well. The images may belong to another algebra than x."""
     cache: dict[int, object] = {}
-    jet = next((v for v in (x, *images) if isinstance(v, MultivectorJet)), None)
 
     def image(blade: int):
         if blade not in cache:
@@ -428,9 +482,11 @@ def outermorphism(images: Sequence, x):
     blades = {b for c in parts for b in c._terms}
     if any(b.bit_length() > len(images) for b in blades):
         raise ValueError("x uses basis vectors without an image")
-    total = first._new({}) if jet is None else jet._lift(0.0)
+    total = (images[0].value if images and isinstance(images[0], MultivectorJet) else images[0] if images else first)._new({})
     for b in sorted(blades):
         c = x[_b.indices_of(b)]
+        if not b and isinstance(c, ScalarJet):
+            c = MultivectorJet.from_scalar_jet(total.algebra, c)
         total = total + (image(b) * c if b else c)
     return total
 

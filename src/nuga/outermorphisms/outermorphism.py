@@ -8,6 +8,7 @@ from functools import cached_property
 from itertools import combinations
 
 import numpy as np
+import scipy.linalg as sla
 
 from ..kernels import accuracy as A
 from ..kernels import utils as U
@@ -381,6 +382,20 @@ class Outermorphism[TInSpace, TOutSpace]:
         return _create(space, output_space, matrix, matrix if a == 2.0 else None)
 
     @staticmethod
+    def random_with_singular_values(random: np.random.Generator, input_space, singular_values, output_space=None) -> "Outermorphism":
+        """A random map with given stretches between spaces with positive definite metrics.
+
+        There is one number for each dimension of the smaller space. Two orthonormal frames are drawn, one for each space."""
+        s = np.asarray(singular_values, dtype=np.float64).reshape(-1)
+        target = input_space if output_space is None else output_space
+        if s.size != min(input_space.dimensions, target.dimensions) or not np.all(s >= 0.0):
+            raise ValueError("Expected one non-negative number for each dimension of the smaller space.")
+        to_in = _orthonormal_coordinates(input_space)[0]
+        from_out = _orthonormal_coordinates(target)[1]
+        u, v = (np.linalg.qr(random.normal(size=(space.dimensions, s.size)))[0] for space in (target, input_space))
+        return _create(input_space, output_space, (from_out @ u * s) @ (v.T @ to_in))
+
+    @staticmethod
     def change_of_coordinates(input_space, output_space) -> "Outermorphism":
         """An isometry between two spaces with the same signature, such as the canonical and the Witt layout of CGA.
 
@@ -637,9 +652,21 @@ class Outermorphism[TInSpace, TOutSpace]:
         """The largest factor by which the map stretches a vector. Both metrics must be positive definite."""
         return float(self._metric_svd.singular_values[0])
 
-    def condition_number(self) -> float:
-        """The largest stretch divided by the smallest one. It is infinite if a direction maps to 0."""
-        return self._metric_svd.condition_number()
+    def condition_number(self, grade: int = 1) -> float:
+        """The largest factor for the volume of a k-blade divided by the smallest one. It is infinite if a k-blade maps to 0.
+
+        For ``grade = 1`` these are the lengths of vectors. For the grade of the whole space there is only one factor, so the number is 1."""
+        return self._metric_svd.condition_number(grade)
+
+    def distance_to_isometry(self) -> float:
+        """``sqrt(Σ log² s_i)`` for the stretches s_i: the size of the logarithm of the stretch (the Hencky strain).
+
+        It is 0 for an isometry, and f and its inverse have the same distance. It is infinite if a vector maps to 0. Both metrics must
+        be positive definite."""
+        svd = self._metric_svd
+        if svd.rank < self._matrix.shape[1]:
+            return math.inf
+        return float(np.linalg.norm(np.log(svd.singular_values)))
 
     def low_rank_approximation(self, rank: int) -> "Outermorphism":
         """The nearest map whose image has at most ``rank`` dimensions. Both metrics must be positive definite."""
@@ -671,6 +698,49 @@ class Outermorphism[TInSpace, TOutSpace]:
 
         Raises ``ValueError`` if ``f⁻¹ g`` has no real logarithm, for example if the determinants have different signs."""
         return self @ (self.inverse() @ other).fractional_power(t)
+
+    @staticmethod
+    def mean(maps, weights=None, max_iterations: int = 200) -> "Outermorphism":
+        """The map m with ``Σ w_i log(m⁻¹ f_i) = 0``, for invertible maps between the same two spaces.
+
+        For rotations about one axis it has the mean angle, and for commuting stretches the geometric mean. If all maps are composed with
+        a map on either side, so is the mean. For similitudes it is a similitude. Raises ``ValueError`` if the maps are too far apart for a
+        mean, for example if their determinants have different signs."""
+        from .means import mean
+
+        return mean(maps, weights, max_iterations)
+
+    # ------------------------------------------------------------------------------------------- linear equations
+
+    @cached_property
+    def _factors(self):
+        b, r, c = _equilibrated(self._matrix)
+        return sla.lu_factor(b, check_finite=False), r, c
+
+    def solve(self, y) -> np.ndarray:
+        """The vector x with ``f(x) = y``, for an invertible map.
+
+        This is more accurate than :meth:`inverse` and keeps its factorization for the next vector."""
+        return self.solve_many(U.as_vector(y, self._matrix.shape[0])[:, None])[:, 0]
+
+    def solve_many(self, y) -> np.ndarray:
+        """:meth:`solve` for the columns of a matrix."""
+        b = U.as_matrix(y, self._matrix.shape[0])
+        if not self.is_invertible:
+            raise ValueError("The map is not invertible. Use solve_least_squares.")
+        if self._inverse is not None:
+            return self._inverse @ b
+        factors, r, c = self._factors
+        return np.ldexp(sla.lu_solve(factors, np.ldexp(b, -r[:, None]), check_finite=False), -c[:, None])
+
+    def solve_least_squares(self, y) -> np.ndarray:
+        """The shortest x for which ``f(x)`` is as near as possible to y. y is a vector or a matrix of column vectors.
+
+        Lengths are those of the two metrics, as in :meth:`pseudoinverse`, so the output metric can hold the weights of measurements."""
+        many = np.ndim(y) == 2
+        b = U.as_matrix(y, self._matrix.shape[0]) if many else U.as_vector(y, self._matrix.shape[0])[:, None]
+        x = self.solve_many(b) if self.is_invertible else self._metric_svd.solve(b)
+        return x if many else x[:, 0]
 
     # -------------------------------------------------------------------------------------------- maps of objects
 
@@ -925,6 +995,46 @@ class OperatorOutermorphism[TSpace](Outermorphism[TSpace, TSpace]):
         tests = [(k.PROJECTION, self.is_projection), (k.ORTHOGONAL_PROJECTION, self.is_orthogonal_projection),
                  (k.INVOLUTION, self.is_involution), (k.SELF_ADJOINT, self.is_self_adjoint), (k.SKEW_ADJOINT, self.is_skew_adjoint)]
         return tests if self._input.is_degenerate else tests + [(k.NORMAL, self.is_normal)]
+
+    def get_order(self, max_order: int = 120) -> int | None:
+        """The smallest ``k > 0`` with ``fᵏ = 1``, or None if there is none up to ``max_order``."""
+        a = self._matrix
+        # All powers of a map of finite order are bounded, so an eigenvalue with another size settles it.
+        if np.any(np.abs(np.abs(np.linalg.eigvals(a)) - 1.0) > 1e-3):
+            return None
+        identity, power, size = np.eye(a.shape[0]), a, float(np.linalg.norm(a))
+        largest = size
+        for k in range(1, max_order + 1):
+            if self._is_near(power - identity, max(1.0, largest * size)):
+                return k
+            power = power @ a
+            largest = max(largest, float(np.linalg.norm(power)))
+        return None
+
+    def is_finite_order(self, max_order: int = 120) -> bool:
+        """True if the map returns to the identity after at most ``max_order`` steps. See :meth:`get_order`."""
+        return self.get_order(max_order) is not None
+
+    def conjugate_by(self, change: "Outermorphism") -> "OperatorOutermorphism":
+        """The same map for another observer, ``g ∘ f ∘ g⁻¹`` for an invertible map g from this space to the one of the observer."""
+        return change @ self @ change.inverse()
+
+    def boost_and_rotation(self, observer) -> "BoostAndRotation":
+        """The parts ``f = boost ∘ rotation`` for an observer in a Lorentzian space, as a :class:`BoostAndRotation`.
+
+        ``observer`` is the vector of the time axis. The rotation keeps this vector, and the boost turns it into its image. f must be an
+        isometry that does not reverse the time direction."""
+        from .decompositions import boost_and_rotation
+
+        return boost_and_rotation(self, observer)
+
+    def volume_preserving_part(self) -> "OperatorOutermorphism":
+        """The map ``f / |det f|^(1/n)``, whose determinant is 1 or −1. In mechanics it is the isochoric part of a deformation."""
+        sign, size = self.sign_and_log_determinant()
+        if sign == 0.0:
+            raise ValueError("The map is singular, so it has no volume-preserving part.")
+        factor = math.exp(-size / self._matrix.shape[0])
+        return OperatorOutermorphism(self._input, factor * self._matrix, None if self._inverse is None else self._inverse / factor)
 
     # ------------------------------------------------------------------------------------------------ invariants
 

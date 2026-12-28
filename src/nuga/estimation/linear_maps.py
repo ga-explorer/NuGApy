@@ -6,10 +6,12 @@ import math
 
 import numpy as np
 
+from ..calculus.spaces.tangents import SubspaceTangent
 from ..filtering.consistency import chi_squared_quantile
 from ..geometry.projective_maps import PGaProjectiveMap
 from ..kernels.utils import real_array
 from ..outermorphisms import Outermorphism
+from ..spaces.euclidean import EuclideanQuadraticSpace
 from .least_squares import least_squares
 
 _GOLDEN = 0.6180339887498949
@@ -54,6 +56,40 @@ class MapFitResult:
         else:
             j = _point_rows(a, np.append(x, 1.0)[None])[1][0]
         return j @ self.covariance @ j.T
+
+    def subspace_covariance(self, subspace, covariance=None) -> "Gaussian":
+        """The image of a subspace and its covariance, because of the uncertainty of the map and of the subspace.
+
+        The result has the coordinates of :class:`~nuga.filtering.SubspaceStates` in the output space, whose metric must be positive
+        definite. ``covariance`` is the one of the subspace in the same kind of coordinates in the input space. Without it the subspace is
+        exact. The two errors are independent.
+
+        For a homography or a camera, the subspaces belong to Euclidean spaces of homogeneous coordinates: a point x is the vector
+        ``(x, 1)``, and a line is the span of two of them."""
+        from ..filtering.covariance import Covariance
+        from ..filtering.gaussian import Gaussian
+        from ..filtering.states import SubspaceStates
+
+        if not np.all(np.isfinite(self.covariance)):
+            raise ValueError("The covariance of the map is not known. Give the standard deviation of the measurements.")
+        a, q = self.matrix, subspace.basis_matrix
+        m, n = a.shape
+        if isinstance(self.map, PGaProjectiveMap):
+            f = Outermorphism.from_matrix(EuclideanQuadraticSpace.euclidean(n), a, EuclideanQuadraticSpace.euclidean(m))
+        else:
+            f = self.map
+        states, image = SubspaceStates(f.output_space, subspace.subspace_dimensions), f.map_subspace(subspace)
+
+        def rates(da: np.ndarray) -> np.ndarray:
+            return states.read_rates(SubspaceTangent._from_frame(image, subspace.weight, a @ q, da, np.zeros(len(da))))[1]
+
+        by_map = rates(np.einsum("ri,jc->ijrc", np.eye(m), q).reshape(m * n, m, -1))
+        result = Covariance.of(self.covariance, m * n).map(by_map)
+        if covariance is not None:
+            source = SubspaceStates(f.input_space, subspace.subspace_dimensions)
+            changes = source.with_rates(subspace, np.eye(source.dimension))
+            result = result.plus(Covariance.of(covariance, source.dimension).map(rates(a @ changes.basis_rates)))
+        return Gaussian(states, image, result)
 
 
 # ------------------------------------------------------------------------------------------------------- the residuals

@@ -10,6 +10,8 @@ Subpackages
 ``nuga.bivectors``    grade-2 elements, Lie algebra, exponentials
 ``nuga.similitudes``  scaled versors (products of reflections)
 ``nuga.outermorphisms``  linear maps between two quadratic spaces, on blades, bivectors and multivectors, and their generators
+``nuga.forms``        bilinear forms (inertia, stiffness, weights, principal axes and modes), alternating and differential forms
+``nuga.calculus``     exact derivatives of functions of multivectors and of the objects of a space; ``nuga.calculus.integration``: integrals
 ``nuga.converters``   coordinate converters between metric representations
 ``nuga.geometry``     PGA, CGA (canonical and Witt layouts) and affine subspaces
 ``nuga.kernels``      shared numerical kernels (dot products, compensated sums, linear algebra)
@@ -25,7 +27,7 @@ Subpackages
 from .tolerances import NumericalAccuracyWarning, NumericalLinearAlgebraTolerances, Tolerances
 
 __all__ = ["NumericalAccuracyWarning", "NumericalLinearAlgebraTolerances", "Tolerances"]
-__version__ = "0.13.0"
+__version__ = "0.15.0"
 
 
 def __getattr__(name):  # lazy re-exports, so importing nuga stays cheap
@@ -34,7 +36,8 @@ def __getattr__(name):  # lazy re-exports, so importing nuga stays cheap
     table = {"GeometricAlgebra": ".algebra", "Multivector": ".algebra", "Quaternion": ".linalg",
              "DualQuaternion": ".linalg", "QuadraticSpaceBasisSpecs": ".spaces.basis_specs",
              "Outermorphism": ".outermorphisms", "OperatorOutermorphism": ".outermorphisms",
-             "OuterDerivation": ".outermorphisms"}
+             "OuterDerivation": ".outermorphisms", "BilinearForm": ".forms",
+             "AlternatingForm": ".forms", "DifferentialForm": ".forms"}
     for family, space in (("grassmann", "GrassmannSpace"), ("euclidean", "EuclideanQuadraticSpace"),
                           ("canonical", "CanonicalQuadraticSpace"), ("sylvester", "SylvesterQuadraticSpace"),
                           ("witt", "WittQuadraticSpace")):

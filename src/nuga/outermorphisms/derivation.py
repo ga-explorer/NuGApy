@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from itertools import combinations
+from typing import Callable
 
 import numpy as np
 from scipy.linalg import logm
@@ -108,6 +109,41 @@ class OuterDerivation[TSpace]:
         """The flow ``exp(t D)``, which moves every object by the time t."""
         return OperatorOutermorphism(self.space, matrix_exponential(time * self.matrix), matrix_exponential(-time * self.matrix))
 
+    @staticmethod
+    def magnus_exp(derivation: Callable[[float], "OuterDerivation"], start: float, end: float, steps: int = 1) -> OperatorOutermorphism:
+        """The flow from the time ``start`` to ``end`` of a derivation that depends on the time: the map Φ with ``X(end) = Φ(X(start))`` for
+        ``X' = D(t)(X)``.
+
+        Each step uses the Magnus expansion of fourth order: D at two times and one commutator. The error falls as ``steps⁻⁴``. If all D(t)
+        generate isometries, the result is an isometry for any number of steps."""
+        if steps < 1:
+            raise ValueError("Expected at least one step.")
+        return _magnus(derivation, np.linspace(start, end, steps + 1))
+
+    @staticmethod
+    def magnus_exp_of_samples(times, derivations) -> OperatorOutermorphism:
+        """:meth:`magnus_exp` from the first to the last of the given times, for a derivation that is known at these times.
+
+        Between the samples it is a cubic polynomial through the four nearest ones, so the error falls with the fourth power of their
+        distance. The times must increase."""
+        t = np.asarray(times, dtype=np.float64).reshape(-1)
+        samples = list(derivations)
+        if t.size < 2 or t.size != len(samples) or not np.all(np.diff(t) > 0.0):
+            raise ValueError("Expected at least two samples with increasing times.")
+        for d in samples:
+            samples[0]._check(d.space)
+        values = np.stack([d.matrix for d in samples])
+
+        def interpolated(time: float) -> "OuterDerivation":
+            count = min(4, t.size)
+            interval = min(max(int(np.searchsorted(t, time)) - 1, 0), t.size - 2)
+            first = min(max(interval - 1, 0), t.size - count)
+            nodes = t[first:first + count]
+            factors = [np.prod([(time - b) / (a - b) for j, b in enumerate(nodes) if j != i]) for i, a in enumerate(nodes)]
+            return OuterDerivation(samples[0].space, np.tensordot(factors, values[first:first + count], 1))
+
+        return _magnus(interpolated, t)
+
     def commutator(self, other: "OuterDerivation") -> "OuterDerivation":
         """The derivation ``D E - E D``."""
         self._check(other.space)
@@ -167,6 +203,19 @@ class OuterDerivation[TSpace]:
 
     def __repr__(self) -> str:
         return f"OuterDerivation({type(self.space).__name__}({self.matrix.shape[0]}))"
+
+
+def _magnus(derivation: Callable[[float], OuterDerivation], times: np.ndarray) -> OperatorOutermorphism:
+    result = inverse = space = None
+    for start, end in zip(times[:-1], times[1:]):
+        h, middle = float(end - start), 0.5 * float(start + end)
+        first, second = (derivation(middle + s * h * math.sqrt(3.0) / 6.0) for s in (-1.0, 1.0))
+        a, b = first.matrix, second.matrix
+        exponent = 0.5 * h * (a + b) + math.sqrt(3.0) / 12.0 * h * h * (b @ a - a @ b)
+        step, back = matrix_exponential(exponent), matrix_exponential(-exponent)
+        space = first.space
+        result, inverse = (step, back) if result is None else (step @ result, inverse @ back)
+    return OperatorOutermorphism(space, result, inverse)
 
 
 def principal_logarithm(f: OperatorOutermorphism) -> np.ndarray:

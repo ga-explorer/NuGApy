@@ -143,19 +143,31 @@ class ExtendedPoseStates(VersorStates):
 
     # -------------------------------------------------------------------------------------------- inertial navigation
 
-    def inertial_step(self, x, angular_velocity, acceleration, time: float, gravity):
+    def inertial_step(self, x, angular_velocity, acceleration, time: float, gravity, slopes=None):
         """The state after a time with a constant angular velocity and a constant measured acceleration, both in the body.
 
         An acceleration sensor at rest measures the opposite of gravity. The result is exact. Returns the state, the
         derivative F by a change of x, and the derivative G by the six numbers of the sensor. F does not depend on x for an
         error on the body side, and neither does the law ``δ' = F δ`` depend on the size of δ.
+
+        ``slopes`` are the changes per second of the angular velocity and of the acceleration, for values that change linearly around
+        their given means. The first commutator of the Magnus expansion then corrects the result, and the error is of fifth order in
+        the time. This is the coning and sculling correction of inertial navigation. G keeps the slopes fixed, as for a bias.
         """
         if self.count < 2:
             raise ValueError("an inertial step needs a velocity and a position")
         w, a, g = (np.asarray(v, dtype=np.float64).reshape(3) for v in (angular_velocity, acceleration, gravity))
         # The step is the matrix exp(L). It has the block [1 t; 0 1] below, which moves the position with the velocity.
+        p, by_sensor = np.zeros(3), np.eye(9)[:, :6]
+        if slopes is not None:
+            # The correction is t²/12 times the commutator of L with its slope.
+            dw, da = (time * time / 12.0 * np.asarray(v, dtype=np.float64).reshape(3) for v in slopes)
+            by_sensor[:3, :3] -= _hat(dw)
+            by_sensor[3:6, 3:] -= _hat(dw)
+            by_sensor[3:6, :3] = -_hat(da)
+            w, a, p = by_sensor[:3, :3] @ w, by_sensor[3:6, :3] @ w + by_sensor[3:6, 3:] @ a, -da
         step = np.zeros((5, 5))
-        step[:3, :3], step[:3, 3], step[3, 4] = _hat(w), a, 1.0
+        step[:3, :3], step[:3, 3], step[:3, 4], step[3, 4] = _hat(w), a, p, 1.0
         step = sla.expm(time * step)
         r, t = self.decode(x)
         t2 = t + 0.0
@@ -164,14 +176,14 @@ class ExtendedPoseStates(VersorStates):
         y = self.encode(r @ step[:3, :3], *t2.T)
         # The commutator with L on (ω, velocity, position).
         l = np.kron(np.eye(3), _hat(w))
-        l[3:6, :3], l[6:9, 3:6] = _hat(a), -np.eye(3)
+        l[3:6, :3], l[6:9, :3], l[6:9, 3:6] = _hat(a), _hat(p), -np.eye(3)
         block = np.zeros((18, 18))
         block[:9, :9], block[:9, 9:] = -time * l, np.eye(9)
         e = sla.expm(block)
         n = self.dimension
         f = sla.block_diag(e[:9, :9], np.kron(np.eye(self.count - 2), step[:3, :3].T))
         b = np.zeros((n, 6))
-        b[:9] = time * e[:9, 9:15]
+        b[:9] = time * e[:9, 9:] @ by_sensor
         if not self._is_body:
             up = self.adjoint(y)
             f, b = up @ f @ self.adjoint(x.get_inverse()), up @ b
@@ -293,13 +305,18 @@ class InertialFilter(KalmanFilter):
     """
 
     def __init__(self, start: Gaussian, gravity=(0.0, 0.0, -9.80665), mode: UpdateMode | str = UpdateMode.ITERATED,
-                 gate: float | None = None, keep_history: bool = True, loss: RobustLoss | None = None) -> None:
+                 gate: float | None = None, keep_history: bool = True, loss: RobustLoss | None = None,
+                 coning_correction: bool = False) -> None:
         parts = start.states.parts if isinstance(start.states, ProductStates) else ()
         if len(parts) != 2 or not isinstance(parts[0], ExtendedPoseStates) or parts[0].count < 2 \
                 or parts[0].side is not ErrorSide.BODY or parts[1].dimension != 6:
             raise ValueError("the state must be an extended pose with its error on the body side, and six biases")
         super().__init__(start, mode, gate, keep_history, loss)
         self.gravity = np.array(gravity, dtype=np.float64).reshape(3)
+        self.coning_correction = coning_correction
+        """True if a step takes into account that the angular velocity and the acceleration change during the step. Their slopes come
+        from the difference to the step before, so this needs steps that follow each other without a gap."""
+        self._last_step = None
 
     @classmethod
     def create(cls, rotation, velocity, position, covariance, biases=None, bias_covariance=None, **options) -> "InertialFilter":
@@ -363,13 +380,20 @@ class InertialFilter(KalmanFilter):
         """A step with the measured angular velocity and acceleration of the body.
 
         ``noise`` is the covariance of the six measured numbers, the means over the step. ``bias_noise`` is the covariance of
-        the change of the biases in the step.
+        the change of the biases in the step. See also :attr:`coning_correction`.
         """
         w, a = (np.asarray(v, dtype=np.float64).reshape(3) for v in (angular_velocity, acceleration))
         q, change, s, n = Covariance.of(noise, 6), Covariance.of(bias_noise, 6), self.poses, self.poses.dimension
 
+        slopes = None
+        if self.coning_correction:
+            if self._last_step is not None:
+                w0, a0, time0 = self._last_step
+                slopes = 2.0 / (time + time0) * (w - w0), 2.0 / (time + time0) * (a - a0)
+            self._last_step = w.copy(), a.copy(), time
+
         def evaluate(x):
-            y, f, b = s.inertial_step(x[0], w - x[1][:3], a - x[1][3:], time, self.gravity)
+            y, f, b = s.inertial_step(x[0], w - x[1][:3], a - x[1][3:], time, self.gravity, slopes)
             return (y, x[1]), np.block([[f, -b], [np.zeros((6, n)), np.eye(6)]]), Covariance.join(q.map(b), change)
 
         self.predict_with(evaluate)

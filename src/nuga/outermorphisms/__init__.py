@@ -10,8 +10,8 @@ velocity of a linear flow, and its exponential is an outermorphism.
 finite dimension.
 """
 
-from .decompositions import OutermorphismSvd, PolarDecomposition
+from .decompositions import BoostAndRotation, OutermorphismSvd, PolarDecomposition
 from .derivation import OuterDerivation
 from .outermorphism import OperatorOutermorphism, Outermorphism, OutermorphismKind
 
-__all__ = ["OperatorOutermorphism", "OuterDerivation", "Outermorphism", "OutermorphismKind", "OutermorphismSvd", "PolarDecomposition"]
+__all__ = ["BoostAndRotation", "OperatorOutermorphism", "OuterDerivation", "Outermorphism", "OutermorphismKind", "OutermorphismSvd", "PolarDecomposition"]

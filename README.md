@@ -26,10 +26,10 @@ NumPy and SciPy, and is now developed together with it. NuGA.NET grew out of the
 part of [GeometricAlgebraFulcrumLib](https://github.com/ga-explorer/GeometricAlgebraFulcrumLib).
 NuGApy is also the reference for the Julia, MATLAB and Rust versions.
 
-This is version **0.13.0**. NuGApy is one of five libraries with the same capabilities, in C#,
+This is version **0.15.0**. NuGApy is one of five libraries with the same capabilities, in C#,
 Python, Julia, MATLAB and Rust/TypeScript: see [The NuGA family](#the-nuga-family).
 
-**Contents:** [The NuGA family](#the-nuga-family) · [What's new](#whats-new-in-v0130) · [Why NuGApy?](#why-nugapy) · [Space families](#the-space-families) · [Library map](#library-map) · [Installation](#installation) · [Quick start](#quick-start) · [Numerics](#numerics) · [Geometry](#geometry-on-top-pga-cga-and-affine-subspaces) · [Multivectors, symmetry, rigid motions](#full-multivectors-symmetry-operators-and-rigid-motions) · [Calculus and estimation](#geometric-calculus-and-estimation) · [Kalman filters](#kalman-filters) · [Symmetric systems and signals](#symmetric-systems-and-signals) · [Working in Python](#working-in-python) · [Conventions](#conventions) · [Tests and validations](#tests-and-validations) · [Documentation](#documentation) · [Repository layout](#repository-layout) · [Background](#background-and-related-work) · [Citation](#citation) · [License](#license)
+**Contents:** [The NuGA family](#the-nuga-family) · [What's new](#whats-new-in-v0150) · [Why NuGApy?](#why-nugapy) · [Space families](#the-space-families) · [Library map](#library-map) · [Installation](#installation) · [Quick start](#quick-start) · [Numerics](#numerics) · [Geometry](#geometry-on-top-pga-cga-and-affine-subspaces) · [Multivectors, symmetry, rigid motions](#full-multivectors-symmetry-operators-and-rigid-motions) · [Calculus and estimation](#geometric-calculus-and-estimation) · [Kalman filters](#kalman-filters) · [Symmetric systems and signals](#symmetric-systems-and-signals) · [Working in Python](#working-in-python) · [Conventions](#conventions) · [Tests and validations](#tests-and-validations) · [Documentation](#documentation) · [Repository layout](#repository-layout) · [Background](#background-and-related-work) · [Citation](#citation) · [License](#license)
 
 ## The NuGA family
 
@@ -47,29 +47,23 @@ The five libraries have the same version number, the same capabilities and simil
 examples on this page give the same numbers in each of them. NuGA.NET computes a file of reference
 values, and NuGApy records test cases for random inputs. The tests of the other libraries read both.
 
-## What's new in v0.13.0
+## What's new in v0.15.0
 
-- **The parts of a linear map.** `singular_value_decomposition` and `polar_decomposition` split a map into
-  stretches and an isometry, for the metrics of both spaces. `pseudoinverse` gives the best
-  estimate from weighted measurements, and `low_rank_approximation` the closest simpler map.
-- **Flows.** `OuterDerivation` is the constant velocity of a linear flow. Its exponential is a map,
-  and the logarithm of a map gives it back. `fractional_power` and `interpolate` use both.
-- **Fits.** `ProjectiveMapFit` and `fit_outermorphism` find affine maps, homographies, cameras and
-  other linear maps from measured points and lines, with robust losses and with the uncertainty of
-  the result. `camera_parameters` gives the calibration and the pose of a camera.
-- **Classification.** `is_automorphism`, `is_isometry`, `is_similitude` and 15 more tests, or all of
-  them in one step with `classify`.
-- **Invariants.** `determinant`, `sign_and_log_determinant`, `adjugate`, `volume_factor`, the
-  trace and `characteristic_coefficients`.
-- **Conversion to similitudes.** `to_similitude` works between two spaces too, if they have the same
-  metric matrix. `nearest_similitude` gives the closest similitude of any invertible map.
-- **Also new:** `symmetric_part`, `skew_bivector`, `restrict` (to a subspace) and `direct_sum`.
-- **All five libraries.** NuGA.jl, NuGA-MATLAB and NuGA-Rust now have the linear maps of 0.12.0 and
-  0.13.0 too.
+- **Integrals.** `IntegrationDomain` is an oriented curve, surface or solid, from a formula or from a
+  mesh of flat pieces. It integrates numbers, multivectors and forms, and `integrate_adaptive` also
+  gives an error estimate. `moments` has the mass, the centroid and the inertia. The `cone` of a
+  closed surface is the solid inside, so the triangles of a surface are enough. See
+  [Integrals and differential forms](#integrals-and-differential-forms).
+- **Alternating forms.** `AlternatingForm` holds linear forms and forms of higher degree, with
+  the wedge product, the pullback and the Hodge dual. The values and the pullback also work in PGA.
+- **Differential forms.** `DifferentialForm` has an exact `exterior_derivative`, the
+  Laplacian, the pullback along a map, integrals with the sign of Stokes' theorem, and the
+  `potential` of a closed form.
+- **Derivatives of derivatives.** The operators of the calculus can be nested, as in
+  `curl(lambda y: curl(f, y), x)`.
 
-Version 0.12.0 introduced the linear maps between two spaces, affine maps, homographies and cameras for
-PGA, camera measurements for Kalman filters, and reduced Clarke transforms. See
-[Linear maps between spaces](#linear-maps-between-spaces).
+Version 0.14.0 introduced [bilinear forms](#bilinear-forms), the solution of equations, means and the
+uncertainty of [linear maps](#linear-maps-between-spaces).
 
 See the [release notes](https://github.com/ga-explorer/NuGApy/releases) for all changes since 0.5.0:
 full multivectors, symmetry operators and dual quaternions (0.6), geometric calculus (0.7 and 0.8),
@@ -132,6 +126,8 @@ cheap.
 | Spaces, blades, bivectors and similitudes of the five families | `nuga.spaces`, `nuga.subspaces`, `nuga.bivectors`, `nuga.similitudes` | `QuadraticSpaces` |
 | Converters between metrics and coordinate layouts | `nuga.converters` | `QuadraticSpaces.Converters` |
 | Linear maps between two spaces | `nuga.outermorphisms` | `QuadraticSpaces.Outermorphisms` |
+| Bilinear forms: inertias, stiffnesses, weights; alternating and differential forms | `nuga.forms` | `QuadraticSpaces.Forms`, `GeometricAlgebra.Forms` |
+| Integrals over curves, surfaces, solids and meshes | `nuga.calculus.integration` | `GeometricAlgebra.Calculus.Integration` |
 | PGA, CGA, affine subspaces, cameras | `nuga.geometry` | `QuadraticSpaces.Geometry` |
 | Sparse full multivectors in any metric, rotors, versors, outermorphisms, frames | `nuga.algebra` | `GeometricAlgebra` |
 | Quaternions, dual quaternions, and linear maps stored by planes and directions | `nuga.linalg` | `LinearAlgebra` |
@@ -325,6 +321,32 @@ found.weights[3]                                                         # → 0
 The API Guide has the complete examples of the voltage-current bivector and of a camera pose from
 points and lines.
 
+### Bilinear forms
+
+A bilinear form is a number `b(x, y)` that is linear in two vectors. Here the masses and the
+stiffnesses of a building with three floors are two forms, and their common axes are the modes of its
+vibration. The numbers are only an example, in tonnes and MN/m.
+
+```python
+from nuga import BilinearForm
+
+floors = EuclideanQuadraticSpace.euclidean(3)
+mass = BilinearForm.from_matrix(floors, np.diag([20.0, 20.0, 15.0]))
+stiffness = BilinearForm.from_matrix(floors, [[40, -20, 0], [-20, 35, -15], [0, -15, 15]])
+stiffness.quadratic([0.01, 0.02, 0.03]) / 2                              # → 0.00275 MJ of energy
+modes = stiffness.principal_axes(mass)                                   # K v = λ M v
+np.sqrt(1000 * modes.values) / (2 * np.pi)                               # → [2.375, 6.099, 8.802] Hz
+
+# Correlations that were measured one by one do not belong together. The nearest covariance matrix:
+measured = BilinearForm.from_matrix(floors, [[1, 0.9, 0.2], [0.9, 1, 0.9], [0.2, 0.9, 1]])
+measured.signature                                                       # → (2, 1, 0)
+measured.nearest_positive().matrix[0]                                    # → [1.0407, 0.8377, 0.2407]
+```
+
+- The values of a form do not depend on the metric, so it works in every space, including the one of PGA.
+  The principal axes need a positive definite metric or second form.
+- A bivector is a skew form. A symmetric form has no blade, which is why it has its own class.
+
 ## Full multivectors, symmetry operators, and rigid motions
 
 Multivectors hold only their nonzero terms, in any metric, with rotors, versors, outermorphisms and
@@ -358,6 +380,7 @@ derivatives are exact up to rounding, and there is no step size to choose.
 | Derivatives of functions of vectors, bivectors, blades and similitudes, in all five families; shortest paths between subspaces and parallel transport | `nuga.calculus.spaces` |
 | Curved surfaces: covariant derivatives, shape operator, curvature | `nuga.calculus.VectorManifold` |
 | Rates of points, lines, planes, circles, spheres and motions in PGA and CGA, and velocities of moving bodies | the methods of `nuga.geometry` accept arguments with rates; `decode_motion`, `get_velocity` |
+| Integrals over curves, surfaces, solids and meshes; alternating and differential forms | `nuga.calculus.integration`, `nuga.forms` |
 | Fits of flats, circles and spheres | `nuga.estimation` |
 | Fits of motors, similarities and conformal maps | `nuga.estimation.TransformationFit` |
 | Fits of linear maps, affine maps, homographies and cameras, from points and lines | `nuga.estimation.ProjectiveMapFit`, `fit_outermorphism` |
@@ -386,6 +409,43 @@ pga.decode_motion(fit.transformation).translation                        # → [
 Second derivatives in `nuga.calculus.spaces` are differences of exact first derivatives, with about
 10 correct digits. The Math Guide derives the rules, and the validation suites `calculus` and
 `geometry-calculus` check them.
+
+### Integrals and differential forms
+
+An integration domain is an oriented curve, surface or solid. A differential form is a function that
+such a domain can integrate: a force along a path, a flux through a surface, or a density in a solid.
+The numbers of these examples are not measured.
+
+```python
+from nuga.calculus import cos, sin
+from nuga.calculus.integration import IntegrationDomain
+from nuga.forms import DifferentialForm
+
+u1, u2, u3 = ga.vectors(np.eye(3))
+# Faraday's law for a ring of 10 cm, in a magnetic field along its axis that falls by 50π T/s
+rate = 50 * np.pi
+electric = DifferentialForm.from_components(ga, 1, {0: lambda x: -rate / 2 * x[1], 1: lambda x: rate / 2 * x[0]})
+disk = IntegrationDomain.from_parametrization(
+    lambda r, p: r * (cos(p) * u1 + sin(p) * u2), [(0, 0.1), (0, 2 * np.pi)], periodic=[False, True])
+electric.integrate(disk.boundary())                                      # → 4.9348 V along the ring
+electric.exterior_derivative().integrate(disk)                           # → 4.9348, the same through the disk
+
+# The area that a three-phase voltage sweeps in one period. A drop in phase 2 tilts its plane.
+voltage = lambda t: 325 * (cos(t) * u1 + 0.8 * cos(t - 2 * np.pi / 3) * u2 + cos(t + 2 * np.pi / 3) * u3)
+period = IntegrationDomain.curve(voltage, 0, 2 * np.pi, periodic=True)
+period.cone(0 * u1).directed_measure()                                   # → 229899 e01 − 287374 e02 + 229899 e12
+
+# Mass and inertia of a steel body from the triangles of its surface
+surface = IntegrationDomain.mesh(
+    ga, [[0, 0, 0], [0.3, 0, 0], [0, 0.3, 0], [0, 0, 0.3]], [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
+body = surface.cone(0 * u1).moments(lambda x: 7850, signed=True)
+body.mass                                                                # → 35.325 kg
+body.inertia(EuclideanQuadraticSpace.euclidean(3)).matrix[0]             # → [0.2384, 0.0397, 0.0397] kg m²
+```
+
+- A fixed order has no error estimate. Use the adaptive integrals for functions with peaks or corners.
+- The test for a closed form looks at some points and is not a proof.
+- The number of components grows as 2ⁿ, so the forms are for small dimensions.
 
 ## Kalman filters
 
@@ -657,6 +717,7 @@ NuGApy/
 │  ├─ bivectors/      grade-2 elements, the Lie algebra, exponentials and logarithms
 │  ├─ similitudes/    scaled versors: products of reflections
 │  ├─ outermorphisms/ linear maps between two spaces
+│  ├─ forms/          bilinear, alternating and differential forms
 │  ├─ converters/     Witt / Sylvester / bilinear coordinate converters
 │  ├─ geometry/       PGA, CGA (canonical and Witt layouts), affine subspaces
 │  ├─ algebra/        sparse full multivectors, rotors, versors, frames, conversions
@@ -704,7 +765,7 @@ all four.
 
 | | Fontijne Ch. 5 | TbGAL | GeometricAlgebra.jl | NuGApy |
 |---|---|---|---|---|
-| Origin | 2007 PhD thesis, ch. 5 | 2020, *Adv. Appl. Cliff. Algebras* ([DOI](https://doi.org/10.1007/s00006-020-1053-1)) | 2022, Velexi Research (v0.1.1) | 2026, v0.13.0 |
+| Origin | 2007 PhD thesis, ch. 5 | 2020, *Adv. Appl. Cliff. Algebras* ([DOI](https://doi.org/10.1007/s00006-020-1053-1)) | 2022, Velexi Research (v0.1.1) | 2026, v0.15.0 |
 | Language | Java (Colt, a LAPACK port) | C++17 templates + optional Python front-end (Eigen) | Julia | Python (NumPy + SciPy) |
 | License | research prototype | GPL-3.0 | Apache-2.0 | MIT |
 | Metrics | products and duals in general metric `M`; versor simplification only in `R^{n,0}`, `R^{0,n}`, `R^{n−1,1}`, `R^{1,n−1}` | non-degenerate diagonal `(p, q)`; predefined Euclidean, projective, spacetime and conformal models | Euclidean only (no metric parameter exists in the package) | any symmetric `M`, possibly singular — five families, degenerate metrics included |
@@ -825,7 +886,7 @@ reduced form in the identity component.
 If you use NuGApy in academic or scientific work, please cite its Zenodo archive,
 https://doi.org/10.5281/zenodo.25012349:
 
-> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.13.0). Zenodo. https://doi.org/10.5281/zenodo.25012349
+> Ahmad Hosny Eid. (2026). *NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature* (v0.15.0). Zenodo. https://doi.org/10.5281/zenodo.25012349
 
 ```bibtex
 @software{nugapy_25012349,
@@ -833,7 +894,7 @@ https://doi.org/10.5281/zenodo.25012349:
   title        = {NuGApy: Numerical geometric algebra for Python — over real quadratic spaces of any signature},
   year         = {2026},
   publisher    = {Zenodo},
-  version      = {v0.13.0},
+  version      = {v0.15.0},
   doi          = {10.5281/zenodo.25012349},
   url          = {https://doi.org/10.5281/zenodo.25012349}
 }

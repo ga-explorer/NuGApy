@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from ..kernels import utils as U
 from .outermorphism import OperatorOutermorphism, Outermorphism, _create, _orthonormal_coordinates
 
 
@@ -40,15 +41,31 @@ class OutermorphismSvd:
         s = self.singular_values
         return int(np.sum(s > self.outermorphism.input_space.tolerances.rank * s[0]))
 
-    def condition_number(self) -> float:
-        """The largest stretch divided by the smallest one. It is infinite if a direction maps to 0."""
+    def condition_number(self, grade: int = 1) -> float:
+        """The largest gain divided by the smallest one for k-blades. It is infinite if a k-blade maps to 0."""
+        self._check_grade(grade)
         s = self.singular_values
-        return float(s[0] / s[-1]) if s.size == self.input_vectors.shape[0] and s[-1] > 0.0 else math.inf
+        if grade > 0 and (s.size < self.input_vectors.shape[0] or s[-1] == 0.0):
+            return math.inf
+        # The common stretches cancel.
+        k = min(grade, s.size - grade)
+        return float(np.prod(s[:k] / s[s.size - k:]))
+
+    def _check_grade(self, grade: int) -> None:
+        if not 0 <= grade <= self.input_vectors.shape[0]:
+            raise ValueError("The grade must be between 0 and the dimension of the input space.")
+
+    def smallest_gain(self, grade: int = 1) -> float:
+        """The smallest factor for the volume of a k-blade. It is 0 if a k-blade maps to 0."""
+        self._check_grade(grade)
+        s = self.singular_values
+        if grade > 0 and s.size < self.input_vectors.shape[0]:
+            return 0.0
+        return float(np.prod(s[s.size - grade:]))
 
     def largest_gain(self, grade: int = 1) -> float:
         """The largest factor for the volume of a k-blade: a length for ``grade = 1``, an area for 2, and so on."""
-        if not 0 <= grade <= self.input_vectors.shape[0]:
-            raise ValueError("The grade must be between 0 and the dimension of the input space.")
+        self._check_grade(grade)
         return float(np.prod(self.singular_values[:grade])) if grade <= self.singular_values.size else 0.0
 
     def _check_count(self, count: int) -> None:
@@ -78,6 +95,11 @@ class OutermorphismSvd:
         k = self.rank if rank is None else min(rank, self.rank)
         matrix = (self.input_vectors[:, :k] / self.singular_values[:k]) @ self._output_rows[:k]
         return _create(self.outermorphism.output_space, self.outermorphism.input_space, matrix)
+
+    def solve(self, y: np.ndarray) -> np.ndarray:
+        """See :meth:`Outermorphism.solve_least_squares`. y has one vector in each column."""
+        k = self.rank
+        return self.input_vectors[:, :k] @ (self._output_rows[:k] @ y / self.singular_values[:k, None])
 
 
 class PolarDecomposition:
@@ -135,4 +157,47 @@ def polar_decomposition(f: Outermorphism) -> PolarDecomposition:
     raise ValueError("The map has no polar decomposition in this metric.")
 
 
-__all__ = ["OutermorphismSvd", "PolarDecomposition"]
+class BoostAndRotation:
+    """The parts ``f = boost ∘ rotation`` of an isometry of a Lorentzian space for one observer."""
+
+    def __init__(self, observer: np.ndarray, boost: OperatorOutermorphism, rotation: OperatorOutermorphism, rapidity: float,
+                 velocity: np.ndarray, bivector) -> None:
+        self.observer = observer
+        """The unit vector of the time axis of the observer."""
+        self.boost = boost
+        self.rotation = rotation
+        """The rotation or rotoreflection of the space of the observer, which acts first."""
+        self.rapidity = rapidity
+        """The angle φ of the boost. It is not negative."""
+        self.velocity = velocity
+        """The velocity of the image of the observer in units of the speed of light. It is orthogonal to the observer and has the length
+        ``tanh φ``."""
+        self.bivector = bivector
+        """The generator of the boost: ``exp(bivector)`` is the boost."""
+
+
+def boost_and_rotation(f: OperatorOutermorphism, observer) -> BoostAndRotation:
+    space = f.space
+    u = U.as_vector(observer, space.dimensions)
+    p, q, r = space.signature
+    square = space.inner_product(u, u)
+    if r > 0 or not ((q == 1 and square < 0.0) or (p == 1 and square > 0.0)):
+        raise ValueError("The observer must be a timelike vector of a space with one time dimension.")
+    if not f.is_isometry():
+        raise ValueError("The map is not an isometry.")
+    sign = math.copysign(1.0, square)
+    u = u / math.sqrt(abs(square))
+    v = f.map_vector(u)
+    cosh = sign * space.inner_product(u, v)
+    if cosh <= 0.0:
+        raise ValueError("The map reverses the time direction of the observer.")
+    d = v - u
+    rapidity = 2.0 * math.asinh(0.5 * math.sqrt(max(-sign * space.inner_product(d, d), 0.0)))
+    # Two reflections, first in the hyperplane of u and then in the one of u + v, take u to v and keep all vectors orthogonal to both.
+    # The last column acts first.
+    boost = space.similitude(np.column_stack([u + v, u]), 1.0)
+    boost_map = Outermorphism.from_similitude(boost)
+    return BoostAndRotation(u, boost_map, boost_map.inverse() @ f, rapidity, v / math.cosh(rapidity) - u, boost.get_logarithm_bivector())
+
+
+__all__ = ["BoostAndRotation", "OutermorphismSvd", "PolarDecomposition"]
