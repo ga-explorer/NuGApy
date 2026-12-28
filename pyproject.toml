@@ -5,10 +5,19 @@ build-backend = "hatchling.build"
 [project]
 name = "nuga"
 version = "0.15.0"
-description = "Numerical geometric algebra over real quadratic spaces (Python port of NuGA)"
+description = "Numerical geometric algebra over real quadratic spaces (Python port of NuGA.NET)"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.13"  # math.fma
 dependencies = ["numpy>=1.24", "scipy>=1.11"]
+keywords = ["geometric-algebra", "geometric", "algebra", "numerical", "mathematics"]
+authors = [{ name = "Ahmad Hosny Eid", email = "ga.computing.eg@gmail.com" }]
+
+[project.urls]
+Homepage = "https://github.com/ga-explorer/NuGApy"
+Documentation = "https://github.com/ga-explorer/NuGApy/tree/main/docs"
+Source = "https://github.com/ga-explorer/NuGApy"
+Zenodo = "https://zenodo.org/records/25713038"
 
 [project.optional-dependencies]
 test = ["pytest>=7", "mpmath>=1.3"]
