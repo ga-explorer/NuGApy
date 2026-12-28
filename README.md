@@ -5,7 +5,7 @@
 ![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![NumPy + SciPy](https://img.shields.io/badge/built%20on-NumPy%20%2B%20SciPy-9C27B0)
 ![License](https://img.shields.io/badge/license-MIT-green)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25012349.svg)](https://doi.org/10.5281/zenodo.25012349)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25012349.svg)](https://doi.org/10.5281/zenodo.25713038)
 ![Last commit](https://img.shields.io/github/last-commit/ga-explorer/NuGApy)
 ![Repo size](https://img.shields.io/github/repo-size/ga-explorer/NuGApy)
 
